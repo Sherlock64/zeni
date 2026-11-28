@@ -57,8 +57,11 @@ export function CategorizeBanner() {
   const oversized = useOversizedBuild(Boolean(last?.error && last.kind !== "build"));
 
   const visible = running || last || job.isError || cancel.isError || dismiss.isError;
-  const lines = last ? outcomeLines(last, oversized) : [];
-  const announcement = running ? progressAnnouncement(runningJobLabel(running), running.done, running.total) : lines.join(" ");
+  const lines = last ? outcomeLines(last) : [];
+  const oversizedLine = oversized ? `${oversized} is larger than Ollama's window: Rebuild it in Settings.` : null;
+  const announcement = running
+    ? progressAnnouncement(runningJobLabel(running), running.done, running.total)
+    : [...lines, oversizedLine].filter(Boolean).join(" ");
 
   return (
     <div className={`${PAGE_WIDTH} flex flex-col gap-3 ${visible ? "pt-6" : ""}`}>
@@ -97,6 +100,15 @@ export function CategorizeBanner() {
                 {line}
               </p>
             ))}
+            {oversized && (
+              <p>
+                {oversized} is larger than Ollama's window: Rebuild it in{" "}
+                <a href="#/settings" className="underline underline-offset-4">
+                  Settings
+                </a>
+                .
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 gap-2">
             {(last.summary?.categorized ?? 0) > 0 && (
@@ -115,7 +127,6 @@ export function CategorizeBanner() {
           </div>
         </div>
       )}
-      {last?.error && <CommandErrorAlert title="Ollama reported a problem" error={{ kind: "Ollama", message: last.error }} />}
       {job.isError && <CommandErrorAlert title="Couldn't check the running job" error={job.error} />}
       {cancel.isError && <CommandErrorAlert title="Couldn't cancel the job" error={cancel.error} />}
       {dismiss.isError && <CommandErrorAlert title="Couldn't dismiss the summary" error={dismiss.error} />}
@@ -128,7 +139,7 @@ function progressAnnouncement(label: string, done: number, total: number) {
   return quarter ? `${label} ${quarter}% done.` : label;
 }
 
-function outcomeLines(last: JobOutcome, oversized: string | null) {
+function outcomeLines(last: JobOutcome) {
   const lines: string[] = [];
   const name = finishedJobName(last);
   if (last.cancelled) lines.push(`${name} was cancelled.`);
@@ -140,7 +151,7 @@ function outcomeLines(last: JobOutcome, oversized: string | null) {
     const { categorized, couldntCategorize, notReached } = last.summary;
     lines.push(`Categorized ${categorized}. Couldn't categorize ${couldntCategorize}. Not reached ${notReached}.`);
   }
-  if (oversized) lines.push(`${oversized} is larger than Ollama's window: Rebuild it in Settings.`);
+  if (last.error) lines.push(last.error);
   if (last.kind === "build" && !last.cancelled && !last.error) lines.push(`Built ${builtModel(last.label)}.`);
   return lines;
 }

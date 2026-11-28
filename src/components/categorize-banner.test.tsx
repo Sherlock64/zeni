@@ -118,14 +118,18 @@ test("a counted run's bar doesn't pulse", async () => {
 });
 
 test.each([
-  [{ cancelled: true, error: null }, "The build of zeni-3 was cancelled."],
-  [{ cancelled: false, error: "Ollama said: model not found" }, "The build of zeni-3 stopped."],
-])("shows a build that didn't finish", async (outcome, text) => {
+  [{ cancelled: true, error: null }, "The build of zeni-3 was cancelled.", "The build of zeni-3 was cancelled."],
+  [
+    { cancelled: false, error: "Ollama said: model not found" },
+    "The build of zeni-3 stopped.",
+    "The build of zeni-3 stopped. Ollama said: model not found",
+  ],
+])("shows a build that didn't finish", async (outcome, text, announced) => {
   vi.mocked(jobStatus).mockResolvedValue({ running: null, last: { kind: "build", label: "Build zeni-3", summary: null, ...outcome } });
   renderBanner();
 
   expect(await screen.findByText(text, visibleText)).toBeTruthy();
-  expect(status()).toBe(text);
+  expect(status()).toBe(announced);
   expect(screen.queryByText(/^Built/)).toBeNull();
 });
 
