@@ -21,7 +21,7 @@
 1. `scripts/check.sh integration --evidence snapshots/t<issue>/evidence.yaml` on the pushed head. It runs the same gate and script self-tests as CI.
 2. **The verifier**, when `scripts/check.sh scope` prints `full` or the ticket has a `runtime` criterion: spawn a fresh verifier subagent (model from `models.md`) with only the ticket number, the branch and `guides/verify.md`. Otherwise skip it and say so in the PR body: `Verifier: skipped (scope light, no runtime criterion).`
 3. Check the verifier's PR comment names this ticket and the head you pushed. A fail keeps the ticket in `state:building`: fix it, push, and run a fresh verifier again.
-4. Draft PR open, door label set, then `state:reviewing`.
+4. Open the draft PR with its label in one step, `gh pr create --draft --label door:<x>`, so the `opened` event already carries it (labelling after opening races the Door workflow). Then `state:reviewing`.
 
 A rebase that Merge sends back (its rule 4) goes through the same steps before `state:reviewing` again.
 
