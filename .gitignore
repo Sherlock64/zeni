@@ -38,3 +38,6 @@ plans/*.csv
 
 # Old session retrospectives (now in .git/factory/retros/)
 retros/
+
+# Python bytecode
+__pycache__/
