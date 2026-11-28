@@ -118,14 +118,18 @@ test("a counted run's bar doesn't pulse", async () => {
 });
 
 test.each([
-  [{ cancelled: true, error: null }, "The build of zeni-3 was cancelled."],
-  [{ cancelled: false, error: "Ollama said: model not found" }, "The build of zeni-3 stopped."],
-])("shows a build that didn't finish", async (outcome, text) => {
+  [{ cancelled: true, error: null }, "The build of zeni-3 was cancelled.", "The build of zeni-3 was cancelled."],
+  [
+    { cancelled: false, error: "Ollama said: model not found" },
+    "The build of zeni-3 stopped.",
+    "The build of zeni-3 stopped. Ollama said: model not found",
+  ],
+])("shows a build that didn't finish", async (outcome, text, announced) => {
   vi.mocked(jobStatus).mockResolvedValue({ running: null, last: { kind: "build", label: "Build zeni-3", summary: null, ...outcome } });
   renderBanner();
 
   expect(await screen.findByText(text, visibleText)).toBeTruthy();
-  expect(status()).toBe(text);
+  expect(status()).toBe(announced);
   expect(screen.queryByText(/^Built/)).toBeNull();
 });
 
@@ -149,22 +153,19 @@ test("Cancel cancels the run once while busy, then moves focus to the heading", 
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Transactions" })));
 });
 
-test("shows a stopped run's error as an Ollama alert outside the status, with the summary in it", async () => {
-  vi.mocked(jobStatus).mockResolvedValue(
-    finished({
-      error: "Ollama isn't running on port 11434. Start it with `ollama serve`.",
-      summary: { categorized: 11, couldntCategorize: 1, notReached: 30 },
-    }),
-  );
+test("lists a stopped run's error in the summary after the counts, with no alert, and announces it", async () => {
+  const error = "Ollama isn't running on port 11434. Start it with `ollama serve`.";
+  vi.mocked(jobStatus).mockResolvedValue(finished({ error, summary: { categorized: 11, couldntCategorize: 1, notReached: 30 } }));
   renderBanner();
 
-  const alert = await screen.findByRole("alert");
-  expect(screen.getByRole("status").contains(alert)).toBe(false);
-  expect(alert.textContent).toContain("Ollama");
-  expect(screen.getByText("ollama serve").tagName).toBe("CODE");
-  expect(alert.textContent).toContain("Check that Ollama is running, then try again.");
-  expect(screen.getByText("Categorizing stopped after 12 rows.", visibleText)).toBeTruthy();
-  expect(status()).toBe("Categorizing stopped after 12 rows. Categorized 11. Couldn't categorize 1. Not reached 30.");
+  const first = await screen.findByText("Categorizing stopped after 12 rows.", visibleText);
+  expect([...first.parentElement!.children].map((line) => line.textContent)).toEqual([
+    "Categorizing stopped after 12 rows.",
+    "Categorized 11. Couldn't categorize 1. Not reached 30.",
+    error,
+  ]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(status()).toBe(`Categorizing stopped after 12 rows. Categorized 11. Couldn't categorize 1. Not reached 30. ${error}`);
 });
 
 const TIMEOUT = "Ollama didn't answer within 2 minutes. Restart Ollama and try again.";
@@ -184,15 +185,17 @@ describe("a run stopped by a request timeout", () => {
     vi.mocked(buildPreview).mockResolvedValue({ windowTokens: 4096, fit: 20, total: 40 });
     renderBanner();
 
-    expect((await screen.findByRole("alert")).textContent).toContain(TIMEOUT);
+    expect(await screen.findByText(TIMEOUT, visibleText)).toBeTruthy();
     expect(screen.getByText("Categorizing stopped after 2 rows.", visibleText)).toBeTruthy();
     const hint = "zeni-7 is larger than Ollama's window: Rebuild it in Settings.";
     if (hinted) {
-      expect(await screen.findByText(hint, visibleText)).toBeTruthy();
+      const line = await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === hint, visibleText);
+      expect(line.parentElement!.lastElementChild).toBe(line);
+      expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("#/settings");
       expect(status()).toContain(hint);
     } else {
       await waitFor(() => expect(buildPreview).toHaveBeenCalled());
-      expect(screen.queryByText(hint, visibleText)).toBeNull();
+      expect(screen.queryByText(/larger than Ollama's window/, visibleText)).toBeNull();
     }
   });
 
@@ -203,10 +206,10 @@ describe("a run stopped by a request timeout", () => {
     vi.mocked(buildPreview).mockRejectedValue({ kind: "Ollama", message: "Ollama said: boom" });
     renderBanner();
 
-    expect((await screen.findByRole("alert")).textContent).toContain(TIMEOUT);
+    expect(await screen.findByText(TIMEOUT, visibleText)).toBeTruthy();
     await waitFor(() => expect(buildPreview).toHaveBeenCalled());
     expect(screen.queryByText(/larger than Ollama's window/, visibleText)).toBeNull();
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
