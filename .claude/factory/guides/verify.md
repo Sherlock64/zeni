@@ -2,7 +2,7 @@
 
 **Outcome:** proof, from someone who didn't write the code, that the ticket works in the real app.
 
-**Done when:** every acceptance criterion has a passing test or captured evidence, each `runtime` criterion is in the evidence manifest as `pass`, `fail` or `open`, `scripts/check.sh fresh` prints `FRESH`, and one PR comment holds the result. Then report pass or fail to the Build owner, who keeps the ticket in Build on a fail.
+**Done when:** every acceptance criterion has a passing test or captured evidence, each `runtime` criterion is in the evidence manifest as `pass`, `fail` or `open`, `scripts/check.sh fresh` prints `FRESH`, and one PR comment on the open draft PR holds the result. Then report pass or fail to the Build owner, who keeps the ticket in Build on a fail.
 
 ## Who
 
@@ -23,7 +23,7 @@ A fresh subagent the Build owner spawns (`stations/build.md`, "Before Review") w
 - `scripts/check.sh fresh snapshots/t<issue>/evidence.yaml` must print `FRESH`. It lists each `OPEN` criterion, and fails on a failed one or on a manifest that names another ticket than the branch's.
 - Capture what you saw: screenshots, timings, logs, in `snapshots/t<issue>/` (gitignored). Real-app screenshots stay local; only the Build owner's mocked-fixture snapshots go on the `evidence` branch (`guides/ui.md`).
 - Look past the criteria for what a user would hit in the same flow: a dead end, a missing loading, empty or error state, a slow screen. Those are findings for Review, not reasons to fail.
-- Post one PR comment, first line `Verifier <pass|fail> for #<issue> on <sha>.` (this ticket, the head you checked), then the driven and the `open` criteria by name, then the summary.
+- Post one PR comment on the open draft PR (Build opens it before spawning you), first line `Verifier <pass|fail> for #<issue> on <sha>.` (this ticket, the head you checked), then the driven and the `open` criteria by name, then the summary.
 
 `verify-zeni` runs the app on its own virtual display (`Xvfb`), so it never touches the user's keyboard, mouse or screen. It uses tauri-driver's fixed port 4444, so only one verifier can drive the app at a time. If the port is taken, report that to the owner, who checkpoints.
 
