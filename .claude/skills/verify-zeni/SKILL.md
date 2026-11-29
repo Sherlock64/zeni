@@ -12,7 +12,7 @@ node scripts/verify/run.ts <ticket>            # builds first: pnpm tauri build 
 node scripts/verify/run.ts <ticket> --no-build # reuse src-tauri/target/debug/zeni
 ```
 
-What it does, in order: build the debug app (embeds the frontend, so no dev server and no port 1420), run `scripts/verify/preflight.sh`, write the seed file with `scripts/seed-dev.sh` (1,200 fake OFX rows, same bytes every run), start `tauri-driver` on port 4444 with `XDG_DATA_HOME` pointing at a fresh temp folder and `GDK_BACKEND=x11`, complete setup with the dev password, click **Import file** and type the seed path into the native picker with `xdotool` (Ctrl+L, path, Enter), then visit every page at 800x600 and 1920x1080. Output in `snapshots/t<ticket>/`: `<page>-<size>.png`, `verify-report.json` (import summary and per-page timings), `failure.png` on a crash. It fails if the real database file's hash changed.
+What it does, in order: build the debug app (embeds the frontend, so no dev server and no port 1420), run `scripts/verify/preflight.sh`, write the seed file with `scripts/seed-dev.sh` (1,200 fake OFX rows, same bytes every run), start a private `Xvfb` display, start `tauri-driver` on port 4444 with `DISPLAY` set to it, `XDG_DATA_HOME` pointing at a fresh temp folder and `GDK_BACKEND=x11`, complete setup with the dev password, click **Import file** and type the seed path into the native picker with `xdotool` (Ctrl+L, path, Enter), then visit every page at 800x600 and 1920x1080. Output in `snapshots/t<ticket>/`: `<page>-<size>.png`, `verify-report.json` (import summary and per-page timings), `failure.png` on a crash. It fails if the real database file's hash changed.
 
 ## Safety
 
@@ -23,7 +23,7 @@ What it does, in order: build the debug app (embeds the frontend, so no dev serv
 
 ## Needs
 
-`tauri-driver`, `WebKitWebDriver`, `xdotool` and `webdriverio` (installed by `pnpm install`); install steps in `docs/verify.md`. The preflight names each missing tool. Only one run at a time (port 4444 and the keyboard). Do not touch the keyboard or mouse while it runs: `xdotool` types into the focused window.
+`tauri-driver`, `WebKitWebDriver`, `xdotool`, `Xvfb` and `webdriverio` (installed by `pnpm install`); install steps in `docs/verify.md`. The preflight names each missing tool. Only one run at a time (port 4444). The run is on its own `Xvfb` display, which it stops at the end, so the user can keep using the keyboard and mouse.
 
 ## Beyond the built-in pages
 

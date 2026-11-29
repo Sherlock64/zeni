@@ -10,3 +10,6 @@ export type VerifyReport = {
   timings: VerifyTiming[];
   screenshots: string[];
 };
+
+// A running private X server (scripts/verify/xvfb.ts).
+export type Xvfb = { display: string; pid: number; stop: () => Promise<void> };

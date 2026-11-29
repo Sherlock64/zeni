@@ -5,12 +5,12 @@ For the factory's verifier and anyone who wants to see the real debug build driv
 ## Install the tools
 
 ```sh
-sudo apt install webkit2gtk-driver xdotool
+sudo apt install webkit2gtk-driver xdotool xvfb
 cargo install tauri-driver --locked
 pnpm install   # brings webdriverio, a devDependency used only by scripts/verify
 ```
 
-`tauri-driver` is a tool, not a project dependency. `xdotool` types the seed file's path into the native file picker, so run on an X11 or XWayland session and leave the keyboard alone during a run.
+`tauri-driver` is a tool, not a project dependency. Each run starts its own virtual X server (`Xvfb`, on a free display it picks) and runs the app, its native file picker and `xdotool` there, then stops it, also on error. `xdotool` types the seed file's path into that picker only, so nothing reaches your desktop: the desktop never asks to grant keyboard and mouse control, and you can keep working during a run.
 
 ## Run
 

@@ -25,7 +25,7 @@ A fresh subagent the Build owner spawns (`stations/build.md`, "Before Review") w
 - Look past the criteria for what a user would hit in the same flow: a dead end, a missing loading, empty or error state, a slow screen. Those are findings for Review, not reasons to fail.
 - Post one PR comment, first line `Verifier <pass|fail> for #<issue> on <sha>.` (this ticket, the head you checked), then the driven and the `open` criteria by name, then the summary.
 
-`verify-zeni` uses tauri-driver's port 4444 and the screen's keyboard (xdotool), so only one verifier can drive the app at a time. If it's taken, report that to the owner, who checkpoints.
+`verify-zeni` runs the app on its own virtual display (`Xvfb`), so it never touches the user's keyboard, mouse or screen. It uses tauri-driver's fixed port 4444, so only one verifier can drive the app at a time. If the port is taken, report that to the owner, who checkpoints.
 
 ## Fail, not pass, when
 
