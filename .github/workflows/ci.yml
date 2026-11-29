@@ -65,7 +65,7 @@ jobs:
         with:
           node-version: 22
 
-      # On full scope check.sh integration runs these (fast the last three, integration the first two).
+      # On full scope check.sh integration runs these (fast the last four, integration the first two).
       - name: Release check self-test
         if: steps.scope.outputs.scope == 'light'
         run: scripts/release-check.test.sh
@@ -81,6 +81,9 @@ jobs:
       - name: Run log self-test
         if: steps.scope.outputs.scope == 'light'
         run: .claude/factory/tools/runlog.test.sh
+      - name: Tally self-test
+        if: steps.scope.outputs.scope == 'light'
+        run: .claude/factory/tools/tally.test.sh
 
       - name: Enable pnpm
         if: steps.scope.outputs.scope == 'full'
