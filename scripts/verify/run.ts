@@ -77,9 +77,11 @@ try {
 
   await (await browser.$("a=Transactions")).click();
   await (await browser.$("button=Import file")).click();
-  await sleep(2000); // the native picker opens; Ctrl+L opens its location field
-  for (const args of [["key", "ctrl+l"], ["type", "--delay", "20", seed], ["key", "Return"]]) {
-    spawnSync("xdotool", args, { env });
+  // Xvfb has no window manager, so nothing gives the native picker keyboard focus: focus it by title,
+  // then Ctrl+L opens its location field.
+  const picker = ["search", "--sync", "--onlyvisible", "--name", "Open File", "windowfocus", "--sync"];
+  for (const args of [[...picker, "key", "ctrl+l"], ["type", "--delay", "20", seed], ["key", "Return"]]) {
+    spawnSync("xdotool", args, { env, timeout: 30000 });
     await sleep(500);
   }
   const statusText = () => browser.execute(() => [...document.querySelectorAll("[role=status]")].map((e) => e.textContent).join(" | "));
