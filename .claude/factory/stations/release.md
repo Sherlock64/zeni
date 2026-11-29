@@ -17,7 +17,7 @@ The dispatcher starts Release after any merge whose PR carries a door other than
 
 1. On a branch `release-<version>` from `origin/main`: set `version` in `src-tauri/Cargo.toml` and `package.json` (and the lock entry `cargo` updates), rename `## Unreleased` to `## <version>`, and add a fresh empty `## Unreleased` above it. Tidy the bullets into what a user would notice; keep them one line each.
 2. `scripts/release-check.test.sh` and `scripts/release-check.sh v<version> /dev/null` pass locally.
-3. Open the PR with label `door:docs` (a release PR never releases itself) and wait for CI green on its head.
+3. Open the PR with its label in one step, `gh pr create --label door:docs` (a release PR never releases itself; labelling after opening races the Door workflow), and wait for CI green on its head.
 4. **The ask.** On the open release issue (create one titled `Release v<version>` if none is open; retitle it if the version changed) set `state:needs-human` and comment, first line `Release v<version>? <PRs with their doors>; release PR #<p>, CI green on <sha>.`, then the `## <version>` bullets. End the run.
 
 A non-docs merge before the yes makes the ask stale: the next Release run picks the version again, updates the release PR and asks again on the same issue.

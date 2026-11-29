@@ -19,9 +19,9 @@
 0. For a seam ticket (a refactor that introduces or reshapes a module's seam), the evidence reports four numbers, before and after: test count, test lines, and the module's `cargo-mutants` score (`cargo mutants` limited to that module's file, run locally; the tool needs the user's approval to install; approved for the Foundations epic, #133).
 
 1. `scripts/check.sh integration --evidence snapshots/t<issue>/evidence.yaml` on the pushed head. It runs the same gate and script self-tests as CI.
-2. **The verifier**, when `scripts/check.sh scope` prints `full` or the ticket has a `runtime` criterion: spawn a fresh verifier subagent (model from `models.md`) with only the ticket number, the branch and `guides/verify.md`. Otherwise skip it and say so in the PR body: `Verifier: skipped (scope light, no runtime criterion).`
-3. Check the verifier's PR comment names this ticket and the head you pushed. A fail keeps the ticket in `state:building`: fix it, push, and run a fresh verifier again.
-4. Open the draft PR with its label in one step, `gh pr create --draft --label door:<x>`, so the `opened` event already carries it (labelling after opening races the Door workflow). Then `state:reviewing`.
+2. Open the draft PR with its label in one step, `gh pr create --draft --label door:<x>`, so the `opened` event already carries it (labelling after opening races the Door workflow). It opens before the verifier, which posts its result to it. A ticket that already has an open PR (a rebase, a resumed run) keeps it.
+3. **The verifier**, when `scripts/check.sh scope` prints `full` or the ticket has a `runtime` criterion: spawn a fresh verifier subagent (model from `models.md`) with only the ticket number, the branch and `guides/verify.md`. Otherwise skip it and say so in the PR body: `Verifier: skipped (scope light, no runtime criterion).`
+4. Check the verifier's PR comment names this ticket and the head you pushed. A fail keeps the ticket in `state:building`: fix it, push to the same branch (the open PR follows it; never open a second PR), and run a fresh verifier again against that PR. On a pass, or a skip, set `state:reviewing`.
 
 A rebase that Merge sends back (its rule 4) goes through the same steps before `state:reviewing` again.
 
