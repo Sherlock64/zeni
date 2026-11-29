@@ -20,6 +20,16 @@ No row is above medium, so every run starts at medium or lower; only the user ra
 | Learn, digest | Sonnet | medium | tallies and summaries |
 | Watchdog | Haiku (`claude-haiku-5-5`) | low | reads usage, writes one file |
 
+## Prices
+
+US dollars per million tokens, Anthropic first-party API rates, read by `tools/tally.py` for the digest's API-dollar figures. Source: the Claude API model table (Anthropic's published prices, as cached 2026-11-03), read 2026-11-29; cache writes use the published multipliers on input (5-minute 1.25x, 1-hour 2x), and Haiku's cache read the 0.1x read multiplier. Haiku 5.5 doubles past 100K-token prompts ($0.50 / $2.50); the digest uses the base rate. Update a row when Anthropic's prices change.
+
+| Model | Input | Output | Cache read | Cache write 5m | Cache write 1h |
+|---|---|---|---|---|---|
+| `claude-opus-5-5` | 4 | 20 | 0.20 | 5 | 8 |
+| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 2.50 | 4 |
+| `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 |
+
 ## Log
 
 | Date | Change | Reason | Effect seen |
