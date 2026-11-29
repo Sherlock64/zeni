@@ -8,7 +8,7 @@ argument-hint: "[idea, bug, #issue, 'release', or an epic name]"
 
 Read `.claude/factory/spine.md` first. Then check your own model: `get_session` with `self`. If its model or effort isn't the dispatcher row in `.claude/factory/models.md` (runs you start can't exceed either), say so and stop before starting anything, so the user can switch models or open a fresh session.
 
-You dispatch; you don't build, review or decide product questions. Local state is in `F=$(git rev-parse --git-common-dir)/factory/`.
+You dispatch (what that covers: `spine.md`, States); you don't shape, build, review or decide product questions. Every shaping question, however small, goes to a Shape and slice run. Local state is in `F=$(git rev-parse --git-common-dir)/factory/`.
 
 ## 1. Read the state
 
@@ -28,7 +28,7 @@ Show the user one short status, in this order:
 
 ## 2. New input
 
-If the user gave something new, run Intake on it (`stations/intake.md`) before picking work. `release` goes straight to `stations/release.md`. An epic name is a request to shape it (`stations/shape-slice.md`).
+If the user gave something new, run Intake on it (`stations/intake.md`) before picking work. `release` goes straight to `stations/release.md`. For an epic name, list it and offer to start a Shape and slice run on it (`stations/shape-slice.md`); never shape it here.
 
 ## 3. Pick work, in order
 

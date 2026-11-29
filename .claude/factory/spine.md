@@ -22,6 +22,7 @@ Each ticket has exactly one `state:` label: `intake`, `shaping`, `ready`, `build
 - **Ready** means every "blocked by" ticket is closed and nobody claimed it. The ready set is the frontier.
 - **Claim**: the dispatcher sets `state:building` and comments `claimed by <session name>` before it starts the run, so runs never claim for themselves. It never starts two tickets that name the same module.
 - **Only the dispatcher starts runs.** A run that finishes sets the next state and ends; it never starts the next station's session, so every report comes back to the dispatcher.
+- **The dispatcher** starts and shuts down the factory, tracks the slots and starts the next ticket when one opens, takes the user's input, and raises warnings when something goes badly wrong. It never shapes: every shaping question, however small, goes to a Shape and slice run. Runs start on the dispatcher's model and effort or lower (`models.md`); Opus medium is the top unless the user raises it.
 - **Waiting on the user** is always `state:needs-human`, with the question or ask as the first line of the ticket's latest comment, so it shows in the board's Needs you. A merge ask (`Merge PR #n? ...`, `stations/merge.md`) is one, and so is a release ask (`Release v<x>? ...`, `stations/release.md`).
 - **Private work** (security findings, anything a public issue would teach an attacker) keeps the same states in the local list `$(git rev-parse --git-common-dir)/factory/private.md`. Its branches, commits and PRs use neutral wording.
 
