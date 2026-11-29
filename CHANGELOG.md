@@ -6,6 +6,7 @@
 - A stopped categorize run now lists Ollama's error in its summary, after the counts, instead of a separate alert; "Settings" in the larger-than-window hint is a link (#196).
 - Internal: OFX and CSV amounts are now read by one shared parser into a checked money type; nothing changes in the app (#147).
 - The factory's verifier can now drive the real app on a throwaway database seeded with 1,200 fake transactions (`verify-zeni`, #132).
+- Internal: the verifier now runs the app on its own virtual display (Xvfb), so the desktop no longer asks to grant keyboard and mouse control during a run (#243).
 - Internal: the nickname dialog tests no longer print React act(...) warnings (#202).
 - Internal: the UI tests no longer print React act(...) warnings, and `scripts/check.sh` rejects `vi.waitFor` in them (#230).
 

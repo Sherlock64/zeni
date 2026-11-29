@@ -9,6 +9,7 @@ bad() { echo "PREFLIGHT FAIL: $*" >&2; fail=1; }
 for tool in tauri-driver WebKitWebDriver xdotool; do
   command -v "$tool" >/dev/null || bad "missing tool: $tool"
 done
+command -v Xvfb >/dev/null || bad "missing tool: Xvfb (apt install xvfb)"
 [[ -d node_modules/webdriverio ]] || bad "missing tool: webdriverio (run pnpm install)"
 
 # The app resolves its data folder from XDG_DATA_HOME; the real one is the default location.

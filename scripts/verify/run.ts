@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { remote } from "webdriverio";
 import type { VerifyReport, VerifySize } from "../../src/types/verify.ts";
+import { startXvfb } from "./xvfb.ts";
 
 // Test-only credentials for a throwaway dev database; never a real password.
 const PASSWORD = "zeni-dev-verify-pw";
@@ -35,9 +36,18 @@ const seed = resolve(out, "seed-dev.ofx");
 run("scripts/seed-dev.sh", [seed]);
 
 const before = fingerprint();
-// GDK_BACKEND=x11 puts the app and its file picker under XWayland, where xdotool can reach them.
-const env = { ...process.env, XDG_DATA_HOME: dataHome, GDK_BACKEND: "x11" };
+// The app, its file picker and xdotool all run on a private Xvfb display, off the user's desktop.
+const xvfb = await startXvfb();
+const { WAYLAND_DISPLAY: _wayland, ...hostEnv } = process.env;
+const env = { ...hostEnv, XDG_DATA_HOME: dataHome, GDK_BACKEND: "x11", DISPLAY: xvfb.display };
 const driver = spawn("tauri-driver", ["--native-driver", "/usr/bin/WebKitWebDriver"], { env, stdio: "inherit" });
+// Covers every way out, a throw before the try below included.
+process.once("exit", () => {
+  driver.kill();
+  try {
+    process.kill(xvfb.pid);
+  } catch {}
+});
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 await sleep(1500);
 
@@ -98,6 +108,7 @@ try {
   writeFileSync(join(out, "verify-report.json"), JSON.stringify(report, null, 2));
   await browser.deleteSession().catch(() => {});
   driver.kill();
+  await xvfb.stop();
 }
 const after = fingerprint();
 if (before !== after) throw new Error("the real database changed during the run");
