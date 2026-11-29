@@ -134,6 +134,7 @@ fast() {
   [[ -e ${board[0]} ]] && step "factory board self-checks" node --test "${board[@]}"
   [[ -e .claude/factory/tools/worktree-check.test.sh ]] && step "worktree check self-test" .claude/factory/tools/worktree-check.test.sh
   [[ -e .claude/factory/tools/runlog.test.sh ]] && step "run log self-test" .claude/factory/tools/runlog.test.sh
+  [[ -e .claude/factory/tools/tally.test.sh ]] && step "tally self-test" .claude/factory/tools/tally.test.sh
   return 0
 }
 

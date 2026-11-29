@@ -11,12 +11,13 @@ Local state: `F=$(git rev-parse --git-common-dir)/factory/`. The factory run sta
 
 - Shipped: PRs merged (`gh pr list --state merged --search "merged:>=<date>"`) with doors, and any releases cut.
 - Waiting on the user: `state:needs-human` tickets with their eject briefs, PRs at a trust gate.
-- How it did: rows of `$F/runs.tsv` (runs per station, outcomes, ejects, sent back), escapes found, and cost per ticket from `.claude/factory/tools/tally.py` on each run's transcript (targeted reads only).
+- How it did: rows of `$F/runs.tsv` (runs per station, outcomes, ejects, sent back), escapes found.
+- Cost: `python3 -I .claude/factory/tools/tally.py <session.jsonl>` on every session of the factory run (dispatcher, watchdog, each run; the session id is in its `runs.tsv` row), targeted reads only. Its `total.by_model` gives exact tokens, weighted units and API dollars per model (from each request's `message.model`; prices from the Prices table in `.claude/factory/models.md`). Never estimate a model's share.
 - Lessons: the retros in `$F/retros/` written since `started_at`, if any (at shutdown Learn runs after the digest, so it reads this page rather than the reverse). Merge points that repeat; keep the evidence.
 
 ## Write
 
-One self-contained HTML page at `$F/digests/<YYYY-MM-DD>-<run id>.html`: no external scripts or fonts, readable at 800px, dark and light. Sections: Summary (three lines), Shipped, Needs you, How the factory did (a table per station), Lessons, Proposed changes (at most three, each preferring a check over more text, with evidence). No secrets, keys, account numbers or recovery codes, even fake ones; private items as a count only.
+One self-contained HTML page at `$F/digests/<YYYY-MM-DD>-<run id>.html`: no external scripts or fonts, readable at 800px, dark and light. Sections: Summary (three lines), Shipped, Needs you, How the factory did (a table per station), Cost (API dollars and weighted units per model, per role (station) and per merged ticket, summed from the tally's `by_model`; models it lists as `unpriced` named with tokens only), Lessons, Proposed changes (at most three, each preferring a check over more text, with evidence). No secrets, keys, account numbers or recovery codes, even fake ones; private items as a count only.
 
 ## Then
 
