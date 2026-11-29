@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CategorizeDialog } from "@/components/categorize-dialog";
 import { listCategories, setTransactionCategory } from "@/lib/commands";
 import type { Category } from "@/types/bindings/Category";
@@ -67,7 +67,7 @@ test("starts from the row's category and note and saves a new category", async (
   expect((within(dialog).getByLabelText("Note") as HTMLTextAreaElement).value).toBe("Team breakfast");
   await pick(dialog, "Groceries");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 7, categoryId: 4, note: "Team breakfast" });
 });
 
@@ -76,7 +76,7 @@ test("clearing to Uncategorized keeps the note", async () => {
   const { dialog, onOpenChange } = renderDialog();
   await pick(dialog, "Uncategorized");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 7, categoryId: null, note: "Team breakfast" });
 });
 
@@ -144,7 +144,7 @@ test("while saving, Save and Cancel are busy, repeat presses are ignored and the
   expect(onOpenChange).not.toHaveBeenCalled();
 
   resolve(null);
-  await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 });
 
 test("Cancel closes without saving", async () => {

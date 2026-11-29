@@ -104,7 +104,7 @@ test("shows a wrong password inline and focuses the field", async () => {
   typePassword("not my password");
   fireEvent.click(dialog.getByRole("button", { name: "Generate codes" }));
   const field = screen.getByLabelText("Master password");
-  await vi.waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+  await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
   expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(
     "That master password is incorrect.",
   );
@@ -152,7 +152,7 @@ test("shows the new codes, stays open until Continue, then refreshes the status"
 
   fireEvent.click(dialog.getByRole("checkbox", { name: "I've saved these codes" }));
   fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] });
 });
 
@@ -160,7 +160,7 @@ test("cancelling clears the password", async () => {
   const { dialog } = await openRegenerate();
   typePassword("secret password");
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Generate new recovery codes" }));
   expect(((await screen.findByLabelText("Master password")) as HTMLInputElement).value).toBe("");
 });
@@ -251,7 +251,7 @@ test("shows an error when the stale days setting can't load, retries once while 
   const retry = nicknamesCard().getByRole("button", { name: "Try again" });
   retry.focus();
   fireEvent.click(retry);
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
   expect(retry.hasAttribute("disabled")).toBe(false);
   expect(retry.textContent).toBe("Trying again…");
   expect(document.activeElement).toBe(retry);
@@ -273,11 +273,11 @@ test("remounts the nickname settings alert when a retry fails again", async () =
   const retry = nicknamesCard().getByRole("button", { name: "Try again" });
   retry.focus();
   fireEvent.click(retry);
-  await vi.waitFor(() =>
+  await waitFor(() =>
     expect(nicknamesCard().getByText("Couldn't load nickname settings").closest("[role=alert]")).not.toBe(firstAlert),
   );
   expect(nicknameSettings).toHaveBeenCalledTimes(2);
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
   expect(retry.textContent).toBe("Try again");
   expect(document.activeElement).toBe(retry);
 });

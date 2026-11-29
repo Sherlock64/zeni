@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
 import { deleteCsvLayout, listCsvLayouts, updateCsvLayout } from "@/lib/commands";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
@@ -97,14 +97,14 @@ test("shows a load error and retries", async () => {
   const retry = screen.getByRole("button", { name: "Try again" });
   fireEvent.click(retry);
   // The error and the button stay while the retry runs, so focus isn't lost.
-  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   expect(retry.isConnected).toBe(true);
   fireEvent.click(retry);
   expect(listCsvLayouts).toHaveBeenCalledTimes(2);
   resolve([bank]);
   expect(await screen.findByText("Example Bank")).toBeTruthy();
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
 });
 
 test("edit saves the name and existing mapping, once while busy, then closes and refetches", async () => {
@@ -122,7 +122,7 @@ test("edit saves the name and existing mapping, once while busy, then closes and
   expect(updateCsvLayout).toHaveBeenCalledTimes(1);
   expect(vi.mocked(updateCsvLayout).mock.calls[0][0]).toEqual({ layoutId: 1, name: "My bank", mapping: bank.mapping });
   resolve({ ...bank, name: "My bank" });
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["list_csv_layouts"] });  expect(screen.getByRole("status").textContent).toBe("Saved layout My bank.");
 });
 
@@ -133,7 +133,7 @@ test("edit saves changed columns, a cleared optional column and a new date forma
   choose(dialog, "Running balance", "Not mapped");
   choose(dialog, "Date format", "YYYY-MM-DD");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
-  await vi.waitFor(() => expect(updateCsvLayout).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(updateCsvLayout).toHaveBeenCalledTimes(1));
   expect(vi.mocked(updateCsvLayout).mock.calls[0][0]).toEqual({
     layoutId: 1,
     name: "Example Bank",
@@ -145,11 +145,11 @@ test("a failed submit focuses the first invalid field in form order", async () =
   const { dialog } = await openEdit();
   fireEvent.click(within(dialog).getByRole("radio", { name: "Debit and credit columns" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
-  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("combobox", { name: "Debit column" })));
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("combobox", { name: "Debit column" })));
 
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
-  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("textbox", { name: "Layout name" })));
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("textbox", { name: "Layout name" })));
   expect(updateCsvLayout).not.toHaveBeenCalled();
 });
 
@@ -178,11 +178,11 @@ test("cancelling edit saves nothing and returns focus to its Edit button", async
   const { invalidate, dialog } = await openEdit();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "Changed" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(updateCsvLayout).not.toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
   screen.getByText("Example Bank");
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Example Bank" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Example Bank" })));
 });
 
 test("delete confirms that imported transactions stay, deletes once while busy, then refetches", async () => {
@@ -200,11 +200,11 @@ test("delete confirms that imported transactions stay, deletes once while busy, 
   expect(deleteCsvLayout).toHaveBeenCalledTimes(1);
   expect(vi.mocked(deleteCsvLayout).mock.calls[0][0]).toEqual({ layoutId: 2 });
   resolve(null);
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["list_csv_layouts"] });
   expect(screen.getByRole("status").textContent).toBe("Deleted layout Sample card.");
   // The deleted row's buttons are going away, so focus lands on the card heading.
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
 });
 
 test("a failed delete keeps the dialog open with the error and changes nothing", async () => {
@@ -225,7 +225,7 @@ test("cancelling delete calls nothing", async () => {
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Delete Example Bank" }));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(deleteCsvLayout).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Example Bank" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Example Bank" })));
 });

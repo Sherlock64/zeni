@@ -72,7 +72,7 @@ test("shows a typed Invoke error, retries once while busy, then focuses the load
 
   const retry = screen.getByRole("button", { name: "Try again" });
   fireEvent.click(retry);
-  await vi.waitFor(() => expect(status.textContent).toBe("Retrying…"));
+  await waitFor(() => expect(status.textContent).toBe("Retrying…"));
   expect(aboutCard().getByRole("status")).toBe(status);
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   expect(retry.hasAttribute("disabled")).toBe(false);
@@ -91,7 +91,7 @@ test("remounts the alert when a retry fails again, so it is announced again", as
   const firstAlert = await screen.findByRole("alert");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await vi.waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
+  await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
   expect(appInfo).toHaveBeenCalledTimes(2);
 });
 
@@ -240,7 +240,7 @@ test("remounts the update status alert when a retry fails again", async () => {
   const firstAlert = await screen.findByRole("alert");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await vi.waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
+  await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
   expect(updateStatus).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: "Try again" }).getAttribute("aria-disabled")).toBe("false");
 });

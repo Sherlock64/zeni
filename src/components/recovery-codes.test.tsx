@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { RecoveryCodes } from "@/components/recovery-codes";
 
 const codes = ["7K3QD-M9X2A-PZ4TB-HN6WE", "Q2V8R-J5C1F-TY7GM-0KD3S"];
@@ -13,7 +13,7 @@ test("lists the codes and copies them one per line", async () => {
   expect(screen.getByText("Each code works once. Store them somewhere safe; they're shown only now.")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Copy codes" }));
-  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("Copied to the clipboard."));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Copied to the clipboard."));
   expect(writeText).toHaveBeenCalledWith(codes.join("\n"));
 });
 
@@ -21,7 +21,7 @@ test("says so when copying fails", async () => {
   writeText.mockRejectedValue(new Error("denied"));
   render(<RecoveryCodes codes={codes} onContinue={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Copy codes" }));
-  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Couldn't copy/));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Couldn't copy/));
 });
 
 test("continues only after the saved box is ticked", () => {

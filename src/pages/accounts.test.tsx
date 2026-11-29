@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { listAccounts, revealAccountNumbers } from "@/lib/commands";
 import { AccountsPage } from "@/pages/accounts";
 import type { Account } from "@/types/bindings/Account";
@@ -51,7 +51,7 @@ test("shows the numbers on request, hides them again, and keeps them out of the 
 
   hide.focus();
   fireEvent.click(hide);
-  await vi.waitFor(() => expect(valueOf("Account number")).toBe("••••••••Hidden"));
+  await waitFor(() => expect(valueOf("Account number")).toBe("••••••••Hidden"));
   expect(screen.queryByText("000123456789")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show numbers" }));
 });
@@ -64,7 +64,7 @@ test("drops the numbers when the page unmounts", async () => {
   await screen.findByText("000123456789");
 
   view.unmount();
-  await vi.waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+  await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
 });
 
 test("marks Show numbers busy and ignores repeat presses", async () => {
@@ -73,7 +73,7 @@ test("marks Show numbers busy and ignores repeat presses", async () => {
   renderPage();
   const button = await screen.findByRole("button", { name: "Show numbers" });
   fireEvent.click(button);
-  await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+  await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
   expect(button.hasAttribute("disabled")).toBe(false);
   fireEvent.click(button);
   expect(revealAccountNumbers).toHaveBeenCalledTimes(1);
@@ -107,7 +107,7 @@ test("shows a load error, retries, then focuses the loaded list", async () => {
 
   const retry = screen.getByRole("button", { name: "Try again" });
   fireEvent.click(retry);
-  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(retry);
   expect(listAccounts).toHaveBeenCalledTimes(2);
