@@ -2,8 +2,7 @@
 // so nothing reaches the user's desktop and the compositor never asks to grant input control.
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
-
-export type Xvfb = { display: string; pid: number; stop: () => Promise<void> };
+import type { Xvfb } from "../../src/types/verify.ts";
 
 export const startXvfb = (bin = "Xvfb"): Promise<Xvfb> =>
   new Promise((resolve, reject) => {

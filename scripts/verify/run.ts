@@ -41,7 +41,8 @@ const xvfb = await startXvfb();
 const { WAYLAND_DISPLAY: _wayland, ...hostEnv } = process.env;
 const env = { ...hostEnv, XDG_DATA_HOME: dataHome, GDK_BACKEND: "x11", DISPLAY: xvfb.display };
 const driver = spawn("tauri-driver", ["--native-driver", "/usr/bin/WebKitWebDriver"], { env, stdio: "inherit" });
-// Covers every way out, a throw before the try below included.
+// Covers every way out, a throw before the try below included; Node skips "exit" on a signal, so route signals through it.
+for (const s of ["SIGINT", "SIGTERM"]) process.once(s, () => process.exit(1));
 process.once("exit", () => {
   driver.kill();
   try {
