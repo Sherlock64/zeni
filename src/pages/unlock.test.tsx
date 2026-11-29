@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { recover, resetSecurity, securityStatus, undoRestore, unlock } from "@/lib/commands";
 import { recoveryCodeValid, UnlockPage } from "@/pages/unlock";
 import type { LockReason } from "@/types/bindings/LockReason";
@@ -65,7 +65,7 @@ test("shows a wrong password inline and returns focus to the field", async () =>
   const button = screen.getByRole("button", { name: "Unlock" });
   button.focus();
   fireEvent.click(button);
-  await vi.waitFor(() => expect(errorOf("Master password")).toBe("That master password is incorrect."));
+  await waitFor(() => expect(errorOf("Master password")).toBe("That master password is incorrect."));
   expect(document.activeElement).toBe(screen.getByLabelText("Master password"));
   // Shown inline, not in a CommandErrorAlert, and announced because focus may not move.
   expect(screen.getByRole("alert").textContent).toBe("That master password is incorrect.");
@@ -77,7 +77,7 @@ test("refetches the status after unlocking", async () => {
   const invalidate = renderPage();
   type("Master password", "correct horse battery");
   fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
-  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
 });
 
 test("recovers with a code and a new password", async () => {
@@ -97,11 +97,11 @@ test("recovers with a code and a new password", async () => {
   type("New master password", "a brand new password");
   type("Confirm new master password", "a brand new password");
   fireEvent.click(screen.getByRole("button", { name: "Set password and unlock" }));
-  await vi.waitFor(() => expect(errorOf("Recovery code")).toBe("That recovery code isn't valid or was already used."));
+  await waitFor(() => expect(errorOf("Recovery code")).toBe("That recovery code isn't valid or was already used."));
   expect(document.activeElement).toBe(screen.getByLabelText("Recovery code"));
 
   fireEvent.click(screen.getByRole("button", { name: "Set password and unlock" }));
-  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
   expect(recover).toHaveBeenLastCalledWith({
     recoveryCode: "7k3qd-m9x2a-pz4tb-hn6we",
     newMasterPassword: "a brand new password",
@@ -117,7 +117,7 @@ test("erases only after confirming in the dialog", async () => {
   expect(resetSecurity).not.toHaveBeenCalled();
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(resetSecurity).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Can't unlock?" }));
@@ -126,7 +126,7 @@ test("erases only after confirming in the dialog", async () => {
   expect(await within(again).findByText("Couldn't erase")).toBeTruthy();
 
   fireEvent.click(within(again).getByRole("button", { name: "Erase and set up again" }));
-  await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] }));
   expect(resetSecurity).toHaveBeenCalledTimes(2);
 });
 
@@ -200,7 +200,7 @@ test("undoes a restore, re-reads every query, ignores repeat presses, confirms i
   // Zeni stays locked, now with nothing to undo.
   vi.mocked(securityStatus).mockResolvedValue({ state: "locked", reason: "keyMissing", canUndoRestore: false });
   finish(null);
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Unlock Zeni" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Unlock Zeni" })));
   expect(invalidate).toHaveBeenCalledWith();
   expect(screen.getByRole("status").textContent).toBe("Restore undone. Your previous data is back.");
   expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();

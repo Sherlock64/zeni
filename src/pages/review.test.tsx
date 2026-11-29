@@ -400,7 +400,7 @@ test("when the categories fail to load, a row's control stays put and focused, a
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Review" })));
   await pickIn("Category for Pizza night", "Groceries");
-  expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 92, categoryId: 4, note: null });
+  await waitFor(() => expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 92, categoryId: 4, note: null }));
 });
 
 test("Select all selects the whole group, including rows not shown yet, and the bulk change moves them all", async () => {
@@ -560,6 +560,7 @@ test("a later action clears the bulk change's status", async () => {
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Changed 1 row to Groceries."));
   fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
   expect(screen.getByRole("status").textContent).toBe("");
+  await waitFor(() => expect(markReviewed).toHaveBeenCalledTimes(1));
 });
 
 test("the status falls back to \"the new category\" when the categories aren't cached", async () => {

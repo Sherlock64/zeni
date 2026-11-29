@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BackupCard } from "@/components/backup-card";
 import {
   backupSettings,
@@ -97,7 +97,7 @@ test("retries the list, keeping the error and button up and ignoring repeat pres
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
   fireEvent.click(retry);
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
   expect(retry.textContent).toBe("Trying again…");
   expect(document.activeElement).toBe(retry);
   expect(screen.getByText("Folder missing.")).toBeTruthy();
@@ -107,7 +107,7 @@ test("retries the list, keeping the error and button up and ignoring repeat pres
   finish([daily]);
   expect(await screen.findByText("Daily")).toBeTruthy();
   expect(screen.queryByText("Folder missing.")).toBeNull();
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
 });
 
 test("keeps the list's Try again button focused when the retry fails again", async () => {
@@ -119,7 +119,7 @@ test("keeps the list's Try again button focused when the retry fails again", asy
   retry.focus();
   fireEvent.click(retry);
   expect(await screen.findByText("Still missing.")).toBeTruthy();
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
   expect(retry.textContent).toBe("Try again");
   expect(document.activeElement).toBe(retry);
 });
@@ -161,9 +161,9 @@ test("changes the folder, and keeps it when the picker is cancelled", async () =
   renderCard();
   const button = await screen.findByRole("button", { name: "Change folder…" });
   fireEvent.click(button);
-  await vi.waitFor(() => expect(chooseBackupFolder).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(chooseBackupFolder).toHaveBeenCalledTimes(1));
   expect(screen.getByText("/data/backups")).toBeTruthy();
-  await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
   fireEvent.click(button);
   expect(await screen.findByText("/media/usb")).toBeTruthy();
   expect(screen.queryByText("(default)")).toBeNull();
@@ -227,9 +227,9 @@ test("confirms a restore naming the date, then re-reads every query", async () =
   expect(restoreBackup).toHaveBeenCalledTimes(1);
   expect(restoreBackup).toHaveBeenCalledWith({ source: { kind: "backup", fileName: manual.fileName } }, expect.anything());
   finish(null);
-  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(invalidate).toHaveBeenCalledWith();
-  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+  await waitFor(() => expect(document.activeElement).toBe(opener));
   const restored =
     "Restored the backup from Nov 14, 2026 at 18:30. Your previous data is in the newest safety copy below; restore it to undo.";
   expect(liveStatus().textContent).toBe(restored);
@@ -265,7 +265,7 @@ test("restores a picked file, and does nothing when the picker is cancelled", as
   renderCard();
   const button = screen.getByRole("button", { name: "Restore from file…" });
   fireEvent.click(button);
-  await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   fireEvent.click(button);
   const dialog = await screen.findByRole("alertdialog");
@@ -276,7 +276,7 @@ test("restores a picked file, and does nothing when the picker is cancelled", as
   const path = within(dialog).getByText("/home/sam/copy.db");
   expect(description?.contains(path)).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Replace my data" }));
-  await vi.waitFor(() => expect(restoreBackup).toHaveBeenCalledWith({ source: { kind: "pickedFile" } }, expect.anything()));
+  await waitFor(() => expect(restoreBackup).toHaveBeenCalledWith({ source: { kind: "pickedFile" } }, expect.anything()));
 });
 
 test("ignores repeat presses while picking a file", async () => {
@@ -370,7 +370,7 @@ test("retries loading the settings, ignoring repeat presses, and moves focus to 
   retry.focus();
   fireEvent.click(retry);
   // The last error and its button stay up while the retry runs.
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
   expect(retry.textContent).toBe("Trying again…");
   expect(document.activeElement).toBe(retry);
   expect(screen.getByText("Couldn't load backup settings")).toBeTruthy();
@@ -380,7 +380,7 @@ test("retries loading the settings, ignoring repeat presses, and moves focus to 
   finish(settings);
   expect(await screen.findByLabelText("Automatic backups to keep")).toBeTruthy();
   expect(screen.queryByText("Couldn't load backup settings")).toBeNull();
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
 });
 
 test("keeps the Try again button focused when the settings retry fails again", async () => {
@@ -392,7 +392,7 @@ test("keeps the Try again button focused when the settings retry fails again", a
   retry.focus();
   fireEvent.click(retry);
   expect(await screen.findByText("Still missing.")).toBeTruthy();
-  await vi.waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
   expect(screen.getByRole("button", { name: "Try again" })).toBe(retry);
   expect(document.activeElement).toBe(retry);
   expect(liveStatus().textContent).toBe("");
@@ -406,18 +406,18 @@ test("clears the last action's message when another action in the card starts", 
   renderCard();
 
   fireEvent.click(await screen.findByRole("button", { name: "Change folder…" }));
-  await vi.waitFor(() => expect(liveStatus().textContent).toBe("Backup folder changed."));
+  await waitFor(() => expect(liveStatus().textContent).toBe("Backup folder changed."));
   fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
-  await vi.waitFor(() => expect(liveStatus().textContent).toBe(""));
+  await waitFor(() => expect(liveStatus().textContent).toBe(""));
   expect(await screen.findByText("Backup saved")).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText("Automatic backups to keep"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(screen.queryByText("Backup saved")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Backup saved")).toBeNull());
   expect(await screen.findByText("Saved.")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Restore from file…" }));
-  await vi.waitFor(() => expect(screen.queryByText("Saved.")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Saved.")).toBeNull());
 });
 
 test("clears a restore's message when another action starts", async () => {
@@ -428,6 +428,6 @@ test("clears a restore's message when another action starts", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
   expect(await screen.findByText("Backup restored")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
-  await vi.waitFor(() => expect(screen.queryByText("Backup restored")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Backup restored")).toBeNull());
   expect(liveStatus().textContent).toBe("");
 });

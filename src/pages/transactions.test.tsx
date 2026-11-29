@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { countRuleMatches, listCategories, listNicknames, listTransactions, setTransactionCategory } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
 import { TransactionsPage } from "@/pages/transactions";
@@ -106,15 +106,15 @@ test("sort headers toggle the query and aria-sort", async () => {
   vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Date" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, direction: "asc" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, direction: "asc" }));
   expect(screen.getByRole("columnheader", { name: /Date/ }).getAttribute("aria-sort")).toBe("ascending");
 
   fireEvent.click(screen.getByRole("button", { name: "Amount" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "amount", direction: "desc" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "amount", direction: "desc" }));
   expect(screen.getByRole("columnheader", { name: /Date/ }).hasAttribute("aria-sort")).toBe(false);
 
   fireEvent.click(screen.getByRole("button", { name: "Description" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "description", direction: "asc" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "description", direction: "asc" }));
 });
 
 test("date range and debounced search go into the query", async () => {
@@ -123,7 +123,7 @@ test("date range and debounced search go into the query", async () => {
   await screen.findByText("CORNER COFFEE");
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-01" } });
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-31" } });
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-10-01", to: "2026-10-31" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-10-01", to: "2026-10-31" }));
 
   vi.useFakeTimers();
   try {
@@ -136,7 +136,7 @@ test("date range and debounced search go into the query", async () => {
   } finally {
     vi.useRealTimers();
   }
-  await vi.waitFor(() =>
+  await waitFor(() =>
     expect(lastQuery()).toEqual({ ...base, from: "2026-10-01", to: "2026-10-31", search: "coffee" }),
   );
 });
@@ -148,7 +148,7 @@ test("a backwards date range keeps the last good query and flags the To field", 
   const from = screen.getByLabelText("From") as HTMLInputElement;
   const to = screen.getByLabelText("To") as HTMLInputElement;
   fireEvent.change(to, { target: { value: "2026-10-31" } });
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, to: "2026-10-31" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, to: "2026-10-31" }));
   const calls = vi.mocked(listTransactions).mock.calls.length;
 
   fireEvent.change(from, { target: { value: "2026-11-05" } });
@@ -160,7 +160,7 @@ test("a backwards date range keeps the last good query and flags the To field", 
   expect(vi.mocked(listTransactions).mock.calls.length).toBe(calls);
 
   fireEvent.change(to, { target: { value: "2026-11-30" } });
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-11-05", to: "2026-11-30" }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-11-05", to: "2026-11-30" }));
   expect(screen.queryByText("To date must be on or after the From date")).toBeNull();
   expect(to.hasAttribute("aria-invalid")).toBe(false);
 });
@@ -180,7 +180,7 @@ test("pages forward and back, keeping the previous page shown while loading", as
   expect(listTransactions).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
   expect(screen.getByText("CORNER COFFEE")).toBeTruthy();
   resolveNext({ rows: [{ ...row, id: 9, description: "PAGE TWO" }], total: 120 });
   expect(await screen.findByText("PAGE TWO")).toBeTruthy();
@@ -190,14 +190,14 @@ test("pages forward and back, keeping the previous page shown while loading", as
   expect(await screen.findByText("Page 3 of 3")).toBeTruthy();
   const next = screen.getByRole("button", { name: "Next" });
   // Wait for the page-3 fetch to settle so only the last-page rule disables Next.
-  await vi.waitFor(() => expect(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled")).toBe("false"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled")).toBe("false"));
   expect(next.getAttribute("aria-disabled")).toBe("true");
   const calls = vi.mocked(listTransactions).mock.calls.length;
   fireEvent.click(next);
   expect(listTransactions).toHaveBeenCalledTimes(calls);
 
   fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
 });
 
 test("steps back to the last page when a refetch shrinks the total", async () => {
@@ -222,9 +222,9 @@ test("announces the result once the fetch settles", async () => {
   vi.mocked(listTransactions).mockResolvedValueOnce({ rows: [row], total: 57 }).mockResolvedValue({ rows: [], total: 0 });
   renderPage();
   const status = screen.getByRole("status");
-  await vi.waitFor(() => expect(status.textContent).toBe("57 transactions, page 1 of 2"));
+  await waitFor(() => expect(status.textContent).toBe("57 transactions, page 1 of 2"));
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-01" } });
-  await vi.waitFor(() => expect(status.textContent).toBe("No transactions match"));
+  await waitFor(() => expect(status.textContent).toBe("No transactions match"));
   expect(screen.getByRole("status")).toBe(status);
 });
 
@@ -288,7 +288,7 @@ test("shows the nickname instead of the description, with the raw text in a tool
   expect(tooltip.textContent).toContain("Description: CORNER COFFEE");
   expect(tooltip.textContent).toContain("Memo: Card purchase");
   fireEvent.blur(tableRow);
-  await vi.waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 });
 
 test("a nickname row without a memo leaves Memo out of the tooltip and screen reader text", async () => {
@@ -316,7 +316,7 @@ test("a long description truncates to one line, with its full text and memo in a
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip.textContent).toBe(`Description: ${description}Memo: Card purchase`);
   fireEvent.blur(tableRow);
-  await vi.waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 });
 
 test("below lg the description tooltip also shows the row's category, balance and type", async () => {
@@ -386,8 +386,8 @@ test("right-clicking a row offers Rename it, which opens the rename dialog and r
   expect((within(dialog).getByLabelText("Pattern") as HTMLInputElement).value).toBe("CORNER COFFEE");
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await vi.waitFor(() => expect(document.activeElement).toBe(tableRow));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(tableRow));
 });
 
 test("the Category column shows the category, who set it, unreviewed model rows and the note", async () => {
@@ -426,7 +426,7 @@ test("the category filter picks a category, Uncategorized or all, from the first
   vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 120 });
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Next" }));
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
   const filter = screen.getByRole("combobox", { name: "Category" });
   expect(filter.textContent).toBe("All categories");
 
@@ -435,12 +435,12 @@ test("the category filter picks a category, Uncategorized or all, from the first
     fireEvent.click(await screen.findByRole("option", { name }));
   };
   await pick("Uncategorized");
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, uncategorized: true }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, uncategorized: true }));
   await pick("Groceries");
-  await vi.waitFor(() => expect(lastQuery()).toEqual({ ...base, categoryId: 4 }));
+  await waitFor(() => expect(lastQuery()).toEqual({ ...base, categoryId: 4 }));
   expect(lastQuery()).not.toHaveProperty("uncategorized", true);
   await pick("All categories");
-  await vi.waitFor(() => expect(lastQuery()).toEqual(base));
+  await waitFor(() => expect(lastQuery()).toEqual(base));
 });
 
 test("Clear filters also clears the category filter", async () => {
@@ -480,11 +480,11 @@ test("the Category cell opens the Categorize dialog; saving shows You and return
     total: 1,
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 1, categoryId: 5, note: "" });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: LEDGER_KEY });
   expect(await screen.findByRole("button", { name: "Dining out, set by You" })).toBeTruthy();
-  await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Dining out, set by You"));
+  await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Dining out, set by You"));
 });
 
 test("right-click Categorize… opens the dialog and Cancel returns focus to the row", async () => {
@@ -495,7 +495,7 @@ test("right-click Categorize… opens the dialog and Cancel returns focus to the
   fireEvent.click(await screen.findByRole("menuitem", { name: "Categorize…" }));
   const dialog = await screen.findByRole("dialog", { name: "Categorize" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await vi.waitFor(() => expect(document.activeElement).toBe(tableRow));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(tableRow));
   expect(setTransactionCategory).not.toHaveBeenCalled();
 });

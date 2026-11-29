@@ -104,6 +104,8 @@ rules() {
     '-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]{2,3}\b|#[0-9a-fA-F]{6}\b' \
     'src/*.tsx' ':!src/components/ui/'
   rule "console.log" 'console\.log' 'src/*.ts' 'src/*.tsx'
+  # vi.waitFor polls outside act(...), so React warns; RTL's waitFor wraps each poll (#230).
+  rule "vi.waitFor in a UI test (use waitFor from @testing-library/react)" 'vi\.waitFor\(' 'src/*.ts' 'src/*.tsx'
   rule "invalidateQueries outside src/lib (use invalidate(change))" 'invalidateQueries\(' 'src/*.ts' 'src/*.tsx' ':!src/lib/'
   # Types live in type modules (CLAUDE.md): top-level type aliases, interfaces and inline parameter types in UI code,
   # top-level pub structs and enums in Rust. shadcn owns ui/ and use-mobile.ts; keyring.rs holds the SecretService unit struct.

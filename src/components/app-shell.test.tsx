@@ -1,6 +1,6 @@
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   acknowledgeReleaseNotes,
   appInfo,
@@ -157,7 +157,7 @@ test("lists the pages in order and opens Nicknames", async () => {
   const client = renderApp();
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
   // A count of 0 shows nothing, so wait for the count itself to settle.
-  await vi.waitFor(() => expect(client.getQueryState(UNREVIEWED_COUNT_KEY)?.status).toBe("success"));
+  await waitFor(() => expect(client.getQueryState(UNREVIEWED_COUNT_KEY)?.status).toBe("success"));
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
   expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Transactions",
@@ -203,7 +203,7 @@ test("shows no Review badge when the count fails", async () => {
   vi.mocked(unreviewedCount).mockRejectedValue({ kind: "Locked", message: "Unlock Zeni first." });
   const client = renderApp();
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
-  await vi.waitFor(() => expect(client.getQueryState(UNREVIEWED_COUNT_KEY)?.status).toBe("error"));
+  await waitFor(() => expect(client.getQueryState(UNREVIEWED_COUNT_KEY)?.status).toBe("error"));
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
   expect(nav.getByRole("link", { name: "Review" })).toBeTruthy();
   expect(document.querySelector("[data-sidebar=menu-badge]")).toBeNull();
@@ -246,7 +246,7 @@ test("blocks the app with a full-page screen when the database fails to open", a
 test("keeps the shell usable when app info fails for another reason", async () => {
   vi.mocked(appInfo).mockRejectedValue({ kind: "Invoke", message: "not running in Tauri" });
   const client = renderApp();
-  await vi.waitFor(() => expect(client.getQueryState(["app_info"])?.status).toBe("error"));
+  await waitFor(() => expect(client.getQueryState(["app_info"])?.status).toBe("error"));
   expect(await screen.findByRole("heading", { level: 1, name: "Transactions" })).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -270,8 +270,8 @@ test("on a narrow window, picking a page closes the sidebar sheet and focuses th
   fireEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
 
   const settingsHeading = await screen.findByRole("heading", { level: 1, name: "Settings" });
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await vi.waitFor(() => expect(document.activeElement).toBe(settingsHeading));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(settingsHeading));
 });
 
 test("shows a loading screen while the security status loads", async () => {
@@ -302,7 +302,7 @@ test("shows the unlock screen when locked, then the app with focus on its headin
   fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
   const heading = await screen.findByRole("heading", { level: 1, name: "Transactions" });
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
-  await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
 test("shows a status error with a retry", async () => {
@@ -347,7 +347,7 @@ test("keeps the app when a background status refetch fails", async () => {
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
   vi.mocked(securityStatus).mockRejectedValue({ kind: "Invoke", message: "not running in Tauri" });
   await act(() => client.refetchQueries({ queryKey: ["security_status"] }));
-  await vi.waitFor(() => expect(client.getQueryState(["security_status"])?.status).toBe("error"));
+  await waitFor(() => expect(client.getQueryState(["security_status"])?.status).toBe("error"));
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
   expect(screen.queryByText("Couldn't check Zeni's security status")).toBeNull();
@@ -377,7 +377,7 @@ test("shows a failed pre-update backup instead of unlock, then the app once Retr
   const heading = await screen.findByRole("heading", { level: 1, name: "Transactions" });
   expect(vi.mocked(continueStartup).mock.calls.map(([request]) => request)).toEqual([{ withoutBackup: false }]);
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
-  await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
 test("shows newer data instead of the database error, and nothing else", async () => {
@@ -426,7 +426,7 @@ test("opens What's new after unlock when notes are pending, and acknowledges onc
   renderApp();
   const dialog = await screen.findByRole("dialog", { name: "What's new in Zeni" });
   fireEvent.keyDown(dialog, { key: "Escape" });
-  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(acknowledgeReleaseNotes).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Transactions" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Transactions" })));
 });
