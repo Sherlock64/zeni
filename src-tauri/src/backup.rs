@@ -668,46 +668,29 @@ mod tests {
 
     use super::*;
     use crate::accounts::sample_account;
-    use crate::testkit::{FakeKeyring, PASSWORD};
+    use crate::testkit::{PASSWORD, TestDb, missing_db, run};
     use crate::startup;
     use crate::types::{JobKind, JobOutcome, SecurityStatus, SetupRequest, UnlockRequest};
 
     const OTHER_PASSWORD: &str = "a different long password";
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
-    struct Fixture {
-        state: AppState,
-        keyring: FakeKeyring,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("backup-{name}"));
-        let _ = fs::remove_dir_all(&dir);
-        Fixture {
-            state: AppState {
-                db: std::sync::RwLock::new(run(db::connect(&dir))),
-                session: Default::default(),
-                pending_import: Default::default(),
-                backup: Default::default(),
-                jobs: Default::default(),
-            },
-            keyring: FakeKeyring::default(),
-            dir,
-        }
+        Fixture(TestDb::empty(name))
     }
 
     impl Fixture {
@@ -903,13 +886,7 @@ mod tests {
         // Undo is allowed while locked; here there is nothing to undo.
         assert_eq!(locked(run(undo_restore(state))), "NotFound");
 
-        let missing = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            pending_import: Default::default(),
-            backup: Default::default(),
-            jobs: Default::default(),
-        };
+        let missing = missing_db();
         let database = |result: Result<(), AppError>| kind(result.unwrap_err());
         assert_eq!(database(run(settings(&missing)).map(drop)), "Database");
         assert_eq!(
@@ -1117,12 +1094,7 @@ mod tests {
         let f = fixture("restore");
         f.setup(PASSWORD, "Checking");
         let old = f.back_up();
-        run(sqlx::query(
-            "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
-             VALUES ('Savings', 'Sam', 'Bank', x'00', x'00')",
-        )
-        .execute(&f.pool()))
-        .unwrap();
+        f.account("Savings");
         *f.state.backup.picked_file.lock().unwrap() = Some(f.dir.join("x.db"));
 
         f.restore(by_name(&old)).unwrap();
@@ -1233,12 +1205,7 @@ mod tests {
         let f = fixture("restore-safety");
         f.setup(PASSWORD, "Checking");
         let old = f.back_up();
-        run(sqlx::query(
-            "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
-             VALUES ('Savings', 'Sam', 'Bank', x'00', x'00')",
-        )
-        .execute(&f.pool()))
-        .unwrap();
+        f.account("Savings");
         f.restore(by_name(&old)).unwrap();
         assert_eq!(f.accounts(), ["Checking"]);
         assert_eq!(f.status()["state"], "unlocked");

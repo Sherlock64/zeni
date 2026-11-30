@@ -73,7 +73,7 @@ impl Keyring for FakeKeyring {
 pub struct TestDb {
     pub state: AppState,
     pub keyring: FakeKeyring,
-    dir: PathBuf,
+    pub dir: PathBuf,
 }
 
 impl Drop for TestDb {
@@ -124,10 +124,6 @@ impl TestDb {
             request,
         ))
         .unwrap();
-    }
-
-    pub fn dir(&self) -> &Path {
-        &self.dir
     }
 
     pub fn pool(&self) -> SqlitePool {

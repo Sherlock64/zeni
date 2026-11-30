@@ -668,7 +668,7 @@ mod tests {
         f.relaunch();
         f.keyring.block(Some(LockReason::KeyringLocked));
         assert_eq!(f.status_json()["canUndoRestore"], false);
-        *f.state.backup.undo_path.lock().unwrap() = Some(f.dir().join("safety.db"));
+        *f.state.backup.undo_path.lock().unwrap() = Some(f.dir.join("safety.db"));
         assert_eq!(f.status_json()["canUndoRestore"], true);
         *f.state.backup.undo_path.lock().unwrap() = None;
         assert_eq!(f.status_json()["canUndoRestore"], false);
