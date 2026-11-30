@@ -1,0 +1,31 @@
+# Database
+
+For changes in `src-tauri/migrations/` or any SQL. Schema detail: `docs/database.md`.
+
+## Rules
+- Real data: `~/.local/share/com.sherlock64.zeni/zeni.db`. Dev builds use `.../dev/zeni.db`. Never point a dev build or a test at the real database; test erase, restore and migrations only in dev or temp-dir tests.
+- Folder 0700, file 0600. Keep it that way.
+- Never edit an applied migration; add a new one.
+- Imported data is never updated: triggers abort every `UPDATE` on `raw_transactions` and the file-read columns of `imports`. Reverting an import hard-deletes it and its rows.
+- `AppState.db` is a `RwLock` a restore swaps; `security::pool` returns a clone. Never hold the lock across an `await`.
+
+## New migration
+- `src-tauri/migrations/NNNN_<snake_name>.sql`, one past the highest number. `sqlx::migrate!` embeds them; `build.rs` already reruns on change.
+- Add a test for its schema or data behaviour. The migration-count test needs no update.
+- A raw-data table gets no update path in code and a `BEFORE UPDATE` abort trigger, like `raw_transactions_no_update` in `0003_imports.sql`.
+- Adding `REFERENCES` to an existing table: grep every `DELETE`/`UPDATE` on it and test each; foreign keys are on.
+
+## Table rebuild (a table others reference)
+Dropping it with foreign keys on cascade-deletes child rows. Follow `0004_csv_import.sql`:
+
+```sql
+-- no-transaction
+PRAGMA foreign_keys = OFF;
+BEGIN;
+-- create new, copy, drop old, rename, recreate triggers and indexes
+PRAGMA foreign_key_check;
+COMMIT;
+PRAGMA foreign_keys = ON;
+```
+
+Plan mode first: a migration is risky work.

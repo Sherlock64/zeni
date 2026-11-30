@@ -16,25 +16,6 @@ Shape and slice bases its product recommendations on these; add one when an inte
 - The core app works fully offline before any optional external connection is added.
 - Planning tools are calculators that show their assumptions, never personalized financial, investing or tax advice.
 
-## Shipped
-
-Released before the factory spine, one PRD per version.
-
-| Version | Title | PRD |
-|---|---|---|
-| V1 | App foundation | `PRD-V1.md` |
-| V2 | Security | `PRD-V2.md` |
-| V3 | Import and transaction list | `PRD-V3.md` |
-| V3.1 | CSV import | `PRD-V3.1.md` |
-| V4 | Backup and restore | `PRD-V4.md` |
-| V5 | Nicknames | `PRD-V5.md` |
-| V5.1 | Bug cleanup | `PRD-V5.1.md` |
-| V6 | Categorization | `PRD-V6.md` |
-| V6.1 | Medium bug cleanup | `PRD-V6.1.md` |
-| V7 | CI/CD, installer and updates | `PRD-V7.md` |
-| V7.1 | Medium bug cleanup | `PRD-V7.1.md` |
-| V7.2 | Low bug cleanup | `PRD-V7.2.md` |
-
 ## Engineering foundations
 
 Pure refactor before the feature work, so the roadmap's features land on seams built for them. No user-facing behavior changes.

@@ -1,6 +1,6 @@
 # Driving the real app (verify-zeni)
 
-For the factory's verifier and anyone who wants to see the real debug build driven end to end. Linux only; Ubuntu 24.04 / Pop!_OS 24.04.
+For verifier and anyone who wants to see the real debug build driven end to end. Linux only; Ubuntu 24.04 / Pop!_OS 24.04.
 
 ## Install the tools
 

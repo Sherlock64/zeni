@@ -41,3 +41,6 @@ retros/
 
 # Python bytecode
 __pycache__/
+
+# Old files
+old/

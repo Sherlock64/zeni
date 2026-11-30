@@ -1,17 +1,37 @@
 {
-  "permissions": {
-    "allow": [
-      "mcp__gortex__analyze",
-      "mcp__gortex__capabilities",
-      "mcp__gortex__change",
-      "mcp__gortex__explore",
-      "mcp__gortex__read",
-      "mcp__gortex__recall",
-      "mcp__gortex__relations",
-      "mcp__gortex__response",
-      "mcp__gortex__search",
-      "mcp__gortex__trace",
-      "mcp__gortex__workspace"
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case $f in */src-tauri/migrations/*.sql) d=$(dirname \"$f\"); top=$(git -C \"$d\" rev-parse --show-toplevel) || exit 0; if git -C \"$top\" cat-file -e \"origin/main:${f#$top/}\" 2>/dev/null; then echo \"Blocked: $f is an applied migration (on origin/main). Add a new migration instead.\" >&2; exit 2; fi ;; esac; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case $f in *.rs) rustfmt --edition 2024 \"$f\" >&2 || true ;; esac; exit 0"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 600,
+            "command": "jq -e '.stop_hook_active' >/dev/null && exit 0; top=$(git rev-parse --show-toplevel) || exit 0; cd \"$top\"; git diff --quiet origin/main -- src-tauri && [ -z \"$(git ls-files -o --exclude-standard src-tauri)\" ] && exit 0; out=$(cd src-tauri && cargo clippy --all-targets --quiet -- -D warnings 2>&1) || { echo \"clippy failed; fix before finishing:\" >&2; echo \"$out\" | tail -n 40 >&2; exit 2; }; exit 0"
+          }
+        ]
+      }
     ]
   }
 }
