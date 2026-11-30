@@ -1,0 +1,28 @@
+# Backend
+
+For changes in `src-tauri/`: commands, shared types, bindings, build config.
+
+## Shape
+- `lib.rs` `setup` puts `db::connect` in `AppState` (`types/state.rs`): `db` (a `RwLock` a restore swaps), `session` (data key once unlocked), `pending_import`, `backup`. Startup never panics over the database; the UI shows the error.
+- Commands are registered in `generate_handler!`. `commands.rs` holds thin `#[tauri::command]` wrappers over plain functions; queries live in `db.rs` or the domain module.
+- `pub` only if another module calls it.
+- Domain types go in `types/<domain>.rs`, re-exported from `types/mod.rs`.
+- App version lives only in `src-tauri/Cargo.toml` (and `package.json`); `tauri.conf.json` has none.
+- New or changed command, request, response or `AppError` → `/add-command`.
+
+## Money
+- `Cents` (`types/money.rs`) with checked ops. Parse amount text only with `money::parse_amount`. No floats.
+
+## Security
+- `crypto.rs` is the only place that encrypts, decrypts or runs Argon2id. Encrypt only account and routing numbers.
+- Secrets in `Zeroizing` buffers, like `DataKey`. Types holding them don't derive `Debug`.
+- Bind every SQL value (`.bind()`, `QueryBuilder::push_bind`). No `format!` SQL except a fixed identifier from an enum (sort column in `transactions.rs`).
+- `capabilities/default.json` permissions stay `[]`; the file picker runs Rust-side (`app.dialog()`). Keep the CSP minimal.
+- New data dirs via `db::create_private_dir` (0700); user-data files 0600.
+- `keyring.rs` holds the `Keyring` trait; tests use `FakeKeyring` in `security.rs`.
+
+## Tests
+- One test per behaviour at the module's `pub fn`. Assert returned values and rows, not which calls were made.
+- Use `db::temp_dir` and the fake keyring.
+- Parser and import tests read `src-tauri/tests/fixtures/`; keep its `README.md` in sync when a fixture changes.
+- Changed types → `cargo test export_bindings`, commit `src/types/bindings/`.
