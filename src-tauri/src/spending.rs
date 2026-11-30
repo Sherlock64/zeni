@@ -65,26 +65,19 @@ pub async fn summary(state: &AppState, query: SpendingQuery) -> Result<SpendingS
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::db;
-    use crate::security;
+    use crate::testkit::{TestDb, missing_db, run};
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
 
     /// (account_id, posted_date, amount_cents, category name or uncategorized).
     const ROWS: [(i64, &str, i64, Option<&str>); 9] = [
@@ -102,59 +95,27 @@ mod tests {
     ];
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("spending-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let pool = &security::pool(&state).unwrap();
-        run(async {
-            for _ in 0..2 {
-                sqlx::query(
-                    "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number)
-                     VALUES ('Checking', 'Me', 'Bank', x'00', x'00')",
+        let f = Fixture(TestDb::new(name));
+        f.account("Checking");
+        for (account, date, amount, category) in ROWS {
+            let id = f
+                .row()
+                .account(account)
+                .date(date)
+                .amount(Cents::new(amount))
+                .insert();
+            if let Some(category) = category {
+                run(sqlx::query(
+                    "INSERT INTO transaction_categories (raw_transaction_id, user_category_id)
+                     SELECT ?, id FROM categories WHERE name = ?",
                 )
-                .execute(pool)
-                .await
+                .bind(id)
+                .bind(category)
+                .execute(&f.pool()))
                 .unwrap();
             }
-            sqlx::query(
-                "INSERT INTO imports (account_id, file_name, format, balance_check)
-                 VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
-            )
-            .execute(pool)
-            .await
-            .unwrap();
-            for (account, date, amount, category) in ROWS {
-                let id: i64 = sqlx::query_scalar(
-                    "INSERT INTO raw_transactions
-                     (import_id, account_id, posted_date, amount_cents, raw_description, original_row)
-                     VALUES (1, ?, ?, ?, 'Row', '<STMTTRN>') RETURNING id",
-                )
-                .bind(account)
-                .bind(date)
-                .bind(amount)
-                .fetch_one(pool)
-                .await
-                .unwrap();
-                if let Some(category) = category {
-                    sqlx::query(
-                        "INSERT INTO transaction_categories (raw_transaction_id, user_category_id)
-                         SELECT ?, id FROM categories WHERE name = ?",
-                    )
-                    .bind(id)
-                    .bind(category)
-                    .execute(pool)
-                    .await
-                    .unwrap();
-                }
-            }
-        });
-        Fixture { state, dir }
+        }
+        f
     }
 
     fn october(f: &Fixture) -> SpendingSummary {
@@ -276,24 +237,17 @@ mod tests {
     #[test]
     fn nickname_defaults_and_model_answers_count_in_their_category() {
         let f = fixture("set-by");
-        let pool = &security::pool(&f.state).unwrap();
-        run(async {
-            for statement in [
-                "INSERT INTO nicknames (id, name, default_category_id)
-                 SELECT 1, 'Cafe', id FROM categories WHERE name = 'Dining out'",
-                "INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
-                 VALUES (1, 1, 'contains', 'description', 'Row')",
-                "INSERT INTO raw_transactions
-                 (id, import_id, account_id, posted_date, amount_cents, raw_description, original_row)
-                 VALUES (100, 1, 1, '2026-10-08', -1500, 'Row', '<STMTTRN>'),
-                        (101, 1, 1, '2026-10-09', -2500, 'Row', '<STMTTRN>')",
-                "INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (100, 1)",
-                "INSERT INTO transaction_categories (raw_transaction_id, model_category_id)
-                 SELECT 101, id FROM categories WHERE name = 'Shopping'",
-            ] {
-                sqlx::query(statement).execute(pool).await.unwrap();
-            }
-        });
+        f.row().id(100).date("2026-10-08").amount(Cents::new(-1500)).insert();
+        f.row().id(101).date("2026-10-09").amount(Cents::new(-2500)).insert();
+        f.exec(
+            "INSERT INTO nicknames (id, name, default_category_id)
+             SELECT 1, 'Cafe', id FROM categories WHERE name = 'Dining out';
+             INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
+             VALUES (1, 1, 'contains', 'description', 'Row');
+             INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (100, 1);
+             INSERT INTO transaction_categories (raw_transaction_id, model_category_id)
+             SELECT 101, id FROM categories WHERE name = 'Shopping';",
+        );
         let october = october(&f);
         assert_eq!(
             category(&october, "Dining out").values(),
@@ -308,13 +262,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         assert!(matches!(
             run(summary(&state, range("2026-10-01", "2026-10-31"))),
             Err(AppError::Database(_))
