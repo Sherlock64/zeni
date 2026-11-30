@@ -2,13 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::testkit::{TestDb, fixture_path, run};
 use crate::types::{
-    AmountColumns, AppError, AppState, BalanceCheck, Cents, CommitImportRequest, CsvMapping,
-    DateFormat, DeleteCsvLayoutRequest, FileBalanceCheck, ImportFormat, ImportReview, ImportStep,
+    AmountColumns, AppError, BalanceCheck, Cents, CommitImportRequest, CsvMapping, DateFormat,
+    DeleteCsvLayoutRequest, FileBalanceCheck, ImportFormat, ImportReview, ImportStep,
     ImportSummary, RevertImportRequest, SaveCsvLayoutRequest, SortDirection, TransactionQuery,
     TransactionSort, UpdateCsvLayoutRequest,
 };
-use crate::{csv_layouts, db, imports, ofx, security, transactions};
+use crate::{csv_layouts, imports, ofx, security, transactions};
 
 /// Every `raw_transactions` column, in table order.
 type RawRow = (
@@ -29,45 +30,19 @@ type RawRow = (
 /// (posted_date, amount_cents, description, memo, transaction_type)
 type Shown = (String, i64, String, Option<String>, Option<String>);
 
-struct Db {
-    state: AppState,
-    dir: PathBuf,
-}
+/// The kit's database, with the acceptance helpers.
+struct Db(TestDb);
 
-impl Drop for Db {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+impl std::ops::Deref for Db {
+    type Target = TestDb;
+    fn deref(&self) -> &TestDb {
+        &self.0
     }
-}
-
-fn run<T>(future: impl Future<Output = T>) -> T {
-    tauri::async_runtime::block_on(future)
 }
 
 /// A fresh database with one account.
 fn database(name: &str) -> Db {
-    let dir = db::temp_dir(&format!("acceptance-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    let state = AppState {
-        db: std::sync::RwLock::new(run(db::connect(&dir))),
-        session: Default::default(),
-        backup: Default::default(),
-        pending_import: Default::default(),
-        jobs: Default::default(),
-    };
-    run(sqlx::query(
-        "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
-         VALUES ('Checking', 'Sam', 'Bank', x'00', x'00')",
-    )
-    .execute(&security::pool(&state).unwrap()))
-    .unwrap();
-    Db { state, dir }
-}
-
-fn fixture(file: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(file)
+    Db(TestDb::new(name))
 }
 
 fn sample(file: &str) -> PathBuf {
@@ -163,7 +138,7 @@ impl Db {
     }
 
     fn step(&self, file: &str) -> Result<ImportStep, AppError> {
-        self.step_at(&fixture(file))
+        self.0.import(file)
     }
 
     fn import(&self, file: &str) -> Result<ImportSummary, AppError> {
@@ -194,7 +169,7 @@ impl Db {
     }
 
     fn import_mapped(&self, file: &str, name: &str, mapping: CsvMapping) -> ImportSummary {
-        self.import_mapped_at(&fixture(file), name, mapping)
+        self.import_mapped_at(&fixture_path(file), name, mapping)
     }
 
     fn commit(&self, skip_rows: Vec<u32>) -> Result<ImportSummary, AppError> {
@@ -209,7 +184,7 @@ impl Db {
             "SELECT raw_description FROM raw_transactions WHERE import_id = ? ORDER BY id",
         )
         .bind(import_id)
-        .fetch_all(&security::pool(&self.state).unwrap()))
+        .fetch_all(&self.pool()))
         .unwrap()
     }
 
@@ -219,12 +194,12 @@ impl Db {
              memo, transaction_type, running_balance_cents, original_row, bank_category \
              FROM raw_transactions ORDER BY id",
         )
-        .fetch_all(&security::pool(&self.state).unwrap()))
+        .fetch_all(&self.pool()))
         .unwrap()
     }
 
     fn scalar(&self, sql: &'static str) -> i64 {
-        run(sqlx::query_scalar(sql).fetch_one(&security::pool(&self.state).unwrap())).unwrap()
+        run(sqlx::query_scalar(sql).fetch_one(&self.pool())).unwrap()
     }
 
     /// Every transaction as `transactions::list` shows it, sorted.
@@ -269,7 +244,7 @@ fn expected(files: &[&str]) -> Vec<Shown> {
     let mut rows: Vec<Shown> = files
         .iter()
         .flat_map(|file| {
-            ofx::parse(&std::fs::read_to_string(fixture(file)).unwrap())
+            ofx::parse(&std::fs::read_to_string(fixture_path(file)).unwrap())
                 .unwrap()
                 .transactions
         })
