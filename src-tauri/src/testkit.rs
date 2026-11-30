@@ -33,7 +33,7 @@ pub fn fixture_path(file: &str) -> PathBuf {
 #[derive(Default)]
 pub struct FakeKeyring {
     blocked: Mutex<Option<LockReason>>,
-    items: Mutex<HashMap<String, [u8; 32]>>,
+    pub items: Mutex<HashMap<String, [u8; 32]>>,
 }
 
 impl FakeKeyring {
@@ -179,6 +179,17 @@ impl TestDb {
 pub fn open(dir: &Path) -> AppState {
     AppState {
         db: std::sync::RwLock::new(run(db::connect(dir))),
+        session: Default::default(),
+        backup: Default::default(),
+        pending_import: Default::default(),
+        jobs: Default::default(),
+    }
+}
+
+/// An `AppState` whose database failed to open.
+pub fn missing_db() -> AppState {
+    AppState {
+        db: std::sync::RwLock::new(Err("no database".into())),
         session: Default::default(),
         backup: Default::default(),
         pending_import: Default::default(),

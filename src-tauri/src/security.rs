@@ -374,88 +374,26 @@ pub async fn regenerate_recovery_codes(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use std::collections::HashMap;
-    use std::path::PathBuf;
-    use std::sync::Mutex;
-
+mod tests {
     use super::*;
     use crate::accounts::sample_account;
-    use crate::db;
-    use crate::types::{Account, AccountNumbers, NewAccount, RevealAccountNumbersRequest};
+    use crate::testkit::{FakeKeyring, PASSWORD, TestDb, missing_db, run};
+    use crate::types::{
+        Account, AccountNumbers, Cents, NewAccount, RevealAccountNumbersRequest,
+    };
 
-    pub(crate) const PASSWORD: &str = "correct horse battery";
+    /// The kit's database and keyring, with this module's helpers.
+    struct Fixture(TestDb);
 
-    /// In-memory Secret Service. `blocked` simulates a locked or unreachable keyring.
-    #[derive(Default)]
-    pub(crate) struct FakeKeyring {
-        blocked: Mutex<Option<LockReason>>,
-        items: Mutex<HashMap<String, [u8; 32]>>,
-    }
-
-    impl FakeKeyring {
-        fn block(&self, reason: Option<LockReason>) {
-            *self.blocked.lock().unwrap() = reason;
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
-    }
-
-    impl Keyring for FakeKeyring {
-        async fn load(&self, key_id: &str) -> KeyringLoad {
-            match *self.blocked.lock().unwrap() {
-                Some(LockReason::KeyringLocked) => KeyringLoad::Locked,
-                Some(_) => KeyringLoad::Unavailable,
-                None => match self.items.lock().unwrap().get(key_id) {
-                    Some(key) => KeyringLoad::Found(DataKey(Zeroizing::new(*key))),
-                    None => KeyringLoad::Missing,
-                },
-            }
-        }
-
-        async fn store(&self, key_id: &str, key: &DataKey) -> bool {
-            let open = self.blocked.lock().unwrap().is_none();
-            if open {
-                self.items.lock().unwrap().insert(key_id.into(), *key.0);
-            }
-            open
-        }
-
-        async fn delete(&self, key_id: &str) {
-            if self.blocked.lock().unwrap().is_none() {
-                self.items.lock().unwrap().remove(key_id);
-            }
-        }
-    }
-
-    struct Fixture {
-        state: AppState,
-        keyring: FakeKeyring,
-        dir: PathBuf,
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
-    }
-
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
     }
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("security-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        Fixture {
-            state: AppState {
-                db: std::sync::RwLock::new(run(db::connect(&dir))),
-                session: Default::default(),
-                backup: Default::default(),
-                pending_import: Default::default(),
-                jobs: Default::default(),
-            },
-            keyring: FakeKeyring::default(),
-            dir,
-        }
+        Fixture(TestDb::empty(name))
     }
 
     impl Fixture {
@@ -637,13 +575,7 @@ pub(crate) mod tests {
 
     #[test]
     fn setup_validates_before_touching_the_db() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let keyring = FakeKeyring::default();
         let setup = |password: &str, account: NewAccount| {
             let request = SetupRequest {
@@ -666,13 +598,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_command_reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let keyring = FakeKeyring::default();
         let password = || UnlockRequest {
             master_password: PASSWORD.into(),
@@ -742,7 +668,7 @@ pub(crate) mod tests {
         f.relaunch();
         f.keyring.block(Some(LockReason::KeyringLocked));
         assert_eq!(f.status_json()["canUndoRestore"], false);
-        *f.state.backup.undo_path.lock().unwrap() = Some(f.dir.join("safety.db"));
+        *f.state.backup.undo_path.lock().unwrap() = Some(f.dir().join("safety.db"));
         assert_eq!(f.status_json()["canUndoRestore"], true);
         *f.state.backup.undo_path.lock().unwrap() = None;
         assert_eq!(f.status_json()["canUndoRestore"], false);
@@ -898,15 +824,14 @@ pub(crate) mod tests {
             .fetch_one(&f.pool())
             .await
             .unwrap();
-            sqlx::query(
-                "INSERT INTO raw_transactions
-                 (import_id, account_id, fitid, posted_date, amount_cents, raw_description, original_row)
-                 SELECT ?, id, 'F1', '2026-01-02', -1250, 'COFFEE', '<STMTTRN>' FROM accounts",
-            )
-            .bind(import_id)
-            .execute(&f.pool())
-            .await
-            .unwrap();
+            f.row()
+                .import(import_id)
+                .fitid("F1")
+                .date("2026-01-02")
+                .amount(Cents::new(-1250))
+                .desc("COFFEE")
+                .add()
+                .await;
             sqlx::query(
                 "INSERT INTO model_builds (id, name, base_model, example_count, sent)
                  VALUES (1, 'zeni-1', 'phi4-mini', 1, '{\"rows\":\"COFFEE\"}')",

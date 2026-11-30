@@ -668,7 +668,7 @@ mod tests {
 
     use super::*;
     use crate::accounts::sample_account;
-    use crate::security::tests::{FakeKeyring, PASSWORD};
+    use crate::testkit::{FakeKeyring, PASSWORD};
     use crate::startup;
     use crate::types::{JobKind, JobOutcome, SecurityStatus, SetupRequest, UnlockRequest};
 
