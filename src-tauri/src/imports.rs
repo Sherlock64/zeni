@@ -578,8 +578,9 @@ mod tests {
 
     #[test]
     fn duplicates_by_fitid_are_skipped_across_and_within_imports() {
-        let db = TestDb::new("imports-fitid");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-fitid");
         tauri::async_runtime::block_on(async {
             let first = statement(
                 None,
@@ -616,8 +617,9 @@ mod tests {
 
     #[test]
     fn rows_without_fitid_dedupe_on_date_amount_and_description() {
-        let db = TestDb::new("imports-no-fitid");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-no-fitid");
         tauri::async_runtime::block_on(async {
             let coffee = || row(None, "2026-10-01", -500, "COFFEE");
             // Two equal coffees in one file are two real purchases.
@@ -638,8 +640,9 @@ mod tests {
 
     #[test]
     fn balance_check_compares_with_the_prior_ledger_balance() {
-        let db = TestDb::new("imports-balance");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-balance");
         tauri::async_runtime::block_on(async {
             let baseline = import(&state, &statement(Some((100_000, "2026-10-01")), vec![])).await;
             assert_eq!(baseline.balance_check, BalanceCheck::Baseline);
@@ -710,8 +713,9 @@ mod tests {
 
     #[test]
     fn same_as_of_date_compares_with_the_earlier_import() {
-        let db = TestDb::new("imports-same-as-of");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-same-as-of");
         tauri::async_runtime::block_on(async {
             let rows = || vec![row(Some("A"), "2026-10-01", -500, "COFFEE")];
             let first = import(&state, &statement(Some((100_000, "2026-10-01")), rows())).await;
@@ -730,9 +734,7 @@ mod tests {
 
     #[test]
     fn revert_removes_exactly_one_import_and_its_rows() {
-        let db = TestDb::new("imports-revert");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::new("imports-revert");
         tauri::async_runtime::block_on(async {
             let first = import(
                 &state,
@@ -785,8 +787,9 @@ mod tests {
     #[test]
     fn nickname_matches_follow_commit_and_revert() {
         use crate::types::{MatchField, MatchMode, RuleInput, SaveNicknameRuleRequest};
-        let db = TestDb::new("imports-nicknames");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-nicknames");
         tauri::async_runtime::block_on(async {
             let pool = security::pool(&state).unwrap();
             let lookup = || async {
@@ -861,9 +864,7 @@ mod tests {
 
     #[test]
     fn a_failed_pre_revert_backup_reverts_nothing() {
-        let db = TestDb::new("imports-revert-no-backup");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::new("imports-revert-no-backup");
         tauri::async_runtime::block_on(async {
             let summary = import(
                 &state,
@@ -894,8 +895,9 @@ mod tests {
 
     #[test]
     fn import_needs_an_account_and_us_dollars() {
-        let db = TestDb::empty("imports-rejects");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("imports-rejects");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let usd = statement(None, vec![row(Some("A"), "2026-10-01", 1, "X")]);
@@ -926,9 +928,7 @@ mod tests {
 
     #[test]
     fn import_path_checks_extension_size_and_readability() {
-        let db = TestDb::new("imports-path");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::new("imports-path");
         tauri::async_runtime::block_on(async {
             let message = |result: Result<ImportStep, AppError>| match result {
                 Err(AppError::Import(message)) => message,
@@ -959,9 +959,7 @@ mod tests {
 
     #[test]
     fn import_path_decodes_non_utf8_files_as_latin1() {
-        let db = TestDb::new("imports-latin1");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::new("imports-latin1");
         tauri::async_runtime::block_on(async {
             let fixture = std::fs::read(
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/checking-no-fitid.ofx"),
@@ -986,8 +984,9 @@ mod tests {
 
     #[test]
     fn balance_overflow_is_an_import_error_and_stores_nothing() {
-        let db = TestDb::new("imports-overflow");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-overflow");
         tauri::async_runtime::block_on(async {
             import(&state, &statement(Some((i64::MAX, "2026-10-01")), vec![])).await;
             let next = statement(
@@ -1078,8 +1077,9 @@ mod tests {
     /// R8's worked examples: other format family, same amount, within 2 days, closest then lowest id.
     #[test]
     fn suspects_follow_the_cross_format_rule() {
-        let db = TestDb::new("imports-suspects");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::new("imports-suspects");
         tauri::async_runtime::block_on(async {
             use ImportFormat::*;
             store(
@@ -1153,9 +1153,7 @@ mod tests {
     /// Without an account a new CSV header fails before the mapping dialog, so no layout is saved.
     #[test]
     fn csv_without_an_account_fails_before_mapping() {
-        let db = TestDb::empty("imports-csv-no-account");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::empty("imports-csv-no-account");
         tauri::async_runtime::block_on(async {
             let csv = dir.join("simple.csv");
             std::fs::write(&csv, "Date,Description,Amount\n2026-10-01,Coffee,-5.00\n").unwrap();
@@ -1174,9 +1172,7 @@ mod tests {
 
     #[test]
     fn pending_steps_without_a_pending_import_are_not_found() {
-        let db = TestDb::new("imports-pending");
-        let state = &db.state;
-        let dir = &db.dir;
+        let TestDb { state, dir, .. } = TestDb::new("imports-pending");
         tauri::async_runtime::block_on(async {
             let message = |error: AppError| match error {
                 AppError::NotFound(message) => message,

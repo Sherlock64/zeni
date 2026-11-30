@@ -414,8 +414,9 @@ mod tests {
 
     #[test]
     fn sends_one_get_with_only_the_user_agent_and_accept_headers() {
-        let db = fixture("request");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("request");
         let github = release("v7.1.0");
         check(&state, &github);
         let requests = github.requests.lock().unwrap();
@@ -443,8 +444,9 @@ mod tests {
 
     #[test]
     fn launch_checks_once_a_day_when_on() {
-        let db = fixture("launch-on");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("launch-on");
         assert!(run(status(&state)).unwrap().checks_enabled);
         let github = release("v99.0.0");
         launch(&state, DAY, &github);
@@ -461,8 +463,9 @@ mod tests {
 
     #[test]
     fn launch_makes_no_request_when_off() {
-        let db = fixture("launch-off");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("launch-off");
         let off = SetUpdateChecksRequest { enabled: false };
         let shown = run(set_enabled(&state, off)).unwrap();
         assert!(!shown.checks_enabled);
@@ -479,8 +482,9 @@ mod tests {
 
     #[test]
     fn check_now_always_requests() {
-        let db = fixture("check-now");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("check-now");
         let off = SetUpdateChecksRequest { enabled: false };
         run(set_enabled(&state, off)).unwrap();
         let github = release("v7.0.0");
@@ -492,8 +496,9 @@ mod tests {
 
     #[test]
     fn dismiss_hides_the_banner_until_the_next_day_launch_check() {
-        let db = fixture("dismiss");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("dismiss");
         let github = release("v99.0.0");
         let shown = check(&state, &github);
         let banner = NewerRelease {
@@ -519,8 +524,9 @@ mod tests {
 
     #[test]
     fn no_banner_without_a_newer_result() {
-        let db = fixture("no-banner");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("no-banner");
         assert_eq!(run(status(&state)).unwrap().banner, None);
         assert_eq!(run(dismiss(&state)).unwrap().banner, None);
         assert_eq!(meta(&state, "update_dismissed"), None);
@@ -537,8 +543,9 @@ mod tests {
 
     #[test]
     fn a_failure_is_stored_and_other_commands_keep_working() {
-        let db = fixture("failure");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("failure");
         let down = fake(Err("connection refused".into()));
         let shown = check(&state, &down);
         assert_eq!(
@@ -564,11 +571,10 @@ mod tests {
 
     #[test]
     fn result_and_date_survive_reopening() {
-        let db = fixture("reopen");
-        let state = &db.state;
+        let TestDb { state, dir, .. } = fixture("reopen");
         check(&state, &release("v99.0.0"));
-        run(db.pool().close());
-        let reopened = open(&db.dir);
+        drop(state);
+        let reopened = open(&dir);
         let last = run(status(&reopened)).unwrap().last.unwrap();
         assert_eq!(
             last,
@@ -581,8 +587,9 @@ mod tests {
 
     #[test]
     fn checking_is_true_only_during_a_check() {
-        let db = fixture("checking");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("checking");
         assert!(!run(status(&state)).unwrap().checking);
         let during = Mutex::new(None);
         let shown = run(check_with(&state, DAY, async |_| {
@@ -592,8 +599,11 @@ mod tests {
         .unwrap();
         assert_eq!(*during.lock().unwrap(), Some(true));
         assert!(!shown.checking);
-        let other = fixture("checking-other");
-        let unrelated = &other.state;
+        let TestDb {
+            state: unrelated,
+            dir: _other,
+            ..
+        } = fixture("checking-other");
         assert!(!run(status(&unrelated)).unwrap().checking);
     }
 

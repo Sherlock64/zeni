@@ -69,17 +69,27 @@ impl Keyring for FakeKeyring {
     }
 }
 
-/// A test database in its own temp folder, removed on drop.
+/// A test's temp folder, removed on drop.
+pub struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// A test database in its own temp folder. Destructure it to own the state; keep `dir` alive.
 pub struct TestDb {
     pub state: AppState,
     pub keyring: FakeKeyring,
-    pub dir: PathBuf,
-}
-
-impl Drop for TestDb {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    pub dir: TempDir,
 }
 
 impl TestDb {
@@ -95,7 +105,7 @@ impl TestDb {
         TestDb {
             state: open(&dir),
             keyring: FakeKeyring::default(),
-            dir,
+            dir: TempDir(dir),
         }
     }
 
@@ -191,8 +201,6 @@ pub fn raw_row(pool: &SqlitePool) -> RowBuilder {
         amount: Cents::new(-100),
         description: "Row".into(),
         memo: None,
-        transaction_type: None,
-        running_balance: None,
         original_row: "<STMTTRN>".into(),
         bank_category: None,
     }
@@ -209,8 +217,6 @@ pub struct RowBuilder {
     amount: Cents,
     description: String,
     memo: Option<String>,
-    transaction_type: Option<String>,
-    running_balance: Option<Cents>,
     original_row: String,
     bank_category: Option<String>,
 }
@@ -248,14 +254,6 @@ impl RowBuilder {
         self.memo = memo.map(Into::into);
         self
     }
-    pub fn transaction_type(mut self, transaction_type: &str) -> Self {
-        self.transaction_type = Some(transaction_type.into());
-        self
-    }
-    pub fn running_balance(mut self, balance: Cents) -> Self {
-        self.running_balance = Some(balance);
-        self
-    }
     pub fn original(mut self, original_row: &str) -> Self {
         self.original_row = original_row.into();
         self
@@ -273,8 +271,8 @@ impl RowBuilder {
         };
         sqlx::query_scalar(
             "INSERT INTO raw_transactions (id, import_id, account_id, fitid, posted_date, \
-             amount_cents, raw_description, memo, transaction_type, running_balance_cents, \
-             original_row, bank_category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             amount_cents, raw_description, memo, original_row, bank_category) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(self.id)
         .bind(import_id)
@@ -284,8 +282,6 @@ impl RowBuilder {
         .bind(self.amount)
         .bind(self.description)
         .bind(self.memo)
-        .bind(self.transaction_type)
-        .bind(self.running_balance)
         .bind(self.original_row)
         .bind(self.bank_category)
         .fetch_one(&self.pool)

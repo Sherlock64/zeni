@@ -341,8 +341,9 @@ mod tests {
 
     #[test]
     fn insert_find_and_list_round_trip_signed_and_split() {
-        let db = TestDb::empty("csv-layouts-round-trip");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-round-trip");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "  Credit union  ", FINGERPRINT, &signed())
@@ -394,8 +395,9 @@ mod tests {
 
     #[test]
     fn insert_rejects_bad_names_bad_mappings_and_a_known_header() {
-        let db = TestDb::empty("csv-layouts-insert-errors");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-insert-errors");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             assert_eq!(
@@ -426,8 +428,9 @@ mod tests {
 
     #[test]
     fn update_validates_against_its_own_header() {
-        let db = TestDb::empty("csv-layouts-update");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-update");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "Bank", SPLIT_FINGERPRINT, &split())
@@ -487,8 +490,9 @@ mod tests {
 
     #[test]
     fn delete_clears_the_import_link_and_leaves_imported_data_alone() {
-        let db = TestDb::empty("csv-layouts-delete");
-        let state = &db.state;
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-delete");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "Bank", FINGERPRINT, &signed()).await.unwrap();

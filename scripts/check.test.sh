@@ -241,6 +241,18 @@ printf 'fn f() {}\nmod tests {\n    pub(crate) struct Fake;\n    struct Fixture;
 run fast; expect 0 "CHECK policy: pass" "type imports, tests, type modules, shadcn files and keyring.rs are fine"
 reset
 
+printf 'fn a() {\n    "INSERT INTO raw_transactions";\n}\n#[cfg(test)]\nmod tests {}\n' >>src-tauri/src/main.rs
+printf '#[cfg(test)]\nfn imports_schema_protects_raw_rows() {\n    "INSERT INTO raw_transactions";\n}\n' >src-tauri/src/imports.rs
+printf '#[cfg(test)]\nmod tests {\n    "INSERT INTO raw_transactions";\n}\n' >src-tauri/src/db.rs
+printf 'fn row() {\n    "INSERT INTO raw_transactions";\n}\n' >src-tauri/src/testkit.rs
+run fast; expect 0 "CHECK policy: pass" "raw row inserts in app code, the kit and the named schema tests are fine"
+printf '#[cfg(test)]\nmod tests {\n    fn seed() {\n        "INSERT INTO raw_transactions";\n    }\n}\n' >src-tauri/src/x.rs
+run fast; expect 1 "POLICY FAIL: raw row insert in a test (use the test kit) src-tauri/src/x.rs:4" "raw row insert in a test"
+reset
+printf 'fn f() {\n    "INSERT INTO raw_transactions";\n}\n' >src-tauri/src/import_acceptance_tests.rs
+run fast; expect 1 "POLICY FAIL: raw row insert in a test (use the test kit) src-tauri/src/import_acceptance_tests.rs:2" "raw row insert in the acceptance tests"
+reset
+
 mkdir -p scripts
 printf '#!/bin/sh\nexit 1\n' >scripts/check.test.sh
 printf '#!/bin/sh\nexit 0\n' >scripts/release-check.test.sh
