@@ -26,15 +26,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # check.sh diffs against the merge base with origin/main
 
-      # light: only docs, plans or factory files changed (scripts/check.sh scope); pushes to main are always full.
+      # light: only docs, plans or factory files changed (scripts/check.sh scope); on a push to main, the change is the pushed range.
       # The job still runs and reports CI, which Main lock requires, so there is no paths: filter.
       - name: Scope
         id: scope
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
           scope=full
           if [[ $EVENT == pull_request ]]; then scope=$(scripts/check.sh scope) || scope=full; fi
+          if [[ $EVENT == push ]]; then scope=$(scripts/check.sh scope "$BEFORE") || scope=full; fi
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           {
             echo "## Scope: $scope"
@@ -79,6 +81,8 @@ jobs:
           corepack enable
           echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
 
+      # Keyed on rustc and Cargo.lock, so only a dependency change (a bump, an addition, Dependabot) starts a new entry.
+      # v2: one-time bump so main saves a fresh entry that includes the release build (#213).
       - uses: actions/cache@v6
         if: steps.scope.outputs.scope == 'full'
         with:
@@ -86,8 +90,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: cargo-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ env.RUSTC_VERSION }}-
+          key: cargo-v2-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-v2-${{ runner.os }}-${{ env.RUSTC_VERSION }}-
 
       - uses: actions/cache@v6
         if: steps.scope.outputs.scope == 'full'
@@ -108,6 +112,7 @@ jobs:
         if: steps.scope.outputs.scope == 'full'
         run: ZENI_DEPS_APPROVED=1 ZENI_SUPPRESSIONS_APPROVED=1 scripts/check.sh integration
 
+      # Also on pushes to main, so the cargo cache main saves holds release-profile dependencies for PRs.
       - name: Build the .deb
-        if: steps.scope.outputs.scope == 'full' && github.event_name == 'pull_request'
+        if: steps.scope.outputs.scope == 'full'
         run: pnpm tauri build -- --locked

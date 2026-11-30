@@ -76,6 +76,17 @@ mkdir -p docs && git mv src-tauri/src/main.rs docs/main.rs
 scope_is full "rename from an app path to a light path"
 git reset -q --hard && git clean -qfd
 
+# scope <commit>: a push to main, where HEAD is origin/main.
+before=$(git rev-parse HEAD)
+mkdir -p docs && echo b >docs/b.md && git add docs/b.md && git commit -qm "docs push" && git update-ref refs/remotes/origin/main HEAD
+scope_is full "a push with no commit given is empty"
+run scope "$before"; [[ $code == 0 && $out == light ]] || { echo "FAIL: scope of a docs push (got $out)"; exit 1; }
+echo 'fn z() {}' >>src-tauri/src/main.rs && git commit -qam "app push" && git update-ref refs/remotes/origin/main HEAD
+run scope "$before"; [[ $code == 0 && $out == full ]] || { echo "FAIL: scope of an app push (got $out)"; exit 1; }
+run scope 0000000000000000000000000000000000000000; [[ $code == 0 && $out == full ]] || { echo "FAIL: scope of an unknown before (got $out)"; exit 1; }
+pass=$((pass + 3))
+git reset -q --hard "$before" && git update-ref refs/remotes/origin/main HEAD
+
 echo 'CREATE TABLE b (id INTEGER);' >src-tauri/migrations/0002_b.sql
 run fast; expect 0 "CHECK policy: pass" "new untracked migration is fine"
 reset

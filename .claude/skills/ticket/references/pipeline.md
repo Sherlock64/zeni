@@ -3,7 +3,7 @@
 For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*` or `.deb` packaging.
 
 ## How it works
-- `ci.yml` (`CI`): pull requests and pushes to `main`. A `Scope` step runs `scripts/check.sh scope`; `light` skips toolchain, integration and `.deb`. Otherwise: apt deps, Rust, Node, pnpm, `pnpm build`, then `ZENI_DEPS_APPROVED=1 ZENI_SUPPRESSIONS_APPROVED=1 scripts/check.sh integration`; PRs also run `pnpm tauri build`. Checkout uses `fetch-depth: 0` (check.sh needs the merge base). No `paths:` filter, so the required check always reports.
+- `ci.yml` (`CI`): pull requests and pushes to `main`. A `Scope` step runs `scripts/check.sh scope` (on a push, `scope <before>`, so a docs-only merge to `main` is `light` too); `light` skips toolchain, integration and `.deb`. Otherwise: apt deps, Rust, Node, pnpm, `pnpm build`, then `ZENI_DEPS_APPROVED=1 ZENI_SUPPRESSIONS_APPROVED=1 scripts/check.sh integration`; then `pnpm tauri build` (pushes to `main` too, so the cargo cache `main` saves holds release-profile dependencies; the cache key is rustc plus `Cargo.lock`). Checkout uses `fetch-depth: 0` (check.sh needs the merge base). No `paths:` filter, so the required check always reports.
 - `release.yml`: on `v*.*.*` tags. `scripts/release-check.sh` fails if the tag differs from `Cargo.toml` or `CHANGELOG.md` lacks the version. `gh release create` runs last. Only this job gets `contents: write`; no caches.
 - `door.yml`: exactly one `door:` label per PR. `intake.yml`: labels new issues.
 - `src-tauri/deb/postrm` never deletes user data.

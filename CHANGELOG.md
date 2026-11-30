@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Internal: CI builds the `.deb` on pushes to `main` too, so pull requests reuse its cached release dependencies instead of recompiling them; nothing changes in the app (#213).
 - Internal: the factory digest reports exact cost per model, per role and per merged ticket, in tokens and API dollars; nothing changes in the app (#249).
 - A stopped categorize run now lists Ollama's error in its summary, after the counts, instead of a separate alert; "Settings" in the larger-than-window hint is a link (#196).
 - Internal: OFX and CSV amounts are now read by one shared parser into a checked money type; nothing changes in the app (#147).

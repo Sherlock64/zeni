@@ -5,7 +5,8 @@
 #        scripts/check.sh integration [--evidence snapshots/t<issue>/evidence.yaml]
 #        scripts/check.sh fresh snapshots/t<issue>/evidence.yaml   (FAILED when the manifest's ticket is not the branch's;
 #          lists each OPEN runtime criterion)
-#        scripts/check.sh scope   (prints light or full: which checks CI runs for this change)
+#        scripts/check.sh scope [<commit>]   (prints light or full: which checks CI runs for this change; the change is
+#          since <commit> when given, else since the merge base with origin/main)
 # Overrides: ZENI_DEPS_APPROVED=1, ZENI_SUPPRESSIONS_APPROVED=1 (only for what the user approved).
 set -uo pipefail
 export LC_ALL=C # stable sort order for comm and the diff hash
@@ -151,13 +152,14 @@ light_path() {
 }
 
 # light when every changed file (tracked or untracked; a rename under both names) is a light path; empty is full.
+# An unknown <commit> (a push's all-zero before) lists nothing, so it is full.
 scope() {
-  local f n=0 full=0
+  local f n=0 full=0 from=${1:-$base}
   # Read the whole list: leaving early breaks the pipe and sort writes errors (#177).
   while IFS= read -r -d '' f; do
     light_path "$f" || full=1
     n=$((n + 1))
-  done < <(git diff -z --no-renames --name-only "$base"; untracked)
+  done < <(git diff -z --no-renames --name-only "$from" 2>/dev/null; untracked)
   ((n && !full)) && echo light || echo full
 }
 
@@ -201,7 +203,7 @@ mode=${1:-}
 shift || true
 case $mode in
   fast) fast ;;
-  scope) scope ;;
+  scope) (($# <= 1)) || usage; scope "$@" ;;
   task)
     rust=() ts=()
     while (($#)); do
