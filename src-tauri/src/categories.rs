@@ -233,43 +233,19 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::time::Duration;
 
     use sqlx::SqlitePool;
 
     use super::*;
-    use crate::types::{CategoryKind, JobKind, JobOutcome};
-    use crate::{db, security};
-
-    fn state(name: &str) -> (PathBuf, AppState) {
-        let dir = db::temp_dir(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(tauri::async_runtime::block_on(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        (dir, state)
-    }
-
-    struct TempDir(PathBuf);
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::testkit::{TestDb, missing_db, raw_row};
+    use crate::types::{CategoryKind, Cents, JobKind, JobOutcome};
 
     fn run<T>(name: &str, test: impl AsyncFnOnce(&AppState, &SqlitePool) -> T) -> T {
-        let (dir, state) = state(name);
-        // Removes the dir even when the test panics.
-        let _dir = TempDir(dir);
+        let db = TestDb::empty(name);
         tauri::async_runtime::block_on(async {
-            let pool = security::pool(&state).unwrap();
-            test(&state, &pool).await
+            let pool = db.pool();
+            test(&db.state, &pool).await
         })
     }
 
@@ -322,14 +298,14 @@ mod tests {
             sqlx::query(sql).execute(pool).await.unwrap();
         }
         for id in 1..=5 {
-            sqlx::query(
-                "INSERT INTO raw_transactions (id, import_id, account_id, posted_date, amount_cents, \
-                 raw_description, original_row) VALUES (?, 1, 1, '2026-10-01', -500, 'Shop', 'line')",
-            )
-            .bind(id)
-            .execute(pool)
-            .await
-            .unwrap();
+            raw_row(pool)
+                .id(id)
+                .import(1)
+                .amount(Cents::new(-500))
+                .desc("Shop")
+                .original("line")
+                .add()
+                .await;
         }
         for (row, user, model, reviewed) in [
             (1, Some(groceries), None, 0),
@@ -772,13 +748,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         tauri::async_runtime::block_on(async {
             assert!(matches!(list(&state).await, Err(AppError::Database(_))));
             assert!(matches!(

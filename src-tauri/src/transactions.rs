@@ -212,26 +212,19 @@ fn push_filters(builder: &mut QueryBuilder<Sqlite>, filters: &Filters) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
     use crate::types::SetBy;
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
-    }
-
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
     }
 
     /// (posted_date, amount_cents, raw_description, memo); ids follow this order, 1-based.
@@ -245,63 +238,24 @@ mod tests {
     ];
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("transactions-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let pool = &security::pool(&state).unwrap();
-        run(async {
-            for _ in 0..2 {
-                sqlx::query(
-                    "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number)
-                     VALUES ('Checking', 'Me', 'Bank', x'00', x'00')",
-                )
-                .execute(pool)
-                .await
-                .unwrap();
-            }
-            sqlx::query(
-                "INSERT INTO imports (account_id, file_name, format, balance_check)
-                 VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
-            )
-            .execute(pool)
-            .await
-            .unwrap();
-            for (date, amount, description, memo) in ROWS {
-                insert(pool, 1, date, amount, description, memo).await;
-            }
-            // Another account's row never shows up.
-            insert(pool, 2, "2026-10-04", -1, "Coffee elsewhere", None).await;
-        });
-        Fixture { state, dir }
-    }
-
-    async fn insert(
-        pool: &sqlx::SqlitePool,
-        account_id: i64,
-        date: &str,
-        amount: i64,
-        description: &str,
-        memo: Option<&str>,
-    ) {
-        sqlx::query(
-            "INSERT INTO raw_transactions
-             (import_id, account_id, posted_date, amount_cents, raw_description, memo, original_row)
-             VALUES (1, ?, ?, ?, ?, ?, '<STMTTRN>')",
-        )
-        .bind(account_id)
-        .bind(date)
-        .bind(amount)
-        .bind(description)
-        .bind(memo)
-        .execute(pool)
-        .await
-        .unwrap();
+        let f = Fixture(TestDb::new(name));
+        f.account("Checking");
+        for (date, amount, description, memo) in ROWS {
+            f.row()
+                .date(date)
+                .amount(Cents::new(amount))
+                .desc(description)
+                .memo(memo)
+                .insert();
+        }
+        // Another account's row never shows up.
+        f.row()
+            .account(2)
+            .date("2026-10-04")
+            .amount(Cents::new(-1))
+            .desc("Coffee elsewhere")
+            .insert();
+        f
     }
 
     fn query() -> TransactionQuery {
@@ -666,13 +620,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         assert!(matches!(
             run(list(&state, query())),
             Err(AppError::Database(_))

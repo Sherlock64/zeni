@@ -307,17 +307,13 @@ pub async fn delete(state: &AppState, request: BuildRequest) -> Result<(), AppEr
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{TcpListener, TcpStream};
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run};
+    use crate::types::Cents;
     use crate::types::SetOllamaPortRequest;
-
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
 
     type Requests = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -399,26 +395,17 @@ mod tests {
         );
     }
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
     impl Fixture {
-        fn pool(&self) -> SqlitePool {
-            security::pool(&self.state).unwrap()
-        }
-
-        fn exec(&self, sql: &'static str) {
-            run(sqlx::query(sql).execute(&self.pool())).unwrap();
-        }
-
         fn port(&self, port: u16) {
             run(ollama::set_port(
                 &self.state,
@@ -429,16 +416,13 @@ mod tests {
 
         /// A reviewed row set by the user in `category`.
         fn reviewed(&self, id: i64, date: &str, description: &str, category: &str) {
-            run(sqlx::query(
-                "INSERT INTO raw_transactions \
-                 (id, import_id, account_id, posted_date, amount_cents, raw_description, original_row) \
-                 VALUES (?, 1, 1, ?, -1234, ?, 'o')",
-            )
-            .bind(id)
-            .bind(date)
-            .bind(description)
-            .execute(&self.pool()))
-            .unwrap();
+            self.row()
+                .id(id)
+                .date(date)
+                .amount(Cents::new(-1234))
+                .desc(description)
+                .original("o")
+                .insert();
             run(sqlx::query(
                 "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
                  SELECT ?, id FROM categories WHERE name = ?",
@@ -475,20 +459,7 @@ mod tests {
     }
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("builds-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let f = Fixture { state, dir };
-        f.exec(
-            "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
-             VALUES ('Checking', 'Me', 'Bank', x'00', x'00')",
-        );
+        let f = Fixture(TestDb::new(name));
         f.exec(
             "INSERT INTO imports (account_id, file_name, format, balance_check) \
              VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
@@ -547,15 +518,13 @@ mod tests {
         f.reviewed(1, "2026-10-01", "Mart #1", "Groceries");
         // A model guess counts only once reviewed.
         for (id, reviewed) in [(2, 0), (3, 1)] {
-            run(sqlx::query(
-                "INSERT INTO raw_transactions \
-                 (id, import_id, account_id, posted_date, amount_cents, raw_description, original_row) \
-                 VALUES (?, 1, 1, '2026-10-05', -1, ?, 'o')",
-            )
-            .bind(id)
-            .bind(format!("Model {id}"))
-            .execute(&f.pool()))
-            .unwrap();
+            f.row()
+                .id(id)
+                .date("2026-10-05")
+                .amount(Cents::new(-1))
+                .desc(&format!("Model {id}"))
+                .original("o")
+                .insert();
             run(sqlx::query(
                 "INSERT INTO transaction_categories (raw_transaction_id, model_category_id, model_reviewed) \
                  SELECT ?, id, ? FROM categories WHERE name = 'Groceries'",
@@ -566,11 +535,13 @@ mod tests {
             .unwrap();
         }
         // A nickname with a default sets row 4; its key is the nickname, shared with row 1's.
-        f.exec(
-            "INSERT INTO raw_transactions \
-             (id, import_id, account_id, posted_date, amount_cents, raw_description, original_row) \
-             VALUES (4, 1, 1, '2026-10-06', -1, 'MART 2', 'o')",
-        );
+        f.row()
+            .id(4)
+            .date("2026-10-06")
+            .amount(Cents::new(-1))
+            .desc("MART 2")
+            .original("o")
+            .insert();
         f.exec(
             "INSERT INTO nicknames (id, name, default_category_id) \
              SELECT 1, 'mart #1', id FROM categories WHERE name = 'Groceries'",
@@ -907,13 +878,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         assert!(matches!(run(list(&state)), Err(AppError::Database(_))));
         assert!(matches!(run(start(&state)), Err(AppError::Database(_))));
         assert!(matches!(run(preview(&state)), Err(AppError::Database(_))));

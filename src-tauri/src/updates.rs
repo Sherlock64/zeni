@@ -253,38 +253,12 @@ fn outcome(answer: Result<(u16, String), String>, app_version: &str) -> UpdateRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{TestDb, missing_db, open, run};
     use crate::version::APP_VERSION;
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
+    fn fixture(name: &str) -> TestDb {
+        TestDb::empty(name)
     }
-
-    fn open(dir: &Path) -> AppState {
-        AppState {
-            db: std::sync::RwLock::new(run(db::connect(dir))),
-            session: Default::default(),
-            pending_import: Default::default(),
-            backup: Default::default(),
-            jobs: Default::default(),
-        }
-    }
-
-    /// A test's temp dir, removed when dropped.
-    struct Dir(PathBuf);
-
-    impl Drop for Dir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn fixture(name: &str) -> (Dir, AppState) {
-        let dir = db::temp_dir(&format!("updates-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = open(&dir);
-        (Dir(dir), state)
-    }
-
     const DAY: &str = "2026-01-01";
     const NEXT_DAY: &str = "2026-01-02";
 
@@ -440,7 +414,9 @@ mod tests {
 
     #[test]
     fn sends_one_get_with_only_the_user_agent_and_accept_headers() {
-        let (_dir, state) = fixture("request");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("request");
         let github = release("v7.1.0");
         check(&state, &github);
         let requests = github.requests.lock().unwrap();
@@ -468,7 +444,9 @@ mod tests {
 
     #[test]
     fn launch_checks_once_a_day_when_on() {
-        let (_dir, state) = fixture("launch-on");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("launch-on");
         assert!(run(status(&state)).unwrap().checks_enabled);
         let github = release("v99.0.0");
         launch(&state, DAY, &github);
@@ -485,7 +463,9 @@ mod tests {
 
     #[test]
     fn launch_makes_no_request_when_off() {
-        let (_dir, state) = fixture("launch-off");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("launch-off");
         let off = SetUpdateChecksRequest { enabled: false };
         let shown = run(set_enabled(&state, off)).unwrap();
         assert!(!shown.checks_enabled);
@@ -502,7 +482,9 @@ mod tests {
 
     #[test]
     fn check_now_always_requests() {
-        let (_dir, state) = fixture("check-now");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("check-now");
         let off = SetUpdateChecksRequest { enabled: false };
         run(set_enabled(&state, off)).unwrap();
         let github = release("v7.0.0");
@@ -514,7 +496,9 @@ mod tests {
 
     #[test]
     fn dismiss_hides_the_banner_until_the_next_day_launch_check() {
-        let (_dir, state) = fixture("dismiss");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("dismiss");
         let github = release("v99.0.0");
         let shown = check(&state, &github);
         let banner = NewerRelease {
@@ -540,7 +524,9 @@ mod tests {
 
     #[test]
     fn no_banner_without_a_newer_result() {
-        let (_dir, state) = fixture("no-banner");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("no-banner");
         assert_eq!(run(status(&state)).unwrap().banner, None);
         assert_eq!(run(dismiss(&state)).unwrap().banner, None);
         assert_eq!(meta(&state, "update_dismissed"), None);
@@ -557,7 +543,9 @@ mod tests {
 
     #[test]
     fn a_failure_is_stored_and_other_commands_keep_working() {
-        let (_dir, state) = fixture("failure");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("failure");
         let down = fake(Err("connection refused".into()));
         let shown = check(&state, &down);
         assert_eq!(
@@ -583,10 +571,10 @@ mod tests {
 
     #[test]
     fn result_and_date_survive_reopening() {
-        let (dir, state) = fixture("reopen");
+        let TestDb { state, dir, .. } = fixture("reopen");
         check(&state, &release("v99.0.0"));
         drop(state);
-        let reopened = open(&dir.0);
+        let reopened = open(&dir);
         let last = run(status(&reopened)).unwrap().last.unwrap();
         assert_eq!(
             last,
@@ -599,7 +587,9 @@ mod tests {
 
     #[test]
     fn checking_is_true_only_during_a_check() {
-        let (_dir, state) = fixture("checking");
+        let TestDb {
+            state, dir: _dir, ..
+        } = fixture("checking");
         assert!(!run(status(&state)).unwrap().checking);
         let during = Mutex::new(None);
         let shown = run(check_with(&state, DAY, async |_| {
@@ -609,19 +599,17 @@ mod tests {
         .unwrap();
         assert_eq!(*during.lock().unwrap(), Some(true));
         assert!(!shown.checking);
-        let (_other, unrelated) = fixture("checking-other");
+        let TestDb {
+            state: unrelated,
+            dir: _other,
+            ..
+        } = fixture("checking-other");
         assert!(!run(status(&unrelated)).unwrap().checking);
     }
 
     #[test]
     fn commands_need_an_open_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            pending_import: Default::default(),
-            backup: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let github = release("v99.0.0");
         assert!(matches!(run(status(&state)), Err(AppError::Database(_))));
         assert!(matches!(

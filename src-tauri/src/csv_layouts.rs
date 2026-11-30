@@ -256,27 +256,12 @@ fn not_found() -> AppError {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::db;
-    use crate::types::DateFormat;
+    use crate::testkit::{TestDb, missing_db, raw_row};
+    use crate::types::{Cents, DateFormat};
 
     const FINGERPRINT: &str = "posting date\ndescription\namount\nbalance";
     const SPLIT_FINGERPRINT: &str = "date\ndescription\ndebit\ncredit\nstatus";
-
-    fn state(name: &str) -> (PathBuf, AppState) {
-        let dir = db::temp_dir(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(tauri::async_runtime::block_on(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        (dir, state)
-    }
 
     fn signed() -> CsvMapping {
         CsvMapping {
@@ -356,7 +341,9 @@ mod tests {
 
     #[test]
     fn insert_find_and_list_round_trip_signed_and_split() {
-        let (dir, state) = state("csv-layouts-round-trip");
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-round-trip");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "  Credit union  ", FINGERPRINT, &signed())
@@ -404,12 +391,13 @@ mod tests {
                 ]
             );
         });
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn insert_rejects_bad_names_bad_mappings_and_a_known_header() {
-        let (dir, state) = state("csv-layouts-insert-errors");
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-insert-errors");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             assert_eq!(
@@ -436,12 +424,13 @@ mod tests {
             );
             assert_eq!(list(&state).await.unwrap().len(), 1);
         });
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn update_validates_against_its_own_header() {
-        let (dir, state) = state("csv-layouts-update");
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-update");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "Bank", SPLIT_FINGERPRINT, &split())
@@ -497,12 +486,13 @@ mod tests {
                 signed()
             );
         });
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn delete_clears_the_import_link_and_leaves_imported_data_alone() {
-        let (dir, state) = state("csv-layouts-delete");
+        let TestDb {
+            state, dir: _dir, ..
+        } = TestDb::empty("csv-layouts-delete");
         tauri::async_runtime::block_on(async {
             let pool = &security::pool(&state).unwrap();
             let saved = insert(pool, "Bank", FINGERPRINT, &signed()).await.unwrap();
@@ -524,17 +514,15 @@ mod tests {
             .await
             .unwrap();
             for (date, cents) in [("2026-10-01", -500), ("2026-10-02", 1500)] {
-                sqlx::query(
-                    "INSERT INTO raw_transactions (import_id, account_id, posted_date, \
-                     amount_cents, raw_description, original_row, bank_category) \
-                     VALUES (?, 1, ?, ?, 'Shop', 'line', 'Food')",
-                )
-                .bind(import_id)
-                .bind(date)
-                .bind(cents)
-                .execute(pool)
-                .await
-                .unwrap();
+                raw_row(pool)
+                    .import(import_id)
+                    .date(date)
+                    .amount(Cents::new(cents))
+                    .desc("Shop")
+                    .original("line")
+                    .bank_category(Some("Food"))
+                    .add()
+                    .await;
             }
             let snapshot = || async {
                 let import: (String, String, Option<i64>, String, String, Option<i64>) =
@@ -591,18 +579,11 @@ mod tests {
                 Err(AppError::NotFound(_))
             ));
         });
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn database_unavailable_is_reported() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("disk gone".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         tauri::async_runtime::block_on(async {
             assert!(matches!(list(&state).await, Err(AppError::Database(_))));
             let request = UpdateCsvLayoutRequest {

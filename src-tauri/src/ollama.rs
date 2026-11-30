@@ -485,17 +485,12 @@ impl Ollama {
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{TcpListener, TcpStream};
-    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Jobs;
-
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
 
     /// What the stub answers: a status, NDJSON lines (written one at a time), and whether to keep
     /// repeating the last line, or to go silent with the connection open, until the client hangs up.
@@ -612,22 +607,17 @@ mod tests {
         }
     }
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
     impl Fixture {
-        fn pool(&self) -> SqlitePool {
-            security::pool(&self.state).unwrap()
-        }
-
         fn port(&self, port: u16) {
             run(set_port(
                 &self.state,
@@ -658,22 +648,11 @@ mod tests {
     }
 
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("ollama-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let fixture = Fixture { state, dir };
-        run(sqlx::query(
+        let fixture = Fixture(TestDb::empty(name));
+        fixture.exec(
             "INSERT INTO model_builds (name, base_model, example_count, active, sent) \
              VALUES ('zeni-1', 'qwen2.5:3b', 3, 1, '{}')",
-        )
-        .execute(&fixture.pool()))
-        .unwrap();
+        );
         fixture
     }
 
@@ -1204,13 +1183,7 @@ mod tests {
 
     #[test]
     fn every_setting_and_status_call_reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let database = |result: Result<OllamaSettings, AppError>| {
             assert!(matches!(result, Err(AppError::Database(_))));
         };

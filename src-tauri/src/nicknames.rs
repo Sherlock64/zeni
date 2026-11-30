@@ -503,40 +503,29 @@ pub async fn set_stale_days(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
+    use crate::testkit::{TestDb, missing_db, run};
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
     impl Fixture {
-        fn pool(&self) -> SqlitePool {
-            security::pool(&self.state).unwrap()
-        }
-
         /// Inserts a raw row into `import_id` and returns its id.
         fn row(&self, import_id: i64, date: &str, description: &str, memo: Option<&str>) -> i64 {
-            run(sqlx::query(
-                "INSERT INTO raw_transactions \
-                 (import_id, account_id, posted_date, amount_cents, raw_description, memo, original_row) \
-                 VALUES (?, 1, ?, -100, ?, ?, '<STMTTRN>')",
-            )
-            .bind(import_id)
-            .bind(date)
-            .bind(description)
-            .bind(memo)
-            .execute(&self.pool()))
-            .unwrap()
-            .last_insert_rowid()
+            self.0
+                .row()
+                .import(import_id)
+                .date(date)
+                .desc(description)
+                .memo(memo)
+                .insert()
         }
 
         fn save(&self, name: &str, mode: MatchMode, field: MatchField, pattern: &str) -> Nickname {
@@ -606,10 +595,6 @@ mod tests {
         }
     }
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
-
     fn input(mode: MatchMode, field: MatchField, pattern: &str) -> RuleInput {
         RuleInput {
             mode,
@@ -620,35 +605,11 @@ mod tests {
 
     /// A fresh database with one account and two empty imports.
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("nicknames-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let fixture = Fixture { state, dir };
-        let pool = fixture.pool();
-        run(async {
-            sqlx::query(
-                "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
-                 VALUES ('Checking', 'Me', 'Bank', x'00', x'00')",
-            )
-            .execute(&pool)
-            .await
-            .unwrap();
-            for _ in 0..2 {
-                sqlx::query(
-                    "INSERT INTO imports (account_id, file_name, format, balance_check) \
-                     VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
-                )
-                .execute(&pool)
-                .await
-                .unwrap();
-            }
-        });
+        let fixture = Fixture(TestDb::new(name));
+        fixture.exec(
+            "INSERT INTO imports (account_id, file_name, format, balance_check) \
+             VALUES (1, 'a.ofx', 'ofx', 'notChecked'), (1, 'a.ofx', 'ofx', 'notChecked')",
+        );
         fixture
     }
 
@@ -1211,13 +1172,7 @@ mod tests {
 
     #[test]
     fn commands_fail_while_the_database_is_unavailable() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let database = |result: Result<(), AppError>| {
             assert!(matches!(result, Err(AppError::Database(_))), "{result:?}");
         };

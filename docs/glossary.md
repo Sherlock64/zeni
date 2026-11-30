@@ -70,4 +70,5 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 
 - **Cents**: the money type (`types/money.rs`): integer cents with checked arithmetic only, so an overflow is an error, never a wrap.
 - **Amount style**: which file format's rules `money::parse_amount` applies to amount text: `Ofx` (`+`, `.` or `,` decimal mark, up to 2 fraction digits) or `Csv` (`$`, `.` with up to 5 fraction digits that must be whole cents).
+- **Test kit**: `testkit.rs`, the test-only module every Rust test builds its data with: `TestDb` (a temp database, its `AppState` and a fake keyring), the raw-row builder and the fixture import (#148).
 

@@ -109,10 +109,29 @@ rules() {
   rule "vi.waitFor in a UI test (use waitFor from @testing-library/react)" 'vi\.waitFor\(' 'src/*.ts' 'src/*.tsx'
   rule "invalidateQueries outside src/lib (use invalidate(change))" 'invalidateQueries\(' 'src/*.ts' 'src/*.tsx' ':!src/lib/'
   # Types live in type modules (CLAUDE.md): top-level type aliases, interfaces and inline parameter types in UI code,
-  # top-level pub structs and enums in Rust. shadcn owns ui/ and use-mobile.ts; keyring.rs holds the SecretService unit struct.
+  # top-level pub structs and enums in Rust. shadcn owns ui/ and use-mobile.ts; keyring.rs holds the SecretService unit struct;
+  # testkit.rs holds test-only fixtures (#148).
   rule "type outside the type modules" '^(export )?(declare )?(type [A-Za-z_][A-Za-z0-9_]*.*=|interface [A-Za-z_])|\}: \{' \
     'src/*.ts' 'src/*.tsx' ':!src/types/' ':!src/components/ui/' ':!src/hooks/use-mobile.ts' ':!*.test.ts' ':!*.test.tsx'
-  rule "type outside the type modules" '^pub (struct|enum|type) ' 'src-tauri/src/*.rs' ':!src-tauri/src/types/' ':!src-tauri/src/keyring.rs'
+  rule "type outside the type modules" '^pub (struct|enum|type) ' 'src-tauri/src/*.rs' ':!src-tauri/src/types/' \
+    ':!src-tauri/src/keyring.rs' ':!src-tauri/src/testkit.rs'
+  raw_rows_in_tests
+}
+
+# Test code builds raw rows with the test kit, so a new column is one edit (#148). Test code is a file's
+# #[cfg(test)] block onward, or all of import_acceptance_tests.rs. Schema and trigger tests keep raw SQL:
+# db.rs and imports::imports_schema_protects_raw_rows.
+raw_rows_in_tests() {
+  local f all
+  while IFS= read -r -d '' f; do
+    all=0; [[ $f == */import_acceptance_tests.rs ]] && all=1
+    awk -v f="$f" -v all=$all '
+      /^#\[cfg\(test\)\]/ { t = 1 }
+      match($0, /fn [a-z0-9_]+/) { name = substr($0, RSTART + 3, RLENGTH - 3) }
+      (t || all) && /INSERT INTO raw_transactions/ && name != "imports_schema_protects_raw_rows" {
+        print "raw row insert in a test (use the test kit) " f ":" NR }' "$f"
+  done < <(git ls-files -z --cached --others --exclude-standard -- 'src-tauri/src/*.rs' \
+             ':!src-tauri/src/testkit.rs' ':!src-tauri/src/db.rs')
 }
 
 # suppressions <pathspec>... -- <pattern>...: print each file with an added line containing a pattern.
