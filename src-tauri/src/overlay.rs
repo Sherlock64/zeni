@@ -112,58 +112,45 @@ async fn check_category(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run};
+    use crate::types::Cents;
     use crate::imports;
     use crate::types::{JobKind, JobOutcome, RevertImportRequest};
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
 
     /// One account, import 1 with rows 1 and 2, import 2 with row 3, and a build with id 1.
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("overlay-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let pool = &security::pool(&state).unwrap();
-        run(async {
-            for sql in [
-                "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number)
-                 VALUES ('Checking', 'Me', 'Bank', x'00', x'00')",
-                "INSERT INTO imports (account_id, file_name, format, balance_check)
-                 VALUES (1, 'a.ofx', 'ofx', 'notChecked'), (1, 'b.ofx', 'ofx', 'notChecked')",
-                "INSERT INTO raw_transactions
-                 (import_id, account_id, posted_date, amount_cents, raw_description, original_row)
-                 VALUES (1, 1, '2026-10-01', -450, 'Coffee', '<STMTTRN>'),
-                        (1, 1, '2026-10-02', -900, 'Store', '<STMTTRN>'),
-                        (2, 1, '2026-10-03', -100, 'Other', '<STMTTRN>')",
-                "INSERT INTO model_builds (id, name, base_model, example_count, sent)
-                 VALUES (1, 'zeni-1', 'base', 0, '{}')",
-            ] {
-                sqlx::query(sql).execute(pool).await.unwrap();
-            }
-        });
-        Fixture { state, dir }
+        let f = Fixture(TestDb::new(name));
+        f.exec(
+            "INSERT INTO imports (account_id, file_name, format, balance_check)
+             VALUES (1, 'a.ofx', 'ofx', 'notChecked'), (1, 'b.ofx', 'ofx', 'notChecked');
+             INSERT INTO model_builds (id, name, base_model, example_count, sent)
+             VALUES (1, 'zeni-1', 'base', 0, '{}');",
+        );
+        for (import, date, amount, description) in [
+            (1, "2026-10-01", -450, "Coffee"),
+            (1, "2026-10-02", -900, "Store"),
+            (2, "2026-10-03", -100, "Other"),
+        ] {
+            f.row()
+                .import(import)
+                .date(date)
+                .amount(Cents::new(amount))
+                .desc(description)
+                .insert();
+        }
+        f
     }
 
     fn set(
@@ -432,13 +419,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         let request = SetTransactionCategoryRequest {
             transaction_id: 1,
             category_id: None,
