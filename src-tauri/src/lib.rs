@@ -23,6 +23,8 @@ mod review;
 mod security;
 mod spending;
 mod startup;
+#[cfg(test)]
+mod testkit;
 mod transactions;
 mod types;
 mod updates;
