@@ -75,71 +75,58 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run};
     use crate::security;
     use crate::types::Cents;
     use crate::types::SetBy;
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
     }
 
-    fn run<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
-    }
-
-    fn fixture(name: &str, sql: &[&'static str]) -> Fixture {
-        let dir = db::temp_dir(&format!("review-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let state = AppState {
-            db: std::sync::RwLock::new(run(db::connect(&dir))),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
-        let pool = &security::pool(&state).unwrap();
-        run(async {
-            for &sql in sql {
-                sqlx::query(sql).execute(pool).await.unwrap();
-            }
-        });
-        Fixture { state, dir }
-    }
 
     /// Rows 1-6 in the checking account, row 7 in another account.
     /// Model answers: 1 and 3 Dining out (5), 2 Groceries (4), 4 reviewed, 7 other account.
     /// Row 5 is set by the user and row 6 by a nickname, both over a model answer.
-    const ROWS: &[&str] = &[
-        "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number)
-         VALUES ('Checking', 'Me', 'Bank', x'00', x'00'), ('Other', 'Me', 'Bank', x'00', x'00')",
-        "INSERT INTO imports (account_id, file_name, format, balance_check)
-         VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
-        "INSERT INTO raw_transactions
-         (import_id, account_id, posted_date, amount_cents, raw_description, original_row) VALUES
-         (1, 1, '2026-10-01', -450, 'Cafe', 'x'), (1, 1, '2026-10-02', -1299, 'Market', 'x'),
-         (1, 1, '2026-10-03', -800, 'Diner', 'x'), (1, 1, '2026-10-03', -900, 'Bistro', 'x'),
-         (1, 1, '2026-10-04', -100, 'Shop', 'x'), (1, 1, '2026-10-05', -200000, 'Rent', 'x'),
-         (1, 2, '2026-10-06', -1, 'Elsewhere', 'x')",
-        "INSERT INTO nicknames (id, name, enabled, default_category_id) VALUES (1, 'Rent Co', 1, 1)",
-        "INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
-         VALUES (1, 1, 'exact', 'description', 'Rent')",
-        "INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (6, 1)",
-        "INSERT INTO transaction_categories
-         (raw_transaction_id, user_category_id, model_category_id, model_reviewed) VALUES
-         (1, NULL, 5, 0), (2, NULL, 4, 0), (3, NULL, 5, 0), (4, NULL, 5, 1),
-         (5, 4, 1, 0), (6, NULL, 5, 0), (7, NULL, 5, 0)",
-    ];
+    fn fixture(name: &str) -> Fixture {
+        let f = Fixture(TestDb::new(name));
+        f.account("Other");
+        for (account, date, amount, description) in [
+            (1, "2026-10-01", -450, "Cafe"),
+            (1, "2026-10-02", -1299, "Market"),
+            (1, "2026-10-03", -800, "Diner"),
+            (1, "2026-10-03", -900, "Bistro"),
+            (1, "2026-10-04", -100, "Shop"),
+            (1, "2026-10-05", -200000, "Rent"),
+            (2, "2026-10-06", -1, "Elsewhere"),
+        ] {
+            f.row()
+                .account(account)
+                .date(date)
+                .amount(Cents::new(amount))
+                .desc(description)
+                .original("x")
+                .insert();
+        }
+        f.exec(
+            "INSERT INTO nicknames (id, name, enabled, default_category_id) VALUES (1, 'Rent Co', 1, 1);
+             INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
+             VALUES (1, 1, 'exact', 'description', 'Rent');
+             INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (6, 1);
+             INSERT INTO transaction_categories
+             (raw_transaction_id, user_category_id, model_category_id, model_reviewed) VALUES
+             (1, NULL, 5, 0), (2, NULL, 4, 0), (3, NULL, 5, 0), (4, NULL, 5, 1),
+             (5, 4, 1, 0), (6, NULL, 5, 0), (7, NULL, 5, 0);",
+        );
+        f
+    }
 
     fn reviewed_flags(f: &Fixture) -> Vec<(i64, i64)> {
         let pool = &security::pool(&f.state).unwrap();
@@ -152,7 +139,7 @@ mod tests {
 
     #[test]
     fn groups_unreviewed_model_rows_by_category_order_newest_first() {
-        let f = fixture("groups", ROWS);
+        let f = fixture("groups");
         let groups = run(groups(&f.state)).unwrap();
         let got: Vec<_> = groups
             .iter()
@@ -191,7 +178,7 @@ mod tests {
 
     #[test]
     fn marks_only_listed_rows_still_set_by_the_model() {
-        let f = fixture("mark", ROWS);
+        let f = fixture("mark");
         let request = MarkReviewedRequest {
             transaction_ids: vec![1, 5, 6, 7, 999],
         };
@@ -211,7 +198,7 @@ mod tests {
 
     #[test]
     fn empty_when_nothing_to_review() {
-        let f = fixture("empty", &ROWS[..2]);
+        let f = Fixture(TestDb::new("empty"));
         assert!(run(groups(&f.state)).unwrap().is_empty());
         assert_eq!(run(unreviewed_count(&f.state)).unwrap(), 0);
         let request = MarkReviewedRequest {
@@ -222,13 +209,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         assert!(matches!(run(groups(&state)), Err(AppError::Database(_))));
         assert!(matches!(
             run(unreviewed_count(&state)),
