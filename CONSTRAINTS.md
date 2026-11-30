@@ -20,10 +20,11 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | Tests pass | `cargo test`, `pnpm test` (filtered in `task`, full in `integration`); `integration` also runs CI's script self-tests, `scripts/check.test.sh` and `scripts/release-check.test.sh` | none |
 | ts-rs bindings are committed and fresh | `integration`: `cargo test` must not change `src/types/bindings/` | none |
 | Raw imported data is never modified | database triggers abort every `UPDATE` on `raw_transactions` and the file-read columns of `imports` (tested in `db.rs`, `imports.rs`); judgment (Security) for `DELETE` beyond revert | none |
-| Types live in type modules, apart from logic | policy: no top-level `type X =`, `interface X` or inline `}: {` parameter type in `src/` outside `src/types/` (`src/components/ui/`, `src/hooks/use-mobile.ts` and tests exempt), and no top-level `pub struct`, `pub enum` or `pub type` in `src-tauri/src/` outside `types/` (`keyring.rs` allowlisted) | none |
+| Types live in type modules, apart from logic | policy: no top-level `type X =`, `interface X` or inline `}: {` parameter type in `src/` outside `src/types/` (`src/components/ui/`, `src/hooks/use-mobile.ts` and tests exempt), and no top-level `pub struct`, `pub enum` or `pub type` in `src-tauri/src/` outside `types/` (`keyring.rs` and the test-only `testkit.rs` allowlisted) | none |
 | Encrypt only account and routing numbers, only through `crypto.rs` | judgment (Security) | — |
 | Never log or expose a key, password, recovery code or account number; such types don't derive `Debug` | judgment (Security) | — |
 | Prefer mature, well-documented libraries | judgment (Spec, on any approved dependency) | — |
+| Tests build raw rows with the test kit, so a new column is one edit | policy: no `INSERT INTO raw_transactions` in test code (a file's `#[cfg(test)]` block onward, or `import_acceptance_tests.rs`) outside `testkit.rs`, `db.rs` and `imports::imports_schema_protects_raw_rows` | none |
 | Database folder 0700, files 0600 | tests in `db.rs` | none |
 | Verification never touches real data: debug build only, throwaway data folder, never the real database or the non-dev keyring item | `scripts/verify/preflight.sh` refuses a real data folder, a non-debug binary or a missing tool; `run.ts` fails if the real database's hash changed; self-test `scripts/verify/preflight.test.sh` (run by `integration`) | none |
 

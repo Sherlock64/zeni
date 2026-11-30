@@ -23,6 +23,6 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 
 ## Tests
 - One test per behaviour at the module's `pub fn`. Assert returned values and rows, not which calls were made.
-- Use `db::temp_dir` and the fake keyring.
+- Build test data with the test kit (`testkit.rs`): `TestDb` for the database and fake keyring, `.row()` for raw rows, `.import(file)` for a fixture import. No hand-written `INSERT INTO raw_transactions` in tests (policy; schema tests in `db.rs` and `imports::imports_schema_protects_raw_rows` are exempt).
 - Parser and import tests read `src-tauri/tests/fixtures/`; keep its `README.md` in sync when a fixture changes.
 - Changed types → `cargo test export_bindings`, commit `src/types/bindings/`.
