@@ -359,13 +359,12 @@ pub async fn commit_import(
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::db;
+    use crate::testkit::{TestDb, missing_db, run as block};
     use crate::types::Cents;
     use crate::types::{
         FileBalanceCheck, ImportFormat, Jobs, ParsedStatement, ParsedTransaction, PendingImport,
@@ -432,19 +431,14 @@ mod tests {
         }
     }
 
-    struct Fixture {
-        state: AppState,
-        dir: PathBuf,
-    }
+    /// The kit's database, with this module's helpers.
+    struct Fixture(TestDb);
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
         }
-    }
-
-    fn block<T>(future: impl Future<Output = T>) -> T {
-        tauri::async_runtime::block_on(future)
     }
 
     /// A port nothing listens on.
@@ -520,14 +514,6 @@ mod tests {
     }
 
     impl Fixture {
-        fn pool(&self) -> SqlitePool {
-            security::pool(&self.state).unwrap()
-        }
-
-        fn sql(&self, sql: &'static str) {
-            block(sqlx::raw_sql(sql).execute(&self.pool())).unwrap();
-        }
-
         fn port(&self, port: u16) {
             block(ollama::set_port(
                 &self.state,
@@ -583,35 +569,38 @@ mod tests {
     /// by model (Dining out, reviewed), row 4 matches nickname "Corner Shop" (no default), rows 5-7 are bare.
     /// Ollama points at a closed port, so nothing real is ever contacted.
     fn fixture(name: &str) -> Fixture {
-        let dir = db::temp_dir(&format!("categorize-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let fixture = Fixture {
-            state: AppState {
-                db: std::sync::RwLock::new(block(db::connect(&dir))),
-                session: Default::default(),
-                backup: Default::default(),
-                pending_import: Default::default(),
-                jobs: Default::default(),
-            },
-            dir,
-        };
+        let fixture = Fixture(TestDb::new(name));
         fixture.port(closed_port());
-        fixture.sql(
-            "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number)
-               VALUES ('Checking', 'Me', 'Bank', x'00', x'00'), ('Savings', 'Me', 'Bank', x'00', x'00');
-             INSERT INTO imports (account_id, file_name, format, balance_check)
-               VALUES (1, 'oct.csv', 'csv', 'notChecked'), (1, 'nov.csv', 'csv', 'notChecked');
-             INSERT INTO raw_transactions
-               (id, import_id, account_id, posted_date, amount_cents, raw_description, memo, bank_category, original_row)
-             VALUES (1, 1, 1, '2026-10-01', -100, 'Diner', NULL, NULL, 'l'),
-                    (2, 1, 1, '2026-10-02', -200, 'FRESH MART 12', NULL, NULL, 'l'),
-                    (3, 1, 1, '2026-10-03', -300, 'Cafe', NULL, NULL, 'l'),
-                    (4, 1, 1, '2026-10-04', -1234, 'CORNER SHOP', 'card 1', 'Food', 'l'),
-                    (5, 1, 1, '2026-10-05', 250000, 'Payroll', NULL, NULL, 'l'),
-                    (6, 1, 1, '2026-10-06', -5, 'Misc', NULL, NULL, 'l'),
-                    (7, 2, 1, '2026-11-01', -700, 'Gas', NULL, NULL, 'l'),
-                    (8, 1, 2, '2026-10-01', -800, 'Elsewhere', NULL, NULL, 'l');
-             INSERT INTO nicknames (id, name, default_category_id)
+        fixture.account("Savings");
+        fixture.exec(
+            "INSERT INTO imports (account_id, file_name, format, balance_check)
+               VALUES (1, 'oct.csv', 'csv', 'notChecked'), (1, 'nov.csv', 'csv', 'notChecked');",
+        );
+        for (id, import, account, date, amount, description, memo, bank_category) in [
+            (1, 1, 1, "2026-10-01", -100, "Diner", None, None),
+            (2, 1, 1, "2026-10-02", -200, "FRESH MART 12", None, None),
+            (3, 1, 1, "2026-10-03", -300, "Cafe", None, None),
+            (4, 1, 1, "2026-10-04", -1234, "CORNER SHOP", Some("card 1"), Some("Food")),
+            (5, 1, 1, "2026-10-05", 250000, "Payroll", None, None),
+            (6, 1, 1, "2026-10-06", -5, "Misc", None, None),
+            (7, 2, 1, "2026-11-01", -700, "Gas", None, None),
+            (8, 1, 2, "2026-10-01", -800, "Elsewhere", None, None),
+        ] {
+            fixture
+                .row()
+                .id(id)
+                .import(import)
+                .account(account)
+                .date(date)
+                .amount(Cents::new(amount))
+                .desc(description)
+                .memo(memo)
+                .bank_category(bank_category)
+                .original("l")
+                .insert();
+        }
+        fixture.exec(
+            "INSERT INTO nicknames (id, name, default_category_id)
                VALUES (1, 'Fresh Mart', (SELECT id FROM categories WHERE name = 'Groceries')),
                       (2, 'Corner Shop', NULL);
              INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
@@ -954,7 +943,7 @@ mod tests {
     }
 
     fn set_base_model(fixture: &Fixture) {
-        fixture.sql("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini');");
+        fixture.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini');");
     }
 
     fn request(scope: CategorizeScope) -> StartCategorizeRequest {
@@ -1030,12 +1019,12 @@ mod tests {
         let fixture = fixture("after-nothing");
         set_base_model(&fixture);
         // Ollama is unreachable, so a started check would give a notice instead of None.
-        fixture.sql(
+        fixture.exec(
             "INSERT INTO imports (account_id, file_name, format, balance_check)
              VALUES (1, 'empty.csv', 'csv', 'notChecked');",
         );
         assert_eq!(block(after_import(&fixture.state, 3)), None);
-        fixture.sql("INSERT INTO app_meta (key, value) VALUES ('auto_categorize', '0');");
+        fixture.exec("INSERT INTO app_meta (key, value) VALUES ('auto_categorize', '0');");
         assert_eq!(block(after_import(&fixture.state, 2)), None);
         assert!(jobs::status(&fixture.state.jobs).last.is_none());
     }
@@ -1073,7 +1062,7 @@ mod tests {
         set_base_model(&fixture);
         let (port, bodies) = chat_stub();
         fixture.port(port);
-        fixture.sql(
+        fixture.exec(
             "INSERT INTO model_builds (id, name, base_model, example_count, active, sent)
              VALUES (7, 'zeni-7', 'phi4-mini', 3, 1, '{}');",
         );
@@ -1096,7 +1085,7 @@ mod tests {
         for row in &fixture.model_rows()[1..] {
             assert_eq!(row.2, Some(7));
         }
-        fixture.sql("UPDATE model_builds SET active = 0;");
+        fixture.exec("UPDATE model_builds SET active = 0;");
         block(start(&fixture.state, request(CategorizeScope::NotUserSet))).unwrap();
         assert_eq!(summary(&fixture.wait_until_idle().last.unwrap()), (5, 0, 0));
         assert_eq!(models(), vec!["phi4-mini"; 5]);
@@ -1129,13 +1118,7 @@ mod tests {
 
     #[test]
     fn start_and_after_import_report_a_missing_database() {
-        let state = AppState {
-            db: std::sync::RwLock::new(Err("no database".into())),
-            session: Default::default(),
-            backup: Default::default(),
-            pending_import: Default::default(),
-            jobs: Default::default(),
-        };
+        let state = missing_db();
         assert!(matches!(
             block(start(&state, request(CategorizeScope::Uncategorized))),
             Err(AppError::Database(_))
@@ -1147,7 +1130,7 @@ mod tests {
     #[test]
     fn after_import_returns_a_database_error_as_a_notice() {
         let fixture = fixture("after-db-error");
-        fixture.sql("DROP VIEW effective_categories;");
+        fixture.exec("DROP VIEW effective_categories;");
         let notice = block(after_import(&fixture.state, 2)).unwrap();
         assert!(
             notice.starts_with("Imported. Categorizing didn't start: ")
