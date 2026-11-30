@@ -153,21 +153,7 @@ impl TestDb {
 
     /// A raw row in account 1's first import (made if there is none); set what the test needs.
     pub fn row(&self) -> RowBuilder {
-        RowBuilder {
-            pool: self.pool(),
-            id: None,
-            import_id: None,
-            account_id: 1,
-            fitid: None,
-            posted_date: "2026-10-01".into(),
-            amount: Cents::new(-100),
-            description: "Row".into(),
-            memo: None,
-            transaction_type: None,
-            running_balance: None,
-            original_row: "<STMTTRN>".into(),
-            bank_category: None,
-        }
+        raw_row(&self.pool())
     }
 }
 
@@ -190,6 +176,25 @@ pub fn missing_db() -> AppState {
         backup: Default::default(),
         pending_import: Default::default(),
         jobs: Default::default(),
+    }
+}
+
+/// `TestDb::row` for code that only has a pool.
+pub fn raw_row(pool: &SqlitePool) -> RowBuilder {
+    RowBuilder {
+        pool: pool.clone(),
+        id: None,
+        import_id: None,
+        account_id: 1,
+        fitid: None,
+        posted_date: "2026-10-01".into(),
+        amount: Cents::new(-100),
+        description: "Row".into(),
+        memo: None,
+        transaction_type: None,
+        running_balance: None,
+        original_row: "<STMTTRN>".into(),
+        bank_category: None,
     }
 }
 
