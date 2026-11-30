@@ -315,7 +315,6 @@ mod tests {
     use crate::types::Cents;
     use crate::types::SetOllamaPortRequest;
 
-
     type Requests = Arc<Mutex<Vec<(String, Value)>>>;
 
     /// A tiny HTTP stub on 127.0.0.1 standing in for Ollama: `create` answers `create_status`,

@@ -78,7 +78,6 @@ mod tests {
         }
     }
 
-
     /// (account_id, posted_date, amount_cents, category name or uncategorized).
     const ROWS: [(i64, &str, i64, Option<&str>); 9] = [
         (1, "2026-10-01", -5000, Some("Groceries")),
@@ -237,8 +236,16 @@ mod tests {
     #[test]
     fn nickname_defaults_and_model_answers_count_in_their_category() {
         let f = fixture("set-by");
-        f.row().id(100).date("2026-10-08").amount(Cents::new(-1500)).insert();
-        f.row().id(101).date("2026-10-09").amount(Cents::new(-2500)).insert();
+        f.row()
+            .id(100)
+            .date("2026-10-08")
+            .amount(Cents::new(-1500))
+            .insert();
+        f.row()
+            .id(101)
+            .date("2026-10-09")
+            .amount(Cents::new(-2500))
+            .insert();
         f.exec(
             "INSERT INTO nicknames (id, name, default_category_id)
              SELECT 1, 'Cafe', id FROM categories WHERE name = 'Dining out';

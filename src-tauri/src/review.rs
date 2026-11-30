@@ -76,8 +76,8 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{TestDb, missing_db, run};
     use crate::security;
+    use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
     use crate::types::SetBy;
 
@@ -90,7 +90,6 @@ mod tests {
             &self.0
         }
     }
-
 
     /// Rows 1-6 in the checking account, row 7 in another account.
     /// Model answers: 1 and 3 Dining out (5), 2 Groceries (4), 4 reviewed, 7 other account.

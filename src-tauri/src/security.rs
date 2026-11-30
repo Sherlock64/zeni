@@ -378,9 +378,7 @@ mod tests {
     use super::*;
     use crate::accounts::sample_account;
     use crate::testkit::{FakeKeyring, PASSWORD, TestDb, missing_db, run};
-    use crate::types::{
-        Account, AccountNumbers, Cents, NewAccount, RevealAccountNumbersRequest,
-    };
+    use crate::types::{Account, AccountNumbers, Cents, NewAccount, RevealAccountNumbersRequest};
 
     /// The kit's database and keyring, with this module's helpers.
     struct Fixture(TestDb);

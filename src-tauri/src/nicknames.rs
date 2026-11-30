@@ -595,7 +595,6 @@ mod tests {
         }
     }
 
-
     fn input(mode: MatchMode, field: MatchField, pattern: &str) -> RuleInput {
         RuleInput {
             mode,

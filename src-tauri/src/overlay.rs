@@ -113,9 +113,9 @@ async fn check_category(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::imports;
     use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
-    use crate::imports;
     use crate::types::{JobKind, JobOutcome, RevertImportRequest};
 
     /// The kit's database, with this module's helpers.
@@ -127,7 +127,6 @@ mod tests {
             &self.0
         }
     }
-
 
     /// One account, import 1 with rows 1 and 2, import 2 with row 3, and a build with id 1.
     fn fixture(name: &str) -> Fixture {

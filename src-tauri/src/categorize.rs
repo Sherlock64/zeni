@@ -580,7 +580,16 @@ mod tests {
             (1, 1, 1, "2026-10-01", -100, "Diner", None, None),
             (2, 1, 1, "2026-10-02", -200, "FRESH MART 12", None, None),
             (3, 1, 1, "2026-10-03", -300, "Cafe", None, None),
-            (4, 1, 1, "2026-10-04", -1234, "CORNER SHOP", Some("card 1"), Some("Food")),
+            (
+                4,
+                1,
+                1,
+                "2026-10-04",
+                -1234,
+                "CORNER SHOP",
+                Some("card 1"),
+                Some("Food"),
+            ),
             (5, 1, 1, "2026-10-05", 250000, "Payroll", None, None),
             (6, 1, 1, "2026-10-06", -5, "Misc", None, None),
             (7, 2, 1, "2026-11-01", -700, "Gas", None, None),
@@ -943,7 +952,8 @@ mod tests {
     }
 
     fn set_base_model(fixture: &Fixture) {
-        fixture.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini');");
+        fixture
+            .exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini');");
     }
 
     fn request(scope: CategorizeScope) -> StartCategorizeRequest {

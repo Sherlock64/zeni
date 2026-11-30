@@ -492,7 +492,6 @@ mod tests {
     use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Jobs;
 
-
     /// What the stub answers: a status, NDJSON lines (written one at a time), and whether to keep
     /// repeating the last line, or to go silent with the connection open, until the client hangs up.
     struct Reply {

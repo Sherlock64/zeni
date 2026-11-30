@@ -668,12 +668,11 @@ mod tests {
 
     use super::*;
     use crate::accounts::sample_account;
-    use crate::testkit::{PASSWORD, TestDb, missing_db, run};
     use crate::startup;
+    use crate::testkit::{PASSWORD, TestDb, missing_db, run};
     use crate::types::{JobKind, JobOutcome, SecurityStatus, SetupRequest, UnlockRequest};
 
     const OTHER_PASSWORD: &str = "a different long password";
-
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777

@@ -227,7 +227,6 @@ mod tests {
         }
     }
 
-
     /// (posted_date, amount_cents, raw_description, memo); ids follow this order, 1-based.
     const ROWS: [(&str, i64, &str, Option<&str>); 6] = [
         ("2026-10-01", -450, "Coffee Shop", None),
