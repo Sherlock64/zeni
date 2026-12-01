@@ -669,6 +669,35 @@ mod tests {
     }
 
     #[test]
+    fn days_from_iso_counts_days_since_the_epoch() {
+        for (date, days) in [
+            ("1970-01-01", 0),
+            ("1969-12-31", -1),
+            ("1900-03-01", -25508),
+            ("2000-02-29", 11016),
+            ("2000-03-01", 11017),
+            ("2026-10-31", 20757),
+            ("2100-12-31", 47846),
+            ("0001-01-01", -719162),
+        ] {
+            assert_eq!(days_from_iso(date), Some(days), "{date}");
+        }
+        for bad in [
+            "",
+            "2026-10",
+            "2026-10-31-1",
+            "x-1-1",
+            "2026-0-10",
+            "2026-13-10",
+            "2026-10-0",
+            "2026-10-32",
+        ] {
+            assert_eq!(days_from_iso(bad), None, "{bad}");
+        }
+        assert!(days_from_iso("2026-12-31").is_some() && days_from_iso("2026-01-31").is_some());
+    }
+
+    #[test]
     fn pure_match_precedence_table() {
         type Case<'a> = (Vec<Rule>, &'a str, Option<&'a str>, Option<i64>);
         let cases: Vec<Case> = vec![
