@@ -1,26 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BackupCard } from "@/components/backup-card";
-import {
-  backupSettings,
-  backUpNow,
-  chooseBackupFolder,
-  listBackups,
-  pickRestoreFile,
-  restoreBackup,
-  setBackupRetention,
-} from "@/lib/commands";
 import type { BackupFile } from "@/types/bindings/BackupFile";
-
-vi.mock("@/lib/commands", () => ({
-  backupSettings: vi.fn(),
-  chooseBackupFolder: vi.fn(),
-  setBackupRetention: vi.fn(),
-  backUpNow: vi.fn(),
-  listBackups: vi.fn(),
-  pickRestoreFile: vi.fn(),
-  restoreBackup: vi.fn(),
-}));
+import { backend, never, renderWithClient } from "@/test-setup";
 
 const settings = { folder: "/data/backups", isDefaultFolder: true, keepAutomatic: 14, dailyWarning: null };
 const daily: BackupFile = {
@@ -46,28 +27,23 @@ const preRevert: BackupFile = {
 };
 
 beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(backupSettings).mockResolvedValue(settings);
-  vi.mocked(listBackups).mockResolvedValue([daily, manual]);
+  backend.set("backup_settings", settings);
+  backend.set("list_backups", [daily, manual]);
 });
 
 function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, "invalidateQueries");
-  render(
-    <QueryClientProvider client={client}>
-      <BackupCard />
-    </QueryClientProvider>,
+  const { client } = renderWithClient(
+    <BackupCard />,
   );
   return invalidate;
 }
 
 // The card has a polite status region for the list and settings, and one for the Back up now result.
 const liveStatus = () => screen.getAllByRole("status")[0];
-const never = () => new Promise<never>(() => {});
 
 test("lists backups with date, kind and size, and the folder in use", async () => {
-  vi.mocked(listBackups).mockResolvedValue([daily, manual, preRevert, { ...preRevert, fileName: "zeni-20261112-080000-pre-update.db", kind: "preUpdate", createdAt: "2026-11-12 08:00:00" }]);
+  backend.set("list_backups", [daily, manual, preRevert, { ...preRevert, fileName: "zeni-20261112-080000-pre-update.db", kind: "preUpdate", createdAt: "2026-11-12 08:00:00" }]);
   renderCard();
   expect(liveStatus().textContent).toBe("Loading backups…");
   const rows = await screen.findAllByRole("row");
@@ -83,7 +59,7 @@ test("lists backups with date, kind and size, and the folder in use", async () =
 });
 
 test("shows an empty list", async () => {
-  vi.mocked(listBackups).mockResolvedValue([]);
+  backend.set("list_backups", []);
   renderCard();
   expect(await screen.findByText("No backups in this folder yet")).toBeTruthy();
 });
@@ -125,7 +101,7 @@ test("keeps the list's Try again button focused when the retry fails again", asy
 });
 
 test("warns when today's daily backup failed", async () => {
-  vi.mocked(backupSettings).mockResolvedValue({ ...settings, dailyWarning: "The folder doesn't exist." });
+  backend.set("backup_settings", { ...settings, dailyWarning: "The folder doesn't exist." });
   renderCard();
   expect(await screen.findByText("Today's automatic backup didn't work")).toBeTruthy();
   expect(screen.getByText(/The folder doesn't exist\./)).toBeTruthy();
@@ -133,7 +109,7 @@ test("warns when today's daily backup failed", async () => {
 
 test("backs up now, shows the path and refreshes the list, ignoring repeat presses", async () => {
   let finish: (file: BackupFile) => void = () => {};
-  vi.mocked(backUpNow).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  backend.on("back_up_now", () => new Promise((resolve) => (finish = resolve)));
   const invalidate = renderCard();
   const button = screen.getByRole("button", { name: "Back up now" });
   fireEvent.click(button);
@@ -148,7 +124,7 @@ test("backs up now, shows the path and refreshes the list, ignoring repeat press
 });
 
 test("shows a failed backup", async () => {
-  vi.mocked(backUpNow).mockRejectedValue({ kind: "Backup", message: "The folder isn't writable." });
+  backend.fail("back_up_now", { kind: "Backup", message: "The folder isn't writable." });
   renderCard();
   fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
   expect(within(await screen.findByRole("alert")).getByText("Couldn't back up")).toBeTruthy();
@@ -170,7 +146,7 @@ test("changes the folder, and keeps it when the picker is cancelled", async () =
 });
 
 test("ignores repeat presses while choosing a folder", async () => {
-  vi.mocked(chooseBackupFolder).mockReturnValue(never());
+  backend.on("choose_backup_folder", never);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Change folder…" }));
   const busy = await screen.findByRole("button", { name: "Choosing…" });
@@ -200,7 +176,7 @@ test("saves how many automatic backups to keep, and shows a range error on the f
 });
 
 test("ignores repeat presses while saving the setting", async () => {
-  vi.mocked(setBackupRetention).mockReturnValue(never());
+  backend.on("set_backup_retention", never);
   renderCard();
   fireEvent.change(await screen.findByLabelText("Automatic backups to keep"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -212,7 +188,7 @@ test("ignores repeat presses while saving the setting", async () => {
 
 test("confirms a restore naming the date, then re-reads every query", async () => {
   let finish: (value: null) => void = () => {};
-  vi.mocked(restoreBackup).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  backend.on("restore_backup", () => new Promise((resolve) => (finish = resolve)));
   const invalidate = renderCard();
   const opener = await screen.findByRole("button", { name: "Restore the manual backup from Nov 14, 2026 at 18:30" });
   fireEvent.click(opener);
@@ -237,7 +213,7 @@ test("confirms a restore naming the date, then re-reads every query", async () =
 });
 
 test("keeps the dialog open to show a failed restore", async () => {
-  vi.mocked(restoreBackup).mockRejectedValue({ kind: "Backup", message: "That file isn't a Zeni backup. Your current data wasn't changed." });
+  backend.fail("restore_backup", { kind: "Backup", message: "That file isn't a Zeni backup. Your current data wasn't changed." });
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Restore the daily backup from Nov 15, 2026 at 09:00" }));
   fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
@@ -249,7 +225,7 @@ test("keeps the dialog open to show a failed restore", async () => {
 
 test("shows the backend's message when putting the data back failed too", async () => {
   const message = "Couldn't open the restored backup: Permission denied (os error 13). Putting your data back failed too, so your data is in the safety copy zeni-20261102-101500-safety.db in the backup folder.";
-  vi.mocked(restoreBackup).mockRejectedValue({ kind: "Backup", message });
+  backend.fail("restore_backup", { kind: "Backup", message });
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Restore the daily backup from Nov 15, 2026 at 09:00" }));
   fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
@@ -261,7 +237,7 @@ test("shows the backend's message when putting the data back failed too", async 
 test("restores a picked file, and does nothing when the picker is cancelled", async () => {
   const picked: BackupFile = { ...daily, fileName: "copy.db", path: "/home/sam/copy.db", kind: "other", createdAt: "2026-10-30 21:12:05" };
   vi.mocked(pickRestoreFile).mockResolvedValueOnce(null).mockResolvedValueOnce(picked);
-  vi.mocked(restoreBackup).mockResolvedValue(null);
+  backend.set("restore_backup", null);
   renderCard();
   const button = screen.getByRole("button", { name: "Restore from file…" });
   fireEvent.click(button);
@@ -280,7 +256,7 @@ test("restores a picked file, and does nothing when the picker is cancelled", as
 });
 
 test("ignores repeat presses while picking a file", async () => {
-  vi.mocked(pickRestoreFile).mockReturnValue(never());
+  backend.on("pick_restore_file", never);
   renderCard();
   fireEvent.click(screen.getByRole("button", { name: "Restore from file…" }));
   const busy = await screen.findByRole("button", { name: "Choosing…" });
@@ -292,7 +268,7 @@ test("ignores repeat presses while picking a file", async () => {
 const failure = { kind: "Backup", message: "The backup folder isn't writable." } as const;
 
 test("shows a settings load error without the folder or keep field", async () => {
-  vi.mocked(backupSettings).mockRejectedValue(failure);
+  backend.fail("backup_settings", failure);
   renderCard();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load backup settings")).toBeTruthy();
@@ -305,7 +281,7 @@ test("shows a settings load error without the folder or keep field", async () =>
 });
 
 test("shows a failed folder change", async () => {
-  vi.mocked(chooseBackupFolder).mockRejectedValue(failure);
+  backend.fail("choose_backup_folder", failure);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Change folder…" }));
   const alert = await screen.findByRole("alert");
@@ -314,7 +290,7 @@ test("shows a failed folder change", async () => {
 });
 
 test("shows a failed retention save that isn't a range error", async () => {
-  vi.mocked(setBackupRetention).mockRejectedValue(failure);
+  backend.fail("set_backup_retention", failure);
   renderCard();
   fireEvent.change(await screen.findByLabelText("Automatic backups to keep"), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -324,7 +300,7 @@ test("shows a failed retention save that isn't a range error", async () => {
 });
 
 test("shows a failed file pick", async () => {
-  vi.mocked(pickRestoreFile).mockRejectedValue(failure);
+  backend.fail("pick_restore_file", failure);
   renderCard();
   fireEvent.click(screen.getByRole("button", { name: "Restore from file…" }));
   const alert = await screen.findByRole("alert");
@@ -339,7 +315,7 @@ test("names each restore button with the backup's kind and date", async () => {
     fileName: `${kind}.db`,
     createdAt: `2026-11-15 09:${minute}:00`,
   });
-  vi.mocked(listBackups).mockResolvedValue([
+  backend.set("list_backups", [
     at("manual", "01"),
     at("daily", "02"),
     at("preRevert", "03"),
@@ -399,10 +375,10 @@ test("keeps the Try again button focused when the settings retry fails again", a
 });
 
 test("clears the last action's message when another action in the card starts", async () => {
-  vi.mocked(chooseBackupFolder).mockResolvedValue({ ...settings, folder: "/media/usb", isDefaultFolder: false });
+  backend.set("choose_backup_folder", { ...settings, folder: "/media/usb", isDefaultFolder: false });
   vi.mocked(backUpNow).mockResolvedValueOnce(manual).mockReturnValueOnce(never());
-  vi.mocked(setBackupRetention).mockResolvedValue({ ...settings, keepAutomatic: 7 });
-  vi.mocked(pickRestoreFile).mockReturnValue(never());
+  backend.set("set_backup_retention", { ...settings, keepAutomatic: 7 });
+  backend.on("pick_restore_file", never);
   renderCard();
 
   fireEvent.click(await screen.findByRole("button", { name: "Change folder…" }));
@@ -421,8 +397,8 @@ test("clears the last action's message when another action in the card starts", 
 });
 
 test("clears a restore's message when another action starts", async () => {
-  vi.mocked(restoreBackup).mockResolvedValue(null);
-  vi.mocked(backUpNow).mockReturnValue(never());
+  backend.set("restore_backup", null);
+  backend.on("back_up_now", never);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Restore the daily backup from Nov 15, 2026 at 09:00" }));
   fireEvent.click(screen.getByRole("button", { name: "Replace my data" }));
