@@ -1,31 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OllamaCard } from "@/components/ollama-card";
-import { cancelJob, jobStatus, ollamaSettings, ollamaStatus, setBaseModel, setOllamaPort, startModelDownload } from "@/lib/commands";
 import type { JobStatus } from "@/types/bindings/JobStatus";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
+import { backend, never, renderWithClient } from "@/test-setup";
 
 // Other tasks own these and test them on their own.
 vi.mock("@/components/auto-categorize-switch", () => ({ AutoCategorizeSwitch: () => null }));
 vi.mock("@/components/model-builds-section", () => ({ ModelBuildsSection: () => null }));
-vi.mock("@/lib/commands", () => ({
-  ollamaSettings: vi.fn(),
-  ollamaStatus: vi.fn(),
-  setOllamaPort: vi.fn(),
-  setBaseModel: vi.fn(),
-  startModelDownload: vi.fn(),
-  cancelJob: vi.fn(),
-  jobStatus: vi.fn(),
-}));
-
-// Radix Select needs these in jsdom.
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-Element.prototype.hasPointerCapture = () => false;
 Element.prototype.releasePointerCapture = () => {};
 Element.prototype.scrollIntoView = () => {};
 
@@ -53,18 +35,14 @@ const finished = (outcome: Partial<NonNullable<JobStatus["last"]>>): JobStatus =
 const ollamaError = { kind: "Ollama", message: "Ollama said: pull model manifest: file does not exist" } as const;
 
 beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(ollamaSettings).mockResolvedValue(settings);
-  vi.mocked(ollamaStatus).mockResolvedValue(reachable);
-  vi.mocked(jobStatus).mockResolvedValue(idle);
+  backend.set("ollama_settings", settings);
+  backend.set("ollama_status", reachable);
+  backend.set("job_status", idle);
 });
 
 function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <OllamaCard />
-    </QueryClientProvider>,
+  const { client } = renderWithClient(
+    <OllamaCard />,
   );
 }
 
@@ -96,7 +74,7 @@ test("shows a reachable Ollama with its version, the picked model and the recomm
 test("explains what to do when Ollama is unreachable and copies the pull command", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-  vi.mocked(ollamaStatus).mockResolvedValue(unreachable);
+  backend.set("ollama_status", unreachable);
   renderCard();
   expect(await screen.findByText("Ollama isn't reachable on port 11434.")).toBeTruthy();
   expect(screen.getByText(/Install Ollama from ollama.com/)).toBeTruthy();
@@ -128,7 +106,7 @@ test("checks Ollama again once while busy and shows the new status", async () =>
 
 test("checks again from the status error alert, announces a repeat failure, then moves focus to the heading", async () => {
   const error = { kind: "Invoke", message: "not running in Tauri" } as const;
-  vi.mocked(ollamaStatus).mockRejectedValue(error);
+  backend.fail("ollama_status", error);
   renderCard();
   const firstAlert = await screen.findByRole("alert");
   expect(within(firstAlert).getByText("Couldn't check Ollama")).toBeTruthy();
@@ -141,7 +119,7 @@ test("checks again from the status error alert, announces a repeat failure, then
   await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
   expect(screen.getByRole("button", { name: "Check again" })).toBe(button);
 
-  vi.mocked(ollamaStatus).mockResolvedValue(reachable);
+  backend.set("ollama_status", reachable);
   fireEvent.click(button);
   expect(await screen.findByText("Ollama 0.12.6 is running.")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -164,7 +142,7 @@ test("announces the status again when a repeat check has the same result", async
 test("moves focus to Check again under the error alert when a check from a success card fails", async () => {
   renderCard();
   await screen.findByText("Ollama 0.12.6 is running.");
-  vi.mocked(ollamaStatus).mockRejectedValue({ kind: "Invoke", message: "not running in Tauri" });
+  backend.fail("ollama_status", { kind: "Invoke", message: "not running in Tauri" });
   const button = screen.getByRole("button", { name: "Check again" });
   button.focus();
   fireEvent.click(button);
@@ -177,14 +155,14 @@ test("moves focus to Check again under the error alert when a check from a succe
 
 test("says how to copy by hand when the clipboard fails", async () => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
-  vi.mocked(ollamaStatus).mockResolvedValue(unreachable);
+  backend.set("ollama_status", unreachable);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
   expect(await screen.findByText("Couldn't copy. Select the command and copy it by hand.")).toBeTruthy();
 });
 
 test("explains what to do when Ollama has no models", async () => {
-  vi.mocked(ollamaStatus).mockResolvedValue({ ...unreachable, reachable: true, version: "0.12.6" });
+  backend.set("ollama_status", { ...unreachable, reachable: true, version: "0.12.6" });
   renderCard();
   expect(await screen.findByText(/Ollama has no models yet/)).toBeTruthy();
   expect(screen.getByText("ollama pull phi4-mini")).toBeTruthy();
@@ -202,7 +180,7 @@ test("rejects a port out of range without calling the backend", async () => {
 
 test("saves the port once while busy, then says Saved and refreshes the status", async () => {
   let resolve: (value: OllamaSettings) => void = () => {};
-  vi.mocked(setOllamaPort).mockReturnValue(new Promise((r) => (resolve = r)));
+  backend.on("set_ollama_port", () => new Promise((r) => (resolve = r)));
   renderCard();
   fireEvent.change(await screen.findByLabelText("Port"), { target: { value: "11500" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -218,7 +196,7 @@ test("saves the port once while busy, then says Saved and refreshes the status",
 });
 
 test("shows a backend port Validation error under the field", async () => {
-  vi.mocked(setOllamaPort).mockRejectedValue({ kind: "Validation", message: "Enter a port from 1 to 65535." });
+  backend.fail("set_ollama_port", { kind: "Validation", message: "Enter a port from 1 to 65535." });
   renderCard();
   fireEvent.change(await screen.findByLabelText("Port"), { target: { value: "11500" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -226,7 +204,7 @@ test("shows a backend port Validation error under the field", async () => {
 });
 
 test("shows any other port save error in an alert", async () => {
-  vi.mocked(setOllamaPort).mockRejectedValue({ kind: "Database", message: "database is locked" });
+  backend.fail("set_ollama_port", { kind: "Database", message: "database is locked" });
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   const alert = await screen.findByRole("alert");
@@ -240,7 +218,7 @@ function pickModel(name: string) {
 }
 
 test("saves a picked base model and says Saved", async () => {
-  vi.mocked(setBaseModel).mockResolvedValue({ ...settings, baseModel: "zeni-2:latest" });
+  backend.set("set_base_model", { ...settings, baseModel: "zeni-2:latest" });
   renderCard();
   await screen.findByText("Ollama 0.12.6 is running.");
   pickModel("zeni-2:latest");
@@ -250,7 +228,7 @@ test("saves a picked base model and says Saved", async () => {
 });
 
 test("shows a base model save error in an alert", async () => {
-  vi.mocked(setBaseModel).mockRejectedValue({ kind: "Validation", message: "That model isn't installed." });
+  backend.fail("set_base_model", { kind: "Validation", message: "That model isn't installed." });
   renderCard();
   await screen.findByText("Ollama 0.12.6 is running.");
   pickModel("zeni-2:latest");
@@ -260,13 +238,13 @@ test("shows a base model save error in an alert", async () => {
 });
 
 test("asks before downloading, then shows progress, cancels once while busy and reports the outcome", async () => {
-  vi.mocked(startModelDownload).mockResolvedValue(downloading);
+  backend.set("start_model_download", downloading);
   let resolveCancel: (value: null) => void = () => {};
-  vi.mocked(cancelJob).mockReturnValue(new Promise((r) => (resolveCancel = r)));
+  backend.on("cancel_job", () => new Promise((r) => (resolveCancel = r)));
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Download qwen2.5:3b" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Download qwen2.5:3b (1.9 GB)?" });
-  vi.mocked(jobStatus).mockResolvedValue(downloading);
+  backend.set("job_status", downloading);
   fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
   await waitFor(() => expect(vi.mocked(startModelDownload).mock.calls[0]?.[0]).toEqual({ name: "qwen2.5:3b" }));
 
@@ -285,7 +263,7 @@ test("asks before downloading, then shows progress, cancels once while busy and 
   fireEvent.click(busy);
   expect(cancelJob).toHaveBeenCalledTimes(1);
 
-  vi.mocked(jobStatus).mockResolvedValue(finished({ cancelled: true }));
+  backend.set("job_status", finished({ cancelled: true }));
   resolveCancel(null);
   expect(await screen.findByText("Cancelled the download of qwen2.5:3b.")).toBeTruthy();
   expect(screen.queryByRole("progressbar")).toBeNull();
@@ -314,7 +292,7 @@ test("shows the progress again when mounted mid-download, then the finished mess
 });
 
 test("doesn't show an old download outcome it didn't see running", async () => {
-  vi.mocked(jobStatus).mockResolvedValue(finished({}));
+  backend.set("job_status", finished({}));
   renderCard();
   await screen.findByText("Ollama 0.12.6 is running.");
   expect(screen.queryByText(/Downloaded/)).toBeNull();
@@ -329,7 +307,7 @@ test("shows a failed download's Ollama message in an alert", async () => {
 });
 
 test("shows a download start error in an alert", async () => {
-  vi.mocked(startModelDownload).mockRejectedValue(ollamaError);
+  backend.fail("start_model_download", ollamaError);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Download qwen2.5:3b" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Download" }));
@@ -339,8 +317,8 @@ test("shows a download start error in an alert", async () => {
 });
 
 test("shows a cancel error in an alert", async () => {
-  vi.mocked(jobStatus).mockResolvedValue(downloading);
-  vi.mocked(cancelJob).mockRejectedValue({ kind: "Invoke", message: "not running in Tauri" });
+  backend.set("job_status", downloading);
+  backend.fail("cancel_job", { kind: "Invoke", message: "not running in Tauri" });
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   const alert = await screen.findByRole("alert");
@@ -348,7 +326,7 @@ test("shows a cancel error in an alert", async () => {
 });
 
 test("disables Download while another job runs and names it", async () => {
-  vi.mocked(jobStatus).mockResolvedValue({ running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 40 }, last: null });
+  backend.set("job_status", { running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 40 }, last: null });
   renderCard();
   expect(await screen.findByText("Categorizing…")).toBeTruthy();
   const button = screen.getByRole("button", { name: "Download qwen2.5:3b" });
