@@ -94,6 +94,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       }),
     };
   };
+  // Takes rows out of the review and its count.
+  const review = (ids: number[]) => {
+    const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
+    state.review_groups = groups.filter((g) => g.rows.length > 0);
+    state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
+  };
   const startJob = (command: string) => (state.job_status = state[command]);
 
   const handlers: Record<string, FakeHandler> = {
@@ -252,18 +258,21 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const start = query.page * query.pageSize;
       return { rows: matches.slice(start, start + query.pageSize), total: filtered ? matches.length : Math.max(total, rows.length) };
     },
+    // A category the user sets also counts as reviewed, so the row leaves the review.
     set_transaction_category: (request: SetTransactionCategoryRequest) => {
       setRows([request.transactionId], () => ({ categoryId: request.categoryId, note: request.note }));
+      review([request.transactionId]);
       return null;
     },
+    // Answers how many of the rows still existed.
     set_transactions_category: (request: SetTransactionsCategoryRequest) => {
+      const known = new Set([...page().rows, ...get<ReviewGroup[]>("review_groups").flatMap((g) => g.rows)].map((r) => r.id));
       setRows(request.transactionIds, () => ({ categoryId: request.categoryId }));
-      return request.transactionIds.length;
+      review(request.transactionIds);
+      return request.transactionIds.filter((id) => known.has(id)).length;
     },
     mark_reviewed: (request: MarkReviewedRequest) => {
-      const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !request.transactionIds.includes(r.id)) }));
-      state.review_groups = groups.filter((g) => g.rows.length > 0);
-      state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
+      review(request.transactionIds);
       return null;
     },
 
