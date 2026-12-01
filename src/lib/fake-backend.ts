@@ -232,6 +232,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     },
     set(command, answer) {
       state[command] = answer;
+      overrides.delete(command);
       return this;
     },
     on(command, handler) {

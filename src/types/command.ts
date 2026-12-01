@@ -15,7 +15,7 @@ export type FakeHandler = (request: never) => unknown;
 /** The fake backend (src/lib/fake-backend.ts) that UI tests and snapshots share. */
 export type FakeBackend = {
   handle(command: string, args: unknown): Promise<unknown>;
-  /** Sets what a command answers, also as the state its writes change; for example `set("list_nicknames", [])`. */
+  /** Sets what a command answers, also as the state its writes change, and drops its `on` or `fail`; for example `set("list_nicknames", [])`. */
   set(command: string, answer: unknown): FakeBackend;
   /** Replaces a command's handler for this test, for unusual states such as a request that never settles. */
   on(command: string, handler: FakeHandler): FakeBackend;
