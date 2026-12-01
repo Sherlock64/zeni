@@ -250,7 +250,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     dismiss_update: () => (state.update_status = { ...get<UpdateStatus>("update_status"), banner: null }),
     set_update_checks: (request: SetUpdateChecksRequest) =>
       (state.update_status = { ...get<UpdateStatus>("update_status"), checksEnabled: request.enabled }),
-    check_for_updates: () => get("update_status"),
+    check_for_updates: () => (state.update_status = get("check_for_updates")),
     acknowledge_release_notes: () => (state.release_notes = { ...get<ReleaseNotes>("release_notes"), pending: [] }) && null,
   };
   for (const setting of ["set_ollama_port", "set_base_model", "set_auto_categorize", "set_examples_per_category", "set_allow_over_window"]) {
@@ -258,8 +258,10 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   }
 
   const overrides = new Map<string, FakeHandler>();
+  const holds = new Map<string, Promise<void>>();
   return {
     async handle(command, args) {
+      await holds.get(command);
       const handler = overrides.get(command) ?? handlers[command];
       const request = (args as { request?: unknown } | undefined)?.request;
       if (!handler && !(command in state)) throw { kind: "Invoke", message: `No fake for ${command}` };
@@ -288,6 +290,14 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
         else overrides.delete(command);
         throw error;
       });
+    },
+    hold(command) {
+      let release!: () => void;
+      holds.set(command, new Promise<void>((resolve) => (release = resolve)));
+      return () => {
+        holds.delete(command);
+        release();
+      };
     },
     get: (command) => state[command],
   };

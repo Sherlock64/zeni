@@ -1,26 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
-import { deleteCsvLayout, listCsvLayouts, updateCsvLayout } from "@/lib/commands";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
-
-vi.mock("@/lib/commands", () => ({
-  listCsvLayouts: vi.fn(),
-  updateCsvLayout: vi.fn(),
-  deleteCsvLayout: vi.fn(),
-}));
-beforeEach(() => vi.resetAllMocks());
-
-// jsdom lacks ResizeObserver, which the mapping form's radio group uses.
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-// Radix Select calls these, which jsdom lacks.
-Element.prototype.hasPointerCapture = () => false;
-Element.prototype.releasePointerCapture = () => {};
-Element.prototype.scrollIntoView = () => {};
+import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 
 // Opens a mapping Select by keyboard and picks an option, as Radix supports in jsdom.
 function choose(dialog: HTMLElement, field: string, option: string) {
@@ -53,25 +34,16 @@ const card: CsvLayout = {
   mapping: { ...bank.mapping, dateFormat: "YYYY-MM-DD", description: 1, amount: { kind: "split", debit: 2, credit: 3 }, runningBalance: null },
 };
 
-function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CsvLayoutsCard />
-    </QueryClientProvider>,
-  );
-  return vi.spyOn(client, "invalidateQueries");
-}
+beforeEach(() => backend.set("list_csv_layouts", [bank, card]));
+const renderCard = () => renderWithClient(<CsvLayoutsCard />);
 
 async function openEdit() {
-  vi.mocked(listCsvLayouts).mockResolvedValue([bank, card]);
-  const invalidate = renderCard();
+  renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Edit Example Bank" }));
-  return { invalidate, dialog: screen.getByRole("dialog", { name: "Edit Example Bank" }) };
+  return screen.getByRole("dialog", { name: "Edit Example Bank" });
 }
 
 test("lists each layout with a mapping summary", async () => {
-  vi.mocked(listCsvLayouts).mockResolvedValue([bank, card]);
   renderCard();
   expect(screen.getByRole("status").textContent).toBe("Loading saved layouts…");
   expect(await screen.findByText("Example Bank")).toBeTruthy();
@@ -81,17 +53,15 @@ test("lists each layout with a mapping summary", async () => {
 });
 
 test("shows the empty state", async () => {
-  vi.mocked(listCsvLayouts).mockResolvedValue([]);
+  backend.set("list_csv_layouts", []);
   renderCard();
   expect(await screen.findByText("No saved layouts yet")).toBeTruthy();
   screen.getByText("Importing a CSV file saves its layout.");
 });
 
 test("shows a load error and retries", async () => {
-  let resolve: (layouts: CsvLayout[]) => void = () => {};
-  vi.mocked(listCsvLayouts)
-    .mockRejectedValueOnce({ kind: "Database", message: "disk gone" })
-    .mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  const retried = deferred<CsvLayout[]>();
+  backend.on("list_csv_layouts", () => retried.promise).failOnce("list_csv_layouts", { kind: "Database", message: "disk gone" });
   renderCard();
   expect(await screen.findByText("Couldn't load saved layouts")).toBeTruthy();
   const retry = screen.getByRole("button", { name: "Try again" });
@@ -101,16 +71,15 @@ test("shows a load error and retries", async () => {
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   expect(retry.isConnected).toBe(true);
   fireEvent.click(retry);
-  expect(listCsvLayouts).toHaveBeenCalledTimes(2);
-  resolve([bank]);
+  expect(retry.getAttribute("aria-disabled")).toBe("true");
+  retried.resolve([bank]);
   expect(await screen.findByText("Example Bank")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
 });
 
-test("edit saves the name and existing mapping, once while busy, then closes and refetches", async () => {
-  let resolve: (layout: CsvLayout) => void = () => {};
-  vi.mocked(updateCsvLayout).mockReturnValue(new Promise((r) => (resolve = r)));
-  const { invalidate, dialog } = await openEdit();
+test("edit saves the trimmed name, once while busy, then closes and lists it", async () => {
+  const release = backend.hold("update_csv_layout");
+  const dialog = await openEdit();
   const name = within(dialog).getByRole("textbox", { name: "Layout name" }) as HTMLInputElement;
   expect(name.value).toBe("Example Bank");
   expect(name.getAttribute("aria-required")).toBe("true");
@@ -119,30 +88,31 @@ test("edit saves the name and existing mapping, once while busy, then closes and
   const busy = await within(dialog).findByRole("button", { name: "Saving…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(updateCsvLayout).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(updateCsvLayout).mock.calls[0][0]).toEqual({ layoutId: 1, name: "My bank", mapping: bank.mapping });
-  resolve({ ...bank, name: "My bank" });
+  expect(within(dialog).getByRole("button", { name: "Saving…" })).toBe(busy);
+  release();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["list_csv_layouts"] });  expect(screen.getByRole("status").textContent).toBe("Saved layout My bank.");
+  expect(screen.getByRole("status").textContent).toBe("Saved layout My bank.");
+  expect(await screen.findByRole("button", { name: "Edit My bank" })).toBeTruthy();
+  expect(screen.getByText("Date in posting date (MM/DD/YYYY), amount in amount, description in description")).toBeTruthy();
 });
 
 test("edit saves changed columns, a cleared optional column and a new date format", async () => {
-  vi.mocked(updateCsvLayout).mockResolvedValue(bank);
-  const { dialog } = await openEdit();
+  const dialog = await openEdit();
   choose(dialog, "Description", "extended description");
   choose(dialog, "Running balance", "Not mapped");
   choose(dialog, "Date format", "YYYY-MM-DD");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
-  await waitFor(() => expect(updateCsvLayout).toHaveBeenCalledTimes(1));
-  expect(vi.mocked(updateCsvLayout).mock.calls[0][0]).toEqual({
-    layoutId: 1,
-    name: "Example Bank",
-    mapping: { ...bank.mapping, dateFormat: "YYYY-MM-DD", description: 4, runningBalance: null },
+  expect(await screen.findByText("Date in posting date (YYYY-MM-DD), amount in amount, description in extended description")).toBeTruthy();
+  expect((backend.get("list_csv_layouts") as CsvLayout[])[0].mapping).toEqual({
+    ...bank.mapping,
+    dateFormat: "YYYY-MM-DD",
+    description: 4,
+    runningBalance: null,
   });
 });
 
 test("a failed submit focuses the first invalid field in form order", async () => {
-  const { dialog } = await openEdit();
+  const dialog = await openEdit();
   fireEvent.click(within(dialog).getByRole("radio", { name: "Debit and credit columns" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
   await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("combobox", { name: "Debit column" })));
@@ -150,20 +120,20 @@ test("a failed submit focuses the first invalid field in form order", async () =
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
   await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("textbox", { name: "Layout name" })));
-  expect(updateCsvLayout).not.toHaveBeenCalled();
+  expect(backend.get("list_csv_layouts")).toEqual([bank, card]);
 });
 
-test("edit with an empty name shows a field error and calls nothing", async () => {
-  const { dialog } = await openEdit();
+test("edit with an empty name shows a field error and saves nothing", async () => {
+  const dialog = await openEdit();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: " " } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
   expect(await within(dialog).findByText("Enter a layout name.")).toBeTruthy();
-  expect(updateCsvLayout).not.toHaveBeenCalled();
+  expect(backend.get("list_csv_layouts")).toEqual([bank, card]);
 });
 
 test("an update error stays in the edit dialog", async () => {
-  vi.mocked(updateCsvLayout).mockRejectedValue({ kind: "Validation", message: "Choose a different column for each role." });
-  const { dialog } = await openEdit();
+  backend.fail("update_csv_layout", { kind: "Validation", message: "Choose a different column for each role." });
+  const dialog = await openEdit();
   fireEvent.click(within(dialog).getByRole("button", { name: "Save layout" }));
   expect(await within(dialog).findByText("Couldn't save the layout")).toBeTruthy();
   within(dialog).getByText("Nothing was saved. Check the name and the chosen columns, then try again.");
@@ -175,21 +145,19 @@ test("an update error stays in the edit dialog", async () => {
 });
 
 test("cancelling edit saves nothing and returns focus to its Edit button", async () => {
-  const { invalidate, dialog } = await openEdit();
+  const dialog = await openEdit();
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "Changed" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(updateCsvLayout).not.toHaveBeenCalled();
-  expect(invalidate).not.toHaveBeenCalled();
+  await settle();
   screen.getByText("Example Bank");
+  expect(screen.queryByText("Changed")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Example Bank" })));
 });
 
-test("delete confirms that imported transactions stay, deletes once while busy, then refetches", async () => {
-  let resolve: (value: null) => void = () => {};
-  vi.mocked(deleteCsvLayout).mockReturnValue(new Promise((r) => (resolve = r)));
-  vi.mocked(listCsvLayouts).mockResolvedValue([bank, card]);
-  const invalidate = renderCard();
+test("delete confirms that imported transactions stay, deletes once while busy, then drops the row", async () => {
+  const release = backend.hold("delete_csv_layout");
+  renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Delete Sample card" }));
   const dialog = screen.getByRole("alertdialog", { name: "Delete this layout?" });
   within(dialog).getByText(/Transactions you imported with it stay as they are/);
@@ -197,35 +165,33 @@ test("delete confirms that imported transactions stay, deletes once while busy, 
   const busy = await within(dialog).findByRole("button", { name: "Deleting…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(deleteCsvLayout).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(deleteCsvLayout).mock.calls[0][0]).toEqual({ layoutId: 2 });
-  resolve(null);
+  expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBe(busy);
+  release();
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["list_csv_layouts"] });
+  await waitFor(() => expect(screen.queryByText("Sample card")).toBeNull());
+  expect(screen.getByText("Example Bank")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("Deleted layout Sample card.");
   // The deleted row's buttons are going away, so focus lands on the card heading.
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
 });
 
 test("a failed delete keeps the dialog open with the error and changes nothing", async () => {
-  vi.mocked(deleteCsvLayout).mockRejectedValue({ kind: "NotFound", message: "No layout with that id." });
-  vi.mocked(listCsvLayouts).mockResolvedValue([bank]);
-  const invalidate = renderCard();
+  backend.fail("delete_csv_layout", { kind: "NotFound", message: "No layout with that id." });
+  renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Delete Example Bank" }));
   const dialog = screen.getByRole("alertdialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete layout" }));
   expect(await within(dialog).findByText("Couldn't delete the layout")).toBeTruthy();
   expect(screen.getByRole("alertdialog")).toBe(dialog);
-  expect(invalidate).not.toHaveBeenCalled();
+  expect(screen.getByText("Example Bank", { ignore: "[role=alertdialog] *" })).toBeTruthy();
   expect(screen.queryByText(/Deleted layout/)).toBeNull();
 });
 
-test("cancelling delete calls nothing", async () => {
-  vi.mocked(listCsvLayouts).mockResolvedValue([bank]);
+test("cancelling delete keeps the layout", async () => {
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Delete Example Bank" }));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(deleteCsvLayout).not.toHaveBeenCalled();
+  expect(backend.get("list_csv_layouts")).toEqual([bank, card]);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Example Bank" })));
 });

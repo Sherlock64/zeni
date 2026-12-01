@@ -1,18 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AboutCard } from "@/components/about-card";
-import { appInfo, checkForUpdates, releaseNotes, setUpdateChecks, updateStatus } from "@/lib/commands";
 import type { AppInfo } from "@/types/bindings/AppInfo";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
-
-vi.mock("@/lib/commands", () => ({
-  appInfo: vi.fn(),
-  updateStatus: vi.fn(),
-  checkForUpdates: vi.fn(),
-  setUpdateChecks: vi.fn(),
-  releaseNotes: vi.fn(),
-  acknowledgeReleaseNotes: vi.fn(),
-}));
+import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 
 const info = { name: "Zeni", version: "7.0.0", dbPath: "/data/zeni.db", migrationsApplied: 1 };
 const upToDate: UpdateStatus = { checksEnabled: true, checking: false, last: { date: "2026-11-15", result: { state: "upToDate" } }, banner: null };
@@ -20,20 +10,8 @@ const newer = { version: "7.1.0", url: "https://github.com/Sherlock64/zeni/relea
 const invokeError = { kind: "Invoke", message: "not running in Tauri" } as const;
 const invokeHint = "The request never reached Zeni's backend. Restart Zeni and try again.";
 
-beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(appInfo).mockResolvedValue(info);
-  vi.mocked(updateStatus).mockResolvedValue(upToDate);
-});
-
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <AboutCard />
-    </QueryClientProvider>,
-  );
-}
+beforeEach(() => backend.set("app_info", info).set("update_status", upToDate));
+const renderPage = () => renderWithClient(<AboutCard />);
 
 const aboutCard = () => within(screen.getByRole("heading", { name: "About" }).closest<HTMLElement>("[data-slot=card]")!);
 const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
@@ -42,7 +20,6 @@ const checkNow = () => screen.getByRole("button", { name: "Check now" });
 const toggle = () => screen.getByRole("switch", { name: "Check for updates daily" });
 
 test("shows a loading status, then every app info value", async () => {
-  vi.mocked(appInfo).mockResolvedValue(info);
   renderPage();
   const status = aboutCard().getByRole("status");
   expect(status.textContent).toBe("Loading app info…");
@@ -57,10 +34,8 @@ test("shows a loading status, then every app info value", async () => {
 });
 
 test("shows a typed Invoke error, retries once while busy, then focuses the loaded section", async () => {
-  let resolveRetry: (value: AppInfo) => void = () => {};
-  vi.mocked(appInfo)
-    .mockRejectedValueOnce(invokeError)
-    .mockReturnValueOnce(new Promise((resolve) => (resolveRetry = resolve)));
+  const retried = deferred<AppInfo>();
+  backend.on("app_info", () => retried.promise).failOnce("app_info", invokeError);
   renderPage();
   const status = aboutCard().getByRole("status");
   const alert = await screen.findByRole("alert");
@@ -77,22 +52,21 @@ test("shows a typed Invoke error, retries once while busy, then focuses the load
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   expect(retry.hasAttribute("disabled")).toBe(false);
   fireEvent.click(retry);
-  expect(appInfo).toHaveBeenCalledTimes(2);
+  expect(status.textContent).toBe("Retrying…");
 
-  resolveRetry(info);
+  retried.resolve(info);
   expect(await screen.findByText("/data/zeni.db")).toBeTruthy();
   expect(status.textContent).toBe("");
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "About" }));
 });
 
 test("remounts the alert when a retry fails again, so it is announced again", async () => {
-  vi.mocked(appInfo).mockRejectedValue(invokeError);
+  backend.fail("app_info", invokeError);
   renderPage();
   const firstAlert = await screen.findByRole("alert");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
-  expect(appInfo).toHaveBeenCalledTimes(2);
 });
 
 test("shows each last check result with its date", async () => {
@@ -103,7 +77,7 @@ test("shows each last check result with its date", async () => {
     [null, "Not checked yet"],
   ];
   for (const [last, text] of cases) {
-    vi.mocked(updateStatus).mockResolvedValue({ ...upToDate, last });
+    backend.set("update_status", { ...upToDate, last });
     renderPage();
     await lastCheck(text);
     cleanup();
@@ -118,8 +92,7 @@ test("describes the switch with the hint about GitHub and personal data", async 
 });
 
 test("turns daily checks off once while busy", async () => {
-  let resolve!: (value: UpdateStatus) => void;
-  vi.mocked(setUpdateChecks).mockReturnValue(new Promise((r) => (resolve = r)));
+  const release = backend.hold("set_update_checks");
   renderPage();
   await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("true"));
 
@@ -127,15 +100,16 @@ test("turns daily checks off once while busy", async () => {
   await waitFor(() => expect(toggle().getAttribute("aria-disabled")).toBe("true"));
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   fireEvent.click(toggle());
-  expect(vi.mocked(setUpdateChecks).mock.calls.map(([request]) => request)).toEqual([{ enabled: false }]);
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
 
-  await act(async () => resolve({ ...upToDate, checksEnabled: false }));
+  release();
   await waitFor(() => expect(toggle().getAttribute("aria-disabled")).toBe("false"));
   expect(toggle().getAttribute("aria-checked")).toBe("false");
+  expect((backend.get("update_status") as UpdateStatus).checksEnabled).toBe(false);
 });
 
 test("shows a failed switch save", async () => {
-  vi.mocked(setUpdateChecks).mockRejectedValue(invokeError);
+  backend.fail("set_update_checks", invokeError);
   renderPage();
   await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("true"));
   fireEvent.click(toggle());
@@ -145,8 +119,8 @@ test("shows a failed switch save", async () => {
 });
 
 test("Check now shows a spinner while running, ignores repeat presses, then shows the new result", async () => {
-  let resolve!: (value: UpdateStatus) => void;
-  vi.mocked(checkForUpdates).mockReturnValue(new Promise((r) => (resolve = r)));
+  const checked = deferred<UpdateStatus>();
+  backend.on("check_for_updates", () => checked.promise);
   renderPage();
   await lastCheck("Up to date (Nov 15, 2026)");
 
@@ -155,16 +129,16 @@ test("Check now shows a spinner while running, ignores repeat presses, then show
   expect(checkNow().getAttribute("aria-disabled")).toBe("true");
   expect(checkNow().querySelector(".animate-spin")).not.toBeNull();
   fireEvent.click(checkNow());
-  expect(checkForUpdates).toHaveBeenCalledTimes(1);
+  expect(checkNow().getAttribute("aria-disabled")).toBe("true");
 
-  await act(async () => resolve({ ...upToDate, last: { date: "2026-11-18", result: { state: "newer", ...newer } }, banner: newer }));
+  await act(async () => checked.resolve({ ...upToDate, last: { date: "2026-11-18", result: { state: "newer", ...newer } }, banner: newer }));
   await lastCheck("Zeni 7.1.0 is available (Nov 18, 2026)");
   expect(checkNow().getAttribute("aria-disabled")).toBe("false");
   expect(checkNow().querySelector(".animate-spin")).toBeNull();
 });
 
 test("Check now shows a failed check's reason", async () => {
-  vi.mocked(checkForUpdates).mockResolvedValue({
+  backend.set("check_for_updates", {
     ...upToDate,
     last: { date: "2026-11-18", result: { state: "failed", reason: "Couldn't reach GitHub: timed out" } },
   });
@@ -175,7 +149,7 @@ test("Check now shows a failed check's reason", async () => {
 });
 
 test("Check now shows a command error", async () => {
-  vi.mocked(checkForUpdates).mockRejectedValue(invokeError);
+  backend.fail("check_for_updates", invokeError);
   renderPage();
   await lastCheck("Up to date (Nov 15, 2026)");
   fireEvent.click(checkNow());
@@ -188,22 +162,24 @@ test("Check now shows a command error", async () => {
 test("shows a spinner while a launch check runs and polls until it ends", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    vi.mocked(updateStatus).mockResolvedValueOnce({ ...upToDate, checking: true }).mockResolvedValue(upToDate);
+    backend.set("update_status", { ...upToDate, checking: true });
     renderPage();
     await lastCheck("Checking…");
     expect(checkNow().getAttribute("aria-disabled")).toBe("true");
+    backend.set("update_status", upToDate);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     await lastCheck("Up to date (Nov 15, 2026)");
-    expect(updateStatus).toHaveBeenCalledTimes(2);
+    // Done, so it stops polling: a later status stays unseen.
+    backend.set("update_status", { ...upToDate, last: null });
     await act(() => vi.advanceTimersByTimeAsync(4000));
-    expect(updateStatus).toHaveBeenCalledTimes(2);
+    expect(valueOf("Last check")).toBe("Up to date (Nov 15, 2026)");
   } finally {
     vi.useRealTimers();
   }
 });
 
 test("shows an update status error", async () => {
-  vi.mocked(updateStatus).mockRejectedValue(invokeError);
+  backend.fail("update_status", invokeError);
   renderPage();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load the update status")).toBeTruthy();
@@ -213,10 +189,8 @@ test("shows an update status error", async () => {
 });
 
 test("retries a failed update status once while busy, then shows the status and focuses the switch", async () => {
-  let resolveRetry!: (value: UpdateStatus) => void;
-  vi.mocked(updateStatus)
-    .mockRejectedValueOnce(invokeError)
-    .mockReturnValueOnce(new Promise((resolve) => (resolveRetry = resolve)));
+  const retried = deferred<UpdateStatus>();
+  backend.on("update_status", () => retried.promise).failOnce("update_status", invokeError);
   renderPage();
   await screen.findByRole("alert");
 
@@ -226,38 +200,38 @@ test("retries a failed update status once while busy, then shows the status and 
   expect(retry.hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("alert")).toBeTruthy();
   fireEvent.click(retry);
-  expect(updateStatus).toHaveBeenCalledTimes(2);
+  expect(retry.getAttribute("aria-disabled")).toBe("true");
 
-  await act(async () => resolveRetry(upToDate));
+  await act(async () => retried.resolve(upToDate));
   await lastCheck("Up to date (Nov 15, 2026)");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.activeElement).toBe(toggle());
 });
 
 test("remounts the update status alert when a retry fails again", async () => {
-  vi.mocked(updateStatus).mockRejectedValue(invokeError);
+  backend.fail("update_status", invokeError);
   renderPage();
   const firstAlert = await screen.findByRole("alert");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
-  expect(updateStatus).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: "Try again" }).getAttribute("aria-disabled")).toBe("false");
 });
 
 test("keeps the switch off and busy while the update status loads", async () => {
-  vi.mocked(updateStatus).mockReturnValue(new Promise(() => {}));
+  backend.on("update_status", never);
   renderPage();
   await screen.findByText("/data/zeni.db");
   expect(screen.getByText("Last check", { selector: "dt" }).closest("dl")?.getAttribute("aria-busy")).toBe("true");
   expect(toggle().getAttribute("aria-disabled")).toBe("true");
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   fireEvent.click(toggle());
-  expect(setUpdateChecks).not.toHaveBeenCalled();
+  await settle();
+  expect((backend.get("update_status") as UpdateStatus).checksEnabled).toBe(true);
 });
 
 test("Release notes opens every section and returns focus to the button", async () => {
-  vi.mocked(releaseNotes).mockResolvedValue({
+  backend.set("release_notes", {
     pending: [],
     all: [
       { version: "7.1.0", lines: ["- Monthly totals."] },

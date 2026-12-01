@@ -23,6 +23,8 @@ export type FakeBackend = {
   fail(command: string, error: unknown): FakeBackend;
   /** Makes a command reject with `error` once, then answer as before. */
   failOnce(command: string, error: unknown): FakeBackend;
+  /** Holds a command's answers until the returned release is called, to see the busy state; then it answers as usual. */
+  hold(command: string): () => void;
   /** A command's current answer. */
   get(command: string): unknown;
 };
