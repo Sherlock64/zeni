@@ -220,3 +220,473 @@ fn ledger_row(row: &SqliteRow) -> LedgerRow {
         bank_category: row.get("bank_category"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::{TestDb, run};
+    use std::future::Future;
+
+    use sqlx::pool::PoolConnection;
+
+    use crate::types::{CategoryKind, Cents, SetBy};
+
+    /// Rows 1-6 in the checking account (row 6 in its second import), row 7 in another account.
+    /// Row 1: user Groceries (4) over a model answer, note, nickname "Morning Brew" (no default).
+    /// Row 2: model Paycheck (19), unreviewed; its nickname is disabled.
+    /// Row 3: nickname "Rent Co" default Housing (1) over a model answer; a note with no user category.
+    /// Row 4: model Dining out (5), reviewed. Rows 5 and 6: uncategorized. Row 7: user Groceries.
+    fn fixture(name: &str) -> TestDb {
+        let f = TestDb::new(name);
+        f.account("Savings");
+        f.exec(
+            "INSERT INTO imports (id, account_id, file_name, format, balance_check) VALUES
+             (1, 1, 'a.ofx', 'ofx', 'notChecked'), (2, 1, 'b.ofx', 'ofx', 'notChecked')",
+        );
+        for (id, date, amount, description, memo) in [
+            (1, "2026-10-01", -450, "Coffee Shop", None),
+            (2, "2026-10-02", 250000, "PAYROLL", Some("october salary")),
+            (
+                3,
+                "2026-10-02",
+                -1299,
+                "grocery store",
+                Some("50% off_sale"),
+            ),
+            (4, "2026-10-03", -450, "Bakery", Some("COFFEE beans")),
+            (5, "2026-10-05", -8000, "Utility 100%", None),
+        ] {
+            f.row()
+                .id(id)
+                .date(date)
+                .amount(Cents::new(amount))
+                .desc(description)
+                .memo(memo)
+                .bank_category((id == 3).then_some("Food"))
+                .insert();
+        }
+        f.row()
+            .id(6)
+            .import(2)
+            .date("2026-10-07")
+            .amount(Cents::new(-2000))
+            .desc("a\\b transfer")
+            .insert();
+        f.row()
+            .id(7)
+            .account(2)
+            .date("2026-10-04")
+            .amount(Cents::new(-1))
+            .desc("Coffee elsewhere")
+            .insert();
+        f.exec(
+            "INSERT INTO nicknames (id, name, enabled, default_category_id) VALUES
+             (1, 'Morning Brew', 1, NULL), (2, 'Hidden', 0, 19), (3, 'Rent Co', 1, 1);
+             INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern) VALUES
+             (1, 1, 'contains', 'description', 'coffee'), (2, 2, 'exact', 'description', 'payroll'),
+             (3, 3, 'exact', 'description', 'grocery store');
+             INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (1, 1), (2, 2), (3, 3);
+             INSERT INTO transaction_categories
+             (raw_transaction_id, user_category_id, model_category_id, model_reviewed, note) VALUES
+             (1, 4, 5, 0, 'Birthday Treat'), (2, NULL, 19, 0, NULL), (3, NULL, 5, 0, 'shared 100%'),
+             (4, NULL, 5, 1, NULL), (7, 4, NULL, 0, NULL);",
+        );
+        f
+    }
+
+    /// Runs `read` on one pooled connection, dropped inside the runtime.
+    fn with_conn<T, F>(f: &TestDb, read: impl FnOnce(PoolConnection<Sqlite>) -> F) -> T
+    where
+        F: Future<Output = Result<T, AppError>>,
+    {
+        let pool = f.pool();
+        run(async { read(pool.acquire().await.unwrap()).await }).unwrap()
+    }
+
+    fn read(f: &TestDb, filter: &LedgerFilter, order: LedgerOrder) -> Vec<LedgerRow> {
+        read_page(f, filter, order, None)
+    }
+
+    fn read_page(
+        f: &TestDb,
+        filter: &LedgerFilter,
+        order: LedgerOrder,
+        page: Option<LedgerPage>,
+    ) -> Vec<LedgerRow> {
+        with_conn(f, |mut conn| async move {
+            rows(&mut conn, filter, order, page).await
+        })
+    }
+
+    /// Ids in id order; also checks that `count` agrees.
+    fn ids(f: &TestDb, filter: LedgerFilter) -> Vec<i64> {
+        let ids: Vec<i64> = read(f, &filter, LedgerOrder::Id)
+            .iter()
+            .map(|row| row.transaction.id)
+            .collect();
+        let counted = with_conn(f, |mut conn| async move { count(&mut conn, &filter).await });
+        assert_eq!(counted as usize, ids.len());
+        ids
+    }
+
+    fn all_totals(f: &TestDb, filter: LedgerFilter) -> Vec<LedgerTotal> {
+        with_conn(f, |mut conn| async move {
+            totals(&mut conn, &filter, LedgerGroup::Category).await
+        })
+    }
+
+    #[test]
+    fn account_scope_is_the_lowest_account_id() {
+        let f = TestDb::empty("scope");
+        let scope = |f: &TestDb| {
+            with_conn(f, |mut conn| async move {
+                account_scope(&mut conn, AccountScope::Default).await
+            })
+        };
+        assert_eq!(scope(&f), None);
+        f.account("Checking");
+        f.account("Savings");
+        assert_eq!(scope(&f), Some(1));
+        // Before any account, every read is empty.
+        let empty = TestDb::empty("scope-empty");
+        assert!(ids(&empty, LedgerFilter::default()).is_empty());
+        assert!(all_totals(&empty, LedgerFilter::default()).is_empty());
+    }
+
+    #[test]
+    fn reads_only_the_checking_account() {
+        let f = fixture("accounts");
+        assert_eq!(ids(&f, LedgerFilter::default()), [1, 2, 3, 4, 5, 6]);
+        let groceries = all_totals(&f, LedgerFilter::default())
+            .into_iter()
+            .find(|t| t.category_id == Some(4))
+            .unwrap();
+        assert_eq!((groceries.count, groceries.total), (1, Cents::new(-450)));
+    }
+
+    #[test]
+    fn effective_category_is_user_then_nickname_then_model() {
+        let f = fixture("precedence");
+        let got: Vec<_> = read(&f, &LedgerFilter::default(), LedgerOrder::Id)
+            .into_iter()
+            .map(|row| {
+                let t = row.transaction;
+                (
+                    t.id,
+                    t.category_id,
+                    t.category,
+                    t.set_by,
+                    t.reviewed,
+                    t.nickname,
+                    t.note,
+                )
+            })
+            .collect();
+        let s = |text: &str| Some(text.to_string());
+        assert_eq!(
+            got,
+            [
+                (
+                    1,
+                    Some(4),
+                    s("Groceries"),
+                    Some(SetBy::User),
+                    true,
+                    s("Morning Brew"),
+                    s("Birthday Treat")
+                ),
+                (
+                    2,
+                    Some(19),
+                    s("Paycheck"),
+                    Some(SetBy::Model),
+                    false,
+                    None,
+                    None
+                ),
+                (
+                    3,
+                    Some(1),
+                    s("Housing"),
+                    Some(SetBy::Nickname),
+                    true,
+                    s("Rent Co"),
+                    s("shared 100%")
+                ),
+                (
+                    4,
+                    Some(5),
+                    s("Dining out"),
+                    Some(SetBy::Model),
+                    true,
+                    None,
+                    None
+                ),
+                (5, None, None, None, false, None, None),
+                (6, None, None, None, false, None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn maps_every_field_and_the_prompt_row() {
+        let f = fixture("fields");
+        let row = read(&f, &LedgerFilter::default(), LedgerOrder::Id)
+            .into_iter()
+            .nth(2)
+            .unwrap();
+        let t = &row.transaction;
+        assert_eq!(
+            (t.id, t.import_id, t.posted_date.as_str(), t.amount_cents),
+            (3, 1, "2026-10-02", Cents::new(-1299))
+        );
+        assert_eq!(
+            (t.description.as_str(), t.memo.as_deref()),
+            ("grocery store", Some("50% off_sale"))
+        );
+        assert_eq!(
+            (t.transaction_type.clone(), t.running_balance_cents),
+            (None, None)
+        );
+        assert_eq!(row.bank_category.as_deref(), Some("Food"));
+        let prompt = prompt_row(row);
+        assert_eq!(
+            (
+                prompt.id,
+                prompt.nickname.as_deref(),
+                prompt.description.as_str(),
+                prompt.memo.as_deref(),
+                prompt.amount_cents,
+                prompt.bank_category.as_deref()
+            ),
+            (
+                3,
+                Some("Rent Co"),
+                "grocery store",
+                Some("50% off_sale"),
+                Cents::new(-1299),
+                Some("Food")
+            )
+        );
+    }
+
+    #[test]
+    fn date_bounds_are_inclusive() {
+        let f = fixture("dates");
+        let range = |from: Option<&str>, to: Option<&str>| {
+            ids(
+                &f,
+                LedgerFilter {
+                    from: from.map(Into::into),
+                    to: to.map(Into::into),
+                    ..LedgerFilter::default()
+                },
+            )
+        };
+        assert_eq!(range(Some("2026-10-02"), Some("2026-10-05")), [2, 3, 4, 5]);
+        assert_eq!(range(Some("2026-10-02"), Some("2026-10-02")), [2, 3]);
+        assert_eq!(range(Some("2026-10-05"), None), [5, 6]);
+        assert_eq!(range(None, Some("2026-10-01")), [1]);
+        assert_eq!(range(Some("2026-11-01"), None), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn filters_by_category_set_by_reviewed_and_import() {
+        let f = fixture("filters");
+        let base = LedgerFilter::default;
+        for (filter, expected) in [
+            (
+                LedgerFilter {
+                    category: Some(CategoryFilter::Id(5)),
+                    ..base()
+                },
+                vec![4],
+            ),
+            (
+                LedgerFilter {
+                    category: Some(CategoryFilter::Id(1)),
+                    ..base()
+                },
+                vec![3],
+            ),
+            (
+                LedgerFilter {
+                    category: Some(CategoryFilter::Id(9)),
+                    ..base()
+                },
+                vec![],
+            ),
+            (
+                LedgerFilter {
+                    category: Some(CategoryFilter::Uncategorized),
+                    ..base()
+                },
+                vec![5, 6],
+            ),
+            (
+                LedgerFilter {
+                    set_by: Some(SetByFilter::Model),
+                    ..base()
+                },
+                vec![2, 4],
+            ),
+            (
+                LedgerFilter {
+                    set_by: Some(SetByFilter::ModelOrUnset),
+                    ..base()
+                },
+                vec![2, 4, 5, 6],
+            ),
+            (
+                LedgerFilter {
+                    reviewed: Some(true),
+                    ..base()
+                },
+                vec![1, 3, 4],
+            ),
+            (
+                LedgerFilter {
+                    reviewed: Some(false),
+                    ..base()
+                },
+                vec![2, 5, 6],
+            ),
+            (
+                LedgerFilter {
+                    import_id: Some(2),
+                    ..base()
+                },
+                vec![6],
+            ),
+            (
+                LedgerFilter {
+                    set_by: Some(SetByFilter::Model),
+                    reviewed: Some(false),
+                    ..base()
+                },
+                vec![2],
+            ),
+        ] {
+            assert_eq!(ids(&f, filter.clone()), expected, "{filter:?}");
+        }
+    }
+
+    #[test]
+    fn search_matches_nickname_description_memo_and_note_literally() {
+        let f = fixture("search");
+        let search = |text: &str| {
+            ids(
+                &f,
+                LedgerFilter {
+                    search: Some(text.into()),
+                    ..LedgerFilter::default()
+                },
+            )
+        };
+        for (text, expected) in [
+            ("brew", vec![1]),
+            ("coffee", vec![1, 4]),
+            ("SALARY", vec![2]),
+            ("birthday treat", vec![1]),
+            ("rent", vec![3]),
+            ("hidden", vec![]),
+            ("%", vec![3, 5]),
+            ("0%", vec![3, 5]),
+            ("_", vec![3]),
+            ("off_s", vec![3]),
+            ("o_f", vec![]),
+            ("\\", vec![6]),
+            ("a\\b", vec![6]),
+            ("nothing", vec![]),
+        ] {
+            assert_eq!(search(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn orders_with_id_as_tie_breaker_and_pages() {
+        let f = fixture("order");
+        use SortDirection::{Asc, Desc};
+        use TransactionSort::{Amount, Date, Description};
+        let order = |order: LedgerOrder| -> Vec<i64> {
+            read(&f, &LedgerFilter::default(), order)
+                .iter()
+                .map(|row| row.transaction.id)
+                .collect()
+        };
+        for (sort, direction, expected) in [
+            (Date, Asc, [1, 2, 3, 4, 5, 6]),
+            (Date, Desc, [6, 5, 4, 3, 2, 1]),
+            (Amount, Asc, [5, 6, 3, 1, 4, 2]),
+            (Amount, Desc, [2, 4, 1, 3, 6, 5]),
+            // Sorted by the shown name: row 1 is "Morning Brew", row 3 "Rent Co".
+            (Description, Asc, [6, 4, 1, 2, 3, 5]),
+            (Description, Desc, [5, 3, 2, 1, 4, 6]),
+        ] {
+            assert_eq!(
+                order(LedgerOrder::Sort(sort, direction)),
+                expected,
+                "{sort:?} {direction:?}"
+            );
+        }
+        // Uncategorized (no sort order) first, then category order, newest first inside one.
+        assert_eq!(order(LedgerOrder::CategoryNewestFirst), [6, 5, 3, 1, 4, 2]);
+        assert_eq!(order(LedgerOrder::Id), [1, 2, 3, 4, 5, 6]);
+        let page = |number: u32| -> Vec<i64> {
+            let page = Some(LedgerPage { size: 4, number });
+            read_page(
+                &f,
+                &LedgerFilter::default(),
+                LedgerOrder::Sort(Date, Asc),
+                page,
+            )
+            .iter()
+            .map(|row| row.transaction.id)
+            .collect()
+        };
+        assert_eq!(page(0), [1, 2, 3, 4]);
+        assert_eq!(page(1), [5, 6]);
+        assert_eq!(page(u32::MAX), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn totals_group_by_effective_category_in_category_order() {
+        let f = fixture("totals");
+        let total = |id: Option<i64>, name: Option<&str>, kind, count, cents| LedgerTotal {
+            category_id: id,
+            name: name.map(Into::into),
+            kind,
+            count,
+            total: Cents::new(cents),
+        };
+        use CategoryKind::{Income, Spending};
+        assert_eq!(
+            all_totals(&f, LedgerFilter::default()),
+            [
+                total(None, None, None, 2, -10000),
+                total(Some(1), Some("Housing"), Some(Spending), 1, -1299),
+                total(Some(4), Some("Groceries"), Some(Spending), 1, -450),
+                total(Some(5), Some("Dining out"), Some(Spending), 1, -450),
+                total(Some(19), Some("Paycheck"), Some(Income), 1, 250000),
+            ]
+        );
+        let october_third_on = LedgerFilter {
+            from: Some("2026-10-03".into()),
+            ..LedgerFilter::default()
+        };
+        assert_eq!(
+            all_totals(&f, october_third_on),
+            [
+                total(None, None, None, 2, -10000),
+                total(Some(5), Some("Dining out"), Some(Spending), 1, -450),
+            ]
+        );
+        // Kind is read live from categories.
+        f.exec("UPDATE categories SET kind = 'income' WHERE name = 'Groceries'");
+        let groceries = all_totals(&f, LedgerFilter::default())
+            .into_iter()
+            .find(|t| t.category_id == Some(4))
+            .unwrap();
+        assert_eq!(groceries.kind, Some(Income));
+    }
+}
