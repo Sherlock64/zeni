@@ -23,7 +23,7 @@ function renderPage() {
     </>,
   );
 }
-const gate = () => screen.getByRole("status", { name: "Gate" }).textContent;
+const gate = () => screen.getByRole("status", { name: "Gate", hidden: true }).textContent;
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const errorOf = (label: string) => {

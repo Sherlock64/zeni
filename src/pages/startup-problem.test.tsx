@@ -34,7 +34,7 @@ function renderPage(status: StartupStatus) {
     </>,
   );
 }
-const gate = () => screen.getByRole("status", { name: "Gate" }).textContent;
+const gate = () => screen.getByRole("status", { name: "Gate", hidden: true }).textContent;
 
 test("shows the failed backup's reason with Retry and Continue without backup", async () => {
   renderPage(backupFailed);

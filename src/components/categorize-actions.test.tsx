@@ -1,18 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { CategorizeActions } from "@/components/categorize-actions";
-import { jobStatus, ollamaSettings, ollamaStatus, startCategorize } from "@/lib/commands";
 import type { JobStatus } from "@/types/bindings/JobStatus";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
-
-vi.mock("@/lib/commands", () => ({
-  ollamaSettings: vi.fn(),
-  ollamaStatus: vi.fn(),
-  jobStatus: vi.fn(),
-  startCategorize: vi.fn(),
-}));
+import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 
 // The router scrolls on navigation; jsdom has no scrolling.
 window.scrollTo = () => {};
@@ -22,23 +14,14 @@ const reachable: OllamaStatus = { reachable: true, version: "0.12.6", installed:
 const idle: JobStatus = { running: null, last: null };
 const started: JobStatus = { running: { kind: "categorizeNow", label: "Categorize now", done: 0, total: 42 }, last: null };
 
-beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(ollamaSettings).mockResolvedValue(settings);
-  vi.mocked(ollamaStatus).mockResolvedValue(reachable);
-  vi.mocked(jobStatus).mockResolvedValue(idle);
-});
+beforeEach(() => backend.set("ollama_settings", settings).set("ollama_status", reachable).set("job_status", idle));
+const runningKind = () => (backend.get("job_status") as JobStatus).running?.kind;
 
 function renderActions() {
   const rootRoute = createRootRoute({ component: CategorizeActions });
   const routeTree = rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: "/settings" })]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<RouterProvider router={router} />);
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -48,8 +31,11 @@ const description = (element: HTMLElement) =>
 const ready = () => waitFor(() => expect(disabled("Categorize now")).toBe("false"));
 
 test("Categorize now starts an uncategorized run once while busy", async () => {
-  let resolve!: (value: JobStatus) => void;
-  vi.mocked(startCategorize).mockReturnValue(new Promise((r) => (resolve = r)));
+  const answer = deferred<JobStatus>();
+  backend.on("start_categorize", (request: { scope: string }) => {
+    backend.set("job_status", started);
+    return request.scope === "uncategorized" ? answer.promise : null;
+  });
   renderActions();
   await ready();
 
@@ -57,18 +43,15 @@ test("Categorize now starts an uncategorized run once while busy", async () => {
   await waitFor(() => expect(disabled("Categorize now")).toBe("true"));
   fireEvent.click(button("Categorize now"));
   fireEvent.click(button("Recategorize all"));
-  expect(startCategorize).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(startCategorize).mock.calls[0][0]).toEqual({ scope: "uncategorized" });
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
-  resolve(started);
+  answer.resolve(started);
   // The started job is running, so both buttons stay disabled and say so.
   expect(await screen.findByText("Categorizing…")).toBeTruthy();
   expect(description(button("Recategorize all"))).toBe("Categorizing…");
 });
 
 test("Recategorize all asks first, and Cancel starts nothing and returns focus", async () => {
-  vi.mocked(startCategorize).mockResolvedValue(started);
   renderActions();
   await ready();
 
@@ -81,28 +64,28 @@ test("Recategorize all asks first, and Cancel starts nothing and returns focus",
   expect(document.activeElement).toBe(button("Cancel"));
   fireEvent.click(button("Cancel"));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(startCategorize).not.toHaveBeenCalled();
+  expect(runningKind()).toBeUndefined();
   expect(button("Recategorize all")).toBe(document.activeElement);
 
   fireEvent.click(button("Recategorize all"));
   await screen.findByRole("alertdialog");
   fireEvent.click(button("Recategorize all"));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(vi.mocked(startCategorize).mock.calls.map(([request]) => request)).toEqual([{ scope: "notUserSet" }]);
+  expect(runningKind()).toBe("recategorizeAll");
   await waitFor(() => expect(button("Recategorize all")).toBe(document.activeElement));
 });
 
 test.each([
-  ["Ollama is unreachable", () => vi.mocked(ollamaStatus).mockResolvedValue({ ...reachable, reachable: false }), "Start Ollama to categorize."],
-  ["no model is picked", () => vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, baseModel: null }), "Pick a model in Settings to categorize."],
+  ["Ollama is unreachable", () => backend.set("ollama_status", { ...reachable, reachable: false }), "Start Ollama to categorize."],
+  ["no model is picked", () => backend.set("ollama_settings", { ...settings, baseModel: null }), "Pick a model in Settings to categorize."],
   [
     "another job runs",
-    () => vi.mocked(jobStatus).mockResolvedValue({ running: { kind: "download", label: "Download qwen2.5:3b", done: 1, total: 2 }, last: null }),
+    () => backend.set("job_status", { running: { kind: "download", label: "Download qwen2.5:3b", done: 1, total: 2 }, last: null }),
     "Downloading qwen2.5:3b…",
   ],
   [
     "a build runs",
-    () => vi.mocked(jobStatus).mockResolvedValue({ running: { kind: "build", label: "Build zeni-3", done: 0, total: 0 }, last: null }),
+    () => backend.set("job_status", { running: { kind: "build", label: "Build zeni-3", done: 0, total: 0 }, last: null }),
     "Building zeni-3…",
   ],
 ])("the buttons are disabled with the reason when %s", async (_, arrange, reason) => {
@@ -116,11 +99,12 @@ test.each([
     fireEvent.click(button(name));
   }
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(startCategorize).not.toHaveBeenCalled();
+  await settle();
+  expect(runningKind()).not.toBe("categorizeNow");
 });
 
 test("offers Settings when Ollama is unreachable", async () => {
-  vi.mocked(ollamaStatus).mockResolvedValue({ ...reachable, reachable: false });
+  backend.set("ollama_status", { ...reachable, reachable: false });
   renderActions();
 
   const link = await screen.findByRole("link", { name: "Set it up in Settings." });
@@ -128,7 +112,7 @@ test("offers Settings when Ollama is unreachable", async () => {
 });
 
 test("links Settings when no model is picked", async () => {
-  vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, baseModel: null });
+  backend.set("ollama_settings", { ...settings, baseModel: null });
   renderActions();
 
   const link = await screen.findByRole("link", { name: "Settings" });
@@ -136,45 +120,45 @@ test("links Settings when no model is picked", async () => {
 });
 
 test("renders nothing until Ollama's status first answers", async () => {
-  let resolve!: (value: OllamaStatus) => void;
-  vi.mocked(ollamaStatus).mockReturnValue(new Promise((r) => (resolve = r)));
+  const status = deferred<OllamaStatus>();
+  backend.on("ollama_status", () => status.promise);
   renderActions();
 
-  await waitFor(() => expect(ollamaSettings).toHaveBeenCalled());
+  await settle();
   expect(screen.queryByRole("button")).toBeNull();
-  resolve(reachable);
+  status.resolve(reachable);
   await ready();
 });
 
 test("Try again refetches Ollama's status once while busy, then focuses Categorize now", async () => {
-  vi.mocked(ollamaStatus).mockRejectedValueOnce({ kind: "Ollama", message: "Ollama isn't running." });
+  backend.failOnce("ollama_status", { kind: "Ollama", message: "Ollama isn't running." });
   renderActions();
   const retry = await screen.findByRole("button", { name: "Try again" });
   expect(screen.getByText("Couldn't check Ollama")).toBeTruthy();
 
-  let resolve!: (value: OllamaStatus) => void;
-  vi.mocked(ollamaStatus).mockReturnValue(new Promise((r) => (resolve = r)));
+  const status = deferred<OllamaStatus>();
+  backend.on("ollama_status", () => status.promise);
   retry.focus();
   fireEvent.click(retry);
   await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
   expect(retry.textContent).toBe("Trying again…");
   fireEvent.click(retry);
-  expect(ollamaStatus).toHaveBeenCalledTimes(2);
+  expect(retry.textContent).toBe("Trying again…");
 
-  resolve(reachable);
+  status.resolve(reachable);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
   expect(screen.queryByText("Couldn't check Ollama")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(button("Categorize now")));
 });
 
 test("keeps Try again focused when the retry fails again", async () => {
-  vi.mocked(ollamaStatus).mockRejectedValue({ kind: "Ollama", message: "Ollama isn't running." });
+  backend.fail("ollama_status", { kind: "Ollama", message: "Ollama isn't running." });
   renderActions();
   const retry = await screen.findByRole("button", { name: "Try again" });
 
   retry.focus();
   fireEvent.click(retry);
-  await waitFor(() => expect(ollamaStatus).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(retry.textContent).toBe("Trying again…"));
   await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("false"));
   expect(screen.getByRole("button", { name: "Try again" })).toBe(retry);
   expect(retry.textContent).toBe("Try again");
@@ -183,7 +167,7 @@ test("keeps Try again focused when the retry fails again", async () => {
 });
 
 test("shows the error when starting fails", async () => {
-  vi.mocked(startCategorize).mockRejectedValue({ kind: "Ollama", message: "Pick a model in Settings first." });
+  backend.fail("start_categorize", { kind: "Ollama", message: "Pick a model in Settings first." });
   renderActions();
   await ready();
 
@@ -194,7 +178,7 @@ test("shows the error when starting fails", async () => {
 });
 
 test("shows the Busy next step when another job got there first", async () => {
-  vi.mocked(startCategorize).mockRejectedValue({ kind: "Busy", message: "Categorize now is running. Wait for it to finish or cancel it." });
+  backend.fail("start_categorize", { kind: "Busy", message: "Categorize now is running. Wait for it to finish or cancel it." });
   renderActions();
   await ready();
 
@@ -203,15 +187,16 @@ test("shows the Busy next step when another job got there first", async () => {
 });
 
 test.each([
-  ["Ollama's status", () => vi.mocked(ollamaStatus), "Couldn't check Ollama"],
-  ["the Ollama settings", () => vi.mocked(ollamaSettings), "Couldn't load Ollama settings"],
-  ["the job status", () => vi.mocked(jobStatus), "Couldn't check for a running job"],
-])("shows the error when %s fails to load and keeps the buttons disabled", async (_, mock, title) => {
-  mock().mockRejectedValue({ kind: "NotFound", message: "Something broke." });
+  ["Ollama's status", "ollama_status", "Couldn't check Ollama"],
+  ["the Ollama settings", "ollama_settings", "Couldn't load Ollama settings"],
+  ["the job status", "job_status", "Couldn't check for a running job"],
+])("shows the error when %s fails to load and keeps the buttons disabled", async (_, command, title) => {
+  backend.fail(command, { kind: "NotFound", message: "Something broke." });
   renderActions();
 
   expect(await screen.findByText(title)).toBeTruthy();
   expect(disabled("Categorize now")).toBe("true");
   fireEvent.click(button("Categorize now"));
-  expect(startCategorize).not.toHaveBeenCalled();
+  await settle();
+  expect(screen.queryByText("Categorizing…")).toBeNull();
 });

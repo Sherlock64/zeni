@@ -2,7 +2,7 @@
 // snapshots (src/snapshot.ts). It starts from the snapshot fixtures and keeps state, so a write shows up in the
 // next read. Tests change it only for errors and unusual states: `set` a command's answer, `on` a command's handler.
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fixtures, securityStatus } from "@/lib/snapshot-fixtures";
+import { errorMessages, fixtures, securityStatus } from "@/lib/snapshot-fixtures";
 import type { Account } from "@/types/bindings/Account";
 import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { BackupFile } from "@/types/bindings/BackupFile";
@@ -22,6 +22,8 @@ import type { NewCategory } from "@/types/bindings/NewCategory";
 import type { Nickname } from "@/types/bindings/Nickname";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
+import type { RecoverRequest } from "@/types/bindings/RecoverRequest";
+import type { RecoveryCodes } from "@/types/bindings/RecoveryCodes";
 import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
 import type { ReorderCategoriesRequest } from "@/types/bindings/ReorderCategoriesRequest";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
@@ -35,13 +37,18 @@ import type { SetUpdateChecksRequest } from "@/types/bindings/SetUpdateChecksReq
 import type { RevealAccountNumbersRequest } from "@/types/bindings/RevealAccountNumbersRequest";
 import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
+import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
+import type { UnlockRequest } from "@/types/bindings/UnlockRequest";
 import type { UpdateCategoryRequest } from "@/types/bindings/UpdateCategoryRequest";
 import type { UpdateCsvLayoutRequest } from "@/types/bindings/UpdateCsvLayoutRequest";
 import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameRequest";
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 import type { FakeBackend, FakeHandler } from "@/types/command";
+
+/** The fake's master password until setup or recovery sets another. */
+export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
 const nextId = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
 
@@ -55,7 +62,14 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   // Account numbers saved by setup, by account id; other accounts reveal the fixture's numbers.
   const numbers = new Map<number, AccountNumbers>();
   const get = <T>(command: string) => state[command] as T;
-  const unlocked = (keyringSaved = true): SecurityStatus => ({ state: "unlocked", keyringSaved, recoveryCodesLeft: 8 });
+  // The master password and the unused recovery codes (upper case, no dashes).
+  let password = FAKE_MASTER_PASSWORD;
+  const plain = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  let codes = (fixtures.complete_setup as SetupResponse).recoveryCodes.map(plain);
+  const checkPassword = (given: string) => {
+    if (given !== password) throw { kind: "WrongPassword", message: errorMessages.WrongPassword };
+  };
+  const unlocked = (keyringSaved = true): SecurityStatus => ({ state: "unlocked", keyringSaved, recoveryCodesLeft: codes.length });
   const nicknames = () => get<Nickname[]>("list_nicknames");
   const setNicknames = (list: Nickname[]) => {
     state.list_nicknames = [...list].sort((a, b) => a.name.localeCompare(b.name));
@@ -78,6 +92,8 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   const handlers: Record<string, FakeHandler> = {
     complete_setup: (request: SetupRequest) => {
       const response = get<SetupResponse>("complete_setup");
+      password = request.masterPassword;
+      codes = response.recoveryCodes.map(plain);
       const { accountNumber, routingNumber, ...account } = request.account;
       const accounts = get<Account[]>("list_accounts");
       const id = nextId(accounts);
@@ -87,8 +103,26 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return response;
     },
     reveal_account_numbers: (request: RevealAccountNumbersRequest) => numbers.get(request.accountId) ?? get("reveal_account_numbers"),
-    unlock: () => (state.security_status = unlocked()) && null,
-    recover: () => (state.security_status = unlocked()) && null,
+    unlock: (request: UnlockRequest) => {
+      checkPassword(request.masterPassword);
+      state.security_status = unlocked();
+      return null;
+    },
+    // A code works once, written in any case with or without dashes.
+    recover: (request: RecoverRequest) => {
+      if (!codes.includes(plain(request.recoveryCode))) throw { kind: "InvalidRecoveryCode", message: errorMessages.InvalidRecoveryCode };
+      codes = codes.filter((code) => code !== plain(request.recoveryCode));
+      password = request.newMasterPassword;
+      state.security_status = unlocked();
+      return null;
+    },
+    regenerate_recovery_codes: (request: UnlockRequest) => {
+      checkPassword(request.masterPassword);
+      const fresh = get<RecoveryCodes>("regenerate_recovery_codes");
+      codes = fresh.codes.map(plain);
+      state.security_status = unlocked();
+      return fresh;
+    },
     reset_security: () => (state.security_status = { state: "needsSetup", defaultOwner: "sam" }) && null,
     undo_restore: () => {
       state.security_status = { ...get<object>("security_status"), canUndoRestore: false };
@@ -196,7 +230,10 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return null;
     },
 
-    start_categorize: () => startJob("start_categorize"),
+    start_categorize: (request: StartCategorizeRequest) =>
+      request.scope === "notUserSet"
+        ? (state.job_status = { running: { kind: "recategorizeAll", label: "Recategorize all", done: 0, total: 310 }, last: null })
+        : startJob("start_categorize"),
     start_model_download: () => startJob("start_model_download"),
     start_build: () => startJob("start_build"),
     cancel_job: () => (state.job_status = { running: null, last: null }) && null,
