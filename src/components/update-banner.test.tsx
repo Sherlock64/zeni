@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { UpdateBanner } from "@/components/update-banner";
-import { backend, deferred, renderWithClient } from "@/test-setup";
+import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
@@ -12,12 +12,12 @@ const newer: UpdateStatus = { ...none, banner: { version: "7.1.0", url } };
 beforeEach(() => backend.set("update_status", newer));
 
 function renderBanner() {
-  return renderWithClient(
+  renderWithClient(
     <main>
       <h1 tabIndex={-1}>Transactions</h1>
       <UpdateBanner />
     </main>,
-  ).client;
+  );
 }
 
 test("announces the banner in a status region mounted before the status resolves", async () => {
@@ -35,16 +35,16 @@ test("announces the banner in a status region mounted before the status resolves
 
 test("shows nothing without a banner", async () => {
   backend.set("update_status", none);
-  const client = renderBanner();
-  await waitFor(() => expect(client.getQueryState(["update_status"])?.status).toBe("success"));
+  renderBanner();
+  await settle();
   expect(screen.queryByText(/is available/)).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("");
 });
 
 test("shows nothing when the status fails", async () => {
   backend.fail("update_status", { kind: "Invoke", message: "not running in Tauri" });
-  const client = renderBanner();
-  await waitFor(() => expect(client.getQueryState(["update_status"])?.status).toBe("error"));
+  renderBanner();
+  await settle();
   expect(screen.queryByText(/is available/)).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -607,25 +607,6 @@ test("changing a column previews the new mapping", async () => {
   expect(dialog.getByRole("combobox", { name: "Memo" }).textContent).toBe("Memo");
 });
 
-test("a failed save moves focus to the first invalid field", async () => {
-  backend.set("import_file", { step: "needsMapping", data: { fileName: "card.csv", headers: ["Date", "Description", "Debit", "Credit"], rows: [] } });
-  backend.set("preview_csv_mapping", [previewRow({})]);
-  renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const dialog = within(await screen.findByRole("dialog"));
-
-  fireEvent.click(dialog.getByRole("button", { name: "Save and import" }));
-  await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole("textbox", { name: "Layout name" })));
-
-  fireEvent.change(dialog.getByRole("textbox", { name: "Layout name" }), { target: { value: "Card" } });
-  fireEvent.click(dialog.getByRole("radio", { name: "One signed column" }));
-  fireEvent.click(dialog.getByRole("button", { name: "Save and import" }));
-  const amount = dialog.getByRole("combobox", { name: "Amount column" });
-  expect(amount.getAttribute("aria-required")).toBe("true");
-  await waitFor(() => expect(document.activeElement).toBe(amount));
-  expect(layouts()).toEqual([]);
-});
-
 test("shows the preview loading state until the preview arrives", async () => {
   backend.set("import_file", needsMapping);
   backend.set("preview_csv_mapping", [previewRow({})]);

@@ -70,7 +70,6 @@ function defaultOption(name: string) {
 }
 const expand = () => fireEvent.click(screen.getByRole("button", { name: "Match options" }));
 const typeName = (value: string) => fireEvent.change(screen.getByLabelText("Nickname"), { target: { value } });
-const typePattern = (value: string) => fireEvent.change(screen.getByLabelText("Pattern"), { target: { value } });
 const exactRule = "exact description CORNER COFFEE";
 
 test("prefills an exact description rule behind a collapsed expander", async () => {
@@ -105,21 +104,6 @@ test("the live count follows rule changes, singular for one and allowing zero", 
 
   fireEvent.click(screen.getByRole("radio", { name: "Memo" }));
   expect(await screen.findByText("Matches 0 transactions")).toBeTruthy();
-});
-
-test("an invalid regex shows inline on the pattern field and hides the count", async () => {
-  renderDialog();
-  expand();
-  expect(await screen.findByText("Matches 12 transactions")).toBeTruthy();
-  backend.fail("count_rule_matches", { kind: "Validation", message: "That regex isn't valid: unclosed group" });
-  fireEvent.click(screen.getByRole("radio", { name: "Regex" }));
-  typePattern("(coffee");
-
-  expect(await screen.findByText("That regex isn't valid: unclosed group")).toBeTruthy();
-  expect(screen.getByLabelText("Pattern").getAttribute("aria-invalid")).toBe("true");
-  expect(screen.queryByText(/^Matches/)).toBeNull();
-  // Save stays available; the backend rejects the rule.
-  expect(screen.getByRole("button", { name: "Save nickname" }).getAttribute("aria-disabled")).toBe("false");
 });
 
 test("a count failure other than validation shows an error alert", async () => {

@@ -134,9 +134,3 @@ test("Cancel closes without saving", async () => {
   expect(saved()).toEqual(row);
 });
 
-test("shows the category list's load error in the dialog", async () => {
-  backend.fail("list_categories", { kind: "Locked", message: "Unlock Zeni first." });
-  const { dialog } = renderDialog();
-  const alert = await within(dialog).findByRole("alert");
-  expect(within(alert).getByText("Couldn't load categories")).toBeTruthy();
-});

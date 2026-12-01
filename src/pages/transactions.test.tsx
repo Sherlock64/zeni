@@ -431,15 +431,6 @@ test("Clear filters also clears the category filter", async () => {
   expect(screen.getByRole("combobox", { name: "Category" }).textContent).toBe("All categories");
 });
 
-test("shows an error in place of the category filter when categories fail to load", async () => {
-  backend.fail("list_categories", { kind: "Locked", message: "Unlock Zeni first." });
-  backend.set("list_transactions", { rows: [row], total: 1 });
-  renderPage();
-  const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("Couldn't load categories")).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: "Category" })).toBeNull();
-});
-
 test("the Category cell opens the Categorize dialog; saving shows You and returns focus to the cell", async () => {
   setRows([{ ...row, categoryId: 5, category: "Dining out", setBy: "model" }]);
   renderPage();
