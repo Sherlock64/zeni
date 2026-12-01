@@ -115,6 +115,9 @@ rules() {
     'src/*.ts' 'src/*.tsx' ':!src/types/' ':!src/components/ui/' ':!src/hooks/use-mobile.ts' ':!*.test.ts' ':!*.test.tsx'
   rule "type outside the type modules" '^pub (struct|enum|type) ' 'src-tauri/src/*.rs' ':!src-tauri/src/types/' \
     ':!src-tauri/src/keyring.rs' ':!src-tauri/src/testkit.rs'
+  # One function resolves the account scope (#149).
+  rule "account lookup outside the ledger (use ledger::account_scope)" 'MIN\(id\) FROM accounts' \
+    'src-tauri/src/*.rs' ':!src-tauri/src/ledger.rs'
   raw_rows_in_tests
 }
 

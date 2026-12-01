@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Internal: transactions, spending, review, model builds and categorize runs read transactions through one ledger module; nothing changes in the app (#149).
 - Internal: Rust tests build their databases and raw rows with one shared test kit; nothing changes in the app (#148).
 - Internal: CI builds the `.deb` on pushes to `main` too, so pull requests reuse its cached release dependencies instead of recompiling them; nothing changes in the app (#213).
 - Internal: the factory digest reports exact cost per model, per role and per merged ticket, in tokens and API dollars; nothing changes in the app (#249).

@@ -253,6 +253,12 @@ printf 'fn f() {\n    "INSERT INTO raw_transactions";\n}\n' >src-tauri/src/impor
 run fast; expect 1 "POLICY FAIL: raw row insert in a test (use the test kit) src-tauri/src/import_acceptance_tests.rs:2" "raw row insert in the acceptance tests"
 reset
 
+echo 'const SCOPE: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/ledger.rs
+run fast; expect 0 "CHECK policy: pass" "the account scope lookup in the ledger is fine"
+echo 'const Q: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/review.rs
+run fast; expect 1 "POLICY FAIL: account lookup outside the ledger (use ledger::account_scope) src-tauri/src/review.rs:1" "account lookup outside the ledger"
+reset
+
 mkdir -p scripts
 printf '#!/bin/sh\nexit 1\n' >scripts/check.test.sh
 printf '#!/bin/sh\nexit 0\n' >scripts/release-check.test.sh
