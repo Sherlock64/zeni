@@ -223,8 +223,9 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_one_day_range_in_a_thirty_day_month() {
+    fn accepts_a_one_day_range_and_short_month_ends() {
         assert!(validate_range(Some("2026-04-30"), Some("2026-04-30")).is_ok());
+        assert!(is_date("2026-02-28"));
     }
 
     #[test]
