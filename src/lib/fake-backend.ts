@@ -1,0 +1,247 @@
+// The fake backend: one in-memory stand-in for the Rust commands, shared by UI tests (src/test-setup.ts) and
+// snapshots (src/snapshot.ts). It starts from the snapshot fixtures and keeps state, so a write shows up in the
+// next read. Tests change it only for errors and unusual states: `set` a command's answer, `on` a command's handler.
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { fixtures, securityStatus } from "@/lib/snapshot-fixtures";
+import type { BackupFile } from "@/types/bindings/BackupFile";
+import type { BackupSettings } from "@/types/bindings/BackupSettings";
+import type { BuildRequest } from "@/types/bindings/BuildRequest";
+import type { Category } from "@/types/bindings/Category";
+import type { CsvLayout } from "@/types/bindings/CsvLayout";
+import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryRequest";
+import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameRequest";
+import type { DeleteNicknameRuleRequest } from "@/types/bindings/DeleteNicknameRuleRequest";
+import type { DeleteCsvLayoutRequest } from "@/types/bindings/DeleteCsvLayoutRequest";
+import type { ImportRecord } from "@/types/bindings/ImportRecord";
+import type { JobStatus } from "@/types/bindings/JobStatus";
+import type { MarkReviewedRequest } from "@/types/bindings/MarkReviewedRequest";
+import type { ModelBuild } from "@/types/bindings/ModelBuild";
+import type { NewCategory } from "@/types/bindings/NewCategory";
+import type { Nickname } from "@/types/bindings/Nickname";
+import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
+import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
+import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
+import type { ReorderCategoriesRequest } from "@/types/bindings/ReorderCategoriesRequest";
+import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
+import type { RevertImportRequest } from "@/types/bindings/RevertImportRequest";
+import type { SaveNicknameRuleRequest } from "@/types/bindings/SaveNicknameRuleRequest";
+import type { SecurityStatus } from "@/types/bindings/SecurityStatus";
+import type { SetBackupRetentionRequest } from "@/types/bindings/SetBackupRetentionRequest";
+import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransactionCategoryRequest";
+import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
+import type { SetUpdateChecksRequest } from "@/types/bindings/SetUpdateChecksRequest";
+import type { SetupResponse } from "@/types/bindings/SetupResponse";
+import type { TransactionPage } from "@/types/bindings/TransactionPage";
+import type { UpdateCategoryRequest } from "@/types/bindings/UpdateCategoryRequest";
+import type { UpdateCsvLayoutRequest } from "@/types/bindings/UpdateCsvLayoutRequest";
+import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameRequest";
+import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
+import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
+import type { FakeBackend, FakeHandler } from "@/types/command";
+
+const nextId = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
+
+export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBackend {
+  // Each command's current answer; reads return it, writes change it.
+  const state: Record<string, unknown> = structuredClone({
+    ...fixtures,
+    security_status: securityStatus(new URLSearchParams()),
+    ...initial,
+  });
+  const get = <T>(command: string) => state[command] as T;
+  const unlocked = (keyringSaved = true): SecurityStatus => ({ state: "unlocked", keyringSaved, recoveryCodesLeft: 8 });
+  const nicknames = () => get<Nickname[]>("list_nicknames");
+  const setNicknames = (list: Nickname[]) => {
+    state.list_nicknames = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  };
+  const categories = () => get<Category[]>("list_categories");
+  const page = () => get<TransactionPage>("list_transactions");
+  const setRows = (ids: number[], change: (row: TransactionPage["rows"][number]) => object) => {
+    const category = (id: number | null) => categories().find((c) => c.id === id)?.name ?? null;
+    state.list_transactions = {
+      ...page(),
+      rows: page().rows.map((row) => {
+        if (!ids.includes(row.id)) return row;
+        const changed = { ...row, ...change(row) };
+        return { ...changed, category: category(changed.categoryId), setBy: changed.categoryId === null ? null : "user", reviewed: true };
+      }),
+    };
+  };
+  const startJob = (command: string) => (state.job_status = state[command]);
+
+  const handlers: Record<string, FakeHandler> = {
+    complete_setup: () => {
+      const response = get<SetupResponse>("complete_setup");
+      state.security_status = unlocked(response.keyringSaved);
+      return response;
+    },
+    unlock: () => (state.security_status = unlocked()) && null,
+    recover: () => (state.security_status = unlocked()) && null,
+    reset_security: () => (state.security_status = { state: "needsSetup", defaultOwner: "sam" }) && null,
+    undo_restore: () => {
+      state.security_status = { ...get<object>("security_status"), canUndoRestore: false };
+      return null;
+    },
+    continue_startup: () => (state.startup_status = get("continue_startup")),
+
+    add_category: (request: NewCategory) => {
+      const list = categories();
+      const added: Category = { ...request, id: nextId(list), sortOrder: list.length + 1, rowCount: 0, nicknameCount: 0 };
+      state.list_categories = [...list, added];
+      return added;
+    },
+    update_category: (request: UpdateCategoryRequest) => {
+      const updated = { ...categories().find((c) => c.id === request.id)!, ...request };
+      state.list_categories = categories().map((c) => (c.id === request.id ? updated : c));
+      return updated;
+    },
+    reorder_categories: (request: ReorderCategoriesRequest) =>
+      (state.list_categories = request.ids.map((id, index) => ({ ...categories().find((c) => c.id === id)!, sortOrder: index + 1 }))),
+    delete_category: (request: DeleteCategoryRequest) => {
+      state.list_categories = categories().filter((c) => c.id !== request.id);
+      return null;
+    },
+
+    save_nickname_rule: (request: SaveNicknameRuleRequest) => {
+      const list = nicknames();
+      const name = request.name.trim();
+      const existing = list.find((n) => n.name.toLowerCase() === name.toLowerCase());
+      const id = existing?.id ?? nextId(list);
+      const rule = { ...request.rule, id: nextId(list.flatMap((n) => n.rules)), nicknameId: id, matchCount: 0, lastMatched: null };
+      const saved: Nickname = existing
+        ? { ...existing, defaultCategoryId: request.defaultCategoryId ?? null, rules: [...existing.rules, rule] }
+        : { id, name, enabled: true, staleExempt: false, matchCount: 0, lastMatched: null, stale: false, defaultCategoryId: request.defaultCategoryId ?? null, rules: [rule] };
+      setNicknames([...list.filter((n) => n.id !== id), saved]);
+      return saved;
+    },
+    update_nickname: (request: UpdateNicknameRequest) => {
+      const updated = { ...nicknames().find((n) => n.id === request.id)!, ...request, defaultCategoryId: request.defaultCategoryId ?? null };
+      setNicknames(nicknames().map((n) => (n.id === request.id ? updated : n)));
+      return updated;
+    },
+    delete_nickname: (request: DeleteNicknameRequest) => {
+      state.list_nicknames = nicknames().filter((n) => n.id !== request.id);
+      return null;
+    },
+    update_nickname_rule: (request: UpdateNicknameRuleRequest) => {
+      const owner = nicknames().find((n) => n.rules.some((r) => r.id === request.id))!;
+      const updated = { ...owner, rules: owner.rules.map((r) => (r.id === request.id ? { ...r, ...request.rule } : r)) };
+      setNicknames(nicknames().map((n) => (n.id === owner.id ? updated : n)));
+      return updated;
+    },
+    // The backend deletes a nickname with its last rule.
+    delete_nickname_rule: (request: DeleteNicknameRuleRequest) => {
+      const list = nicknames().map((n) => ({ ...n, rules: n.rules.filter((r) => r.id !== request.id) }));
+      state.list_nicknames = list.filter((n) => n.rules.length > 0);
+      return null;
+    },
+    set_nickname_stale_days: (request: NicknameSettings) => (state.nickname_settings = request),
+
+    update_csv_layout: (request: UpdateCsvLayoutRequest) => {
+      const layouts = get<CsvLayout[]>("list_csv_layouts");
+      const updated = { ...layouts.find((l) => l.id === request.layoutId)!, name: request.name.trim(), mapping: request.mapping };
+      state.list_csv_layouts = layouts.map((l) => (l.id === request.layoutId ? updated : l));
+      return updated;
+    },
+    delete_csv_layout: (request: DeleteCsvLayoutRequest) => {
+      state.list_csv_layouts = get<CsvLayout[]>("list_csv_layouts").filter((l) => l.id !== request.layoutId);
+      return null;
+    },
+    revert_import: (request: RevertImportRequest) => {
+      state.list_imports = get<ImportRecord[]>("list_imports").filter((i) => i.id !== request.importId);
+      return null;
+    },
+
+    set_backup_retention: (request: SetBackupRetentionRequest) =>
+      (state.backup_settings = { ...get<BackupSettings>("backup_settings"), ...request }),
+    choose_backup_folder: () => {
+      const chosen = get<BackupSettings | null>("choose_backup_folder");
+      if (chosen) state.backup_settings = chosen;
+      return chosen;
+    },
+    back_up_now: () => {
+      const file = get<BackupFile>("back_up_now");
+      state.list_backups = [file, ...get<BackupFile[]>("list_backups")];
+      return file;
+    },
+
+    set_transaction_category: (request: SetTransactionCategoryRequest) => {
+      setRows([request.transactionId], () => ({ categoryId: request.categoryId, note: request.note }));
+      return null;
+    },
+    set_transactions_category: (request: SetTransactionsCategoryRequest) => {
+      setRows(request.transactionIds, () => ({ categoryId: request.categoryId }));
+      return request.transactionIds.length;
+    },
+    mark_reviewed: (request: MarkReviewedRequest) => {
+      const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !request.transactionIds.includes(r.id)) }));
+      state.review_groups = groups.filter((g) => g.rows.length > 0);
+      state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
+      return null;
+    },
+
+    start_categorize: () => startJob("start_categorize"),
+    start_model_download: () => startJob("start_model_download"),
+    start_build: () => startJob("start_build"),
+    cancel_job: () => (state.job_status = { running: null, last: null }) && null,
+    clear_job_outcome: () => (state.job_status = { ...get<JobStatus>("job_status"), last: null }) && null,
+    activate_build: (request: BuildRequest) => {
+      state.list_builds = get<ModelBuild[]>("list_builds").map((b) => ({ ...b, active: b.id === request.id }));
+      return null;
+    },
+    delete_build: (request: BuildRequest) => {
+      state.list_builds = get<ModelBuild[]>("list_builds").filter((b) => b.id !== request.id);
+      return null;
+    },
+
+    dismiss_update: () => (state.update_status = { ...get<UpdateStatus>("update_status"), banner: null }),
+    set_update_checks: (request: SetUpdateChecksRequest) =>
+      (state.update_status = { ...get<UpdateStatus>("update_status"), checksEnabled: request.enabled }),
+    check_for_updates: () => get("update_status"),
+    acknowledge_release_notes: () => (state.release_notes = { ...get<ReleaseNotes>("release_notes"), pending: [] }) && null,
+  };
+  for (const setting of ["set_ollama_port", "set_base_model", "set_auto_categorize", "set_examples_per_category", "set_allow_over_window"]) {
+    handlers[setting] = (request: Partial<OllamaSettings>) => (state.ollama_settings = { ...get<OllamaSettings>("ollama_settings"), ...request });
+  }
+
+  const overrides = new Map<string, FakeHandler>();
+  return {
+    async handle(command, args) {
+      const handler = overrides.get(command) ?? handlers[command];
+      const request = (args as { request?: unknown } | undefined)?.request;
+      if (!handler && !(command in state)) throw { kind: "Invoke", message: `No fake for ${command}` };
+      const answer = handler ? await handler(request as never) : state[command];
+      // IPC serializes, so the UI never shares an object with the fake.
+      return answer === undefined ? null : structuredClone(answer);
+    },
+    set(command, answer) {
+      state[command] = answer;
+      return this;
+    },
+    on(command, handler) {
+      overrides.set(command, handler);
+      return this;
+    },
+    fail(command, error) {
+      return this.on(command, () => {
+        throw error;
+      });
+    },
+    failOnce(command, error) {
+      const before = overrides.get(command);
+      return this.on(command, () => {
+        if (before) overrides.set(command, before);
+        else overrides.delete(command);
+        throw error;
+      });
+    },
+    get: (command) => state[command],
+  };
+}
+
+/** Answers every command from a fresh fake backend and returns it. */
+export function installFakeBackend(initial?: Record<string, unknown>): FakeBackend {
+  const backend = createFakeBackend(initial);
+  mockIPC((command, args) => backend.handle(command, args));
+  return backend;
+}

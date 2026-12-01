@@ -10,5 +10,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   // Agent worktrees under .claude/ hold stale copies of the tests.
-  test: { environment: "jsdom", globals: true, exclude: [...configDefaults.exclude, ".claude/**"] },
+  test: { environment: "jsdom", globals: true, setupFiles: ["src/test-setup.ts"], exclude: [...configDefaults.exclude, ".claude/**"] },
 });
