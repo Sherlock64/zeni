@@ -3,6 +3,8 @@
 // next read. Tests change it only for errors and unusual states: `set` a command's answer, `on` a command's handler.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fixtures, securityStatus } from "@/lib/snapshot-fixtures";
+import type { Account } from "@/types/bindings/Account";
+import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
@@ -30,6 +32,8 @@ import type { SetBackupRetentionRequest } from "@/types/bindings/SetBackupRetent
 import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransactionCategoryRequest";
 import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
 import type { SetUpdateChecksRequest } from "@/types/bindings/SetUpdateChecksRequest";
+import type { RevealAccountNumbersRequest } from "@/types/bindings/RevealAccountNumbersRequest";
+import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
 import type { UpdateCategoryRequest } from "@/types/bindings/UpdateCategoryRequest";
@@ -48,6 +52,8 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     security_status: securityStatus(new URLSearchParams()),
     ...initial,
   });
+  // Account numbers saved by setup, by account id; other accounts reveal the fixture's numbers.
+  const numbers = new Map<number, AccountNumbers>();
   const get = <T>(command: string) => state[command] as T;
   const unlocked = (keyringSaved = true): SecurityStatus => ({ state: "unlocked", keyringSaved, recoveryCodesLeft: 8 });
   const nicknames = () => get<Nickname[]>("list_nicknames");
@@ -70,11 +76,17 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   const startJob = (command: string) => (state.job_status = state[command]);
 
   const handlers: Record<string, FakeHandler> = {
-    complete_setup: () => {
+    complete_setup: (request: SetupRequest) => {
       const response = get<SetupResponse>("complete_setup");
+      const { accountNumber, routingNumber, ...account } = request.account;
+      const accounts = get<Account[]>("list_accounts");
+      const id = nextId(accounts);
+      state.list_accounts = [...accounts, { id, ...account }];
+      numbers.set(id, { accountNumber, routingNumber });
       state.security_status = unlocked(response.keyringSaved);
       return response;
     },
+    reveal_account_numbers: (request: RevealAccountNumbersRequest) => numbers.get(request.accountId) ?? get("reveal_account_numbers"),
     unlock: () => (state.security_status = unlocked()) && null,
     recover: () => (state.security_status = unlocked()) && null,
     reset_security: () => (state.security_status = { state: "needsSetup", defaultOwner: "sam" }) && null,
@@ -97,8 +109,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     },
     reorder_categories: (request: ReorderCategoriesRequest) =>
       (state.list_categories = request.ids.map((id, index) => ({ ...categories().find((c) => c.id === id)!, sortOrder: index + 1 }))),
+    // Its rows and nicknames move to the replacement.
     delete_category: (request: DeleteCategoryRequest) => {
-      state.list_categories = categories().filter((c) => c.id !== request.id);
+      const gone = categories().find((c) => c.id === request.id)!;
+      state.list_categories = categories()
+        .filter((c) => c.id !== request.id)
+        .map((c) => (c.id === request.replacementId ? { ...c, rowCount: c.rowCount + gone.rowCount, nicknameCount: c.nicknameCount + gone.nicknameCount } : c));
       return null;
     },
 

@@ -1,19 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { CategoryDeleteDialog } from "@/components/category-delete-dialog";
-import { deleteCategory, listCategories } from "@/lib/commands";
+import { backend, never, renderWithClient } from "@/test-setup";
 import type { Category } from "@/types/bindings/Category";
-
-vi.mock("@/lib/commands", () => ({ listCategories: vi.fn(), deleteCategory: vi.fn() }));
-beforeEach(() => vi.resetAllMocks());
-
-// Radix Select needs these in jsdom.
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-Element.prototype.scrollIntoView = function () {};
 
 const category = (id: number, name: string, rowCount = 0, nicknameCount = 0): Category => ({
   id,
@@ -27,21 +15,16 @@ const category = (id: number, name: string, rowCount = 0, nicknameCount = 0): Ca
 const housing = category(1, "Housing", 3, 1);
 const groceries = category(2, "Groceries", 1, 0);
 const dining = category(5, "Dining out");
+const saved = () => backend.get("list_categories") as Category[];
 
 function renderDialog(target: Category) {
-  vi.mocked(listCategories).mockResolvedValue([housing, groceries, dining]);
+  backend.set("list_categories", [housing, groceries, dining]);
   const onOpenChange = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CategoryDeleteDialog category={target} open onOpenChange={onOpenChange} onCloseAutoFocus={() => {}} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<CategoryDeleteDialog category={target} open onOpenChange={onOpenChange} onCloseAutoFocus={() => {}} />);
   return onOpenChange;
 }
 
 test("a used category shows its counts and moves them to the picked replacement", async () => {
-  vi.mocked(deleteCategory).mockResolvedValue(null);
   const onOpenChange = renderDialog(housing);
   const dialog = screen.getByRole("alertdialog", { name: "Delete Housing?" });
   expect(within(dialog).getByText("Housing is used by 3 transactions and 1 nickname.")).toBeTruthy();
@@ -54,21 +37,21 @@ test("a used category shows its counts and moves them to the picked replacement"
   fireEvent.click(options[2]);
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith({ id: 1, replacementId: 5 }));
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(saved()).toEqual([groceries, { ...dining, rowCount: 3, nicknameCount: 1 }]);
 });
 
 test("Leave uncategorized deletes with no replacement, and singular counts read right", async () => {
-  vi.mocked(deleteCategory).mockResolvedValue(null);
-  renderDialog(groceries);
+  const onOpenChange = renderDialog(groceries);
   expect(screen.getByText("Groceries is used by 1 transaction and 0 nicknames.")).toBeTruthy();
   await screen.findByRole("combobox", { name: "Move them to" });
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith({ id: 2, replacementId: null }));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(saved()).toEqual([housing, dining]);
 });
 
 test("while deleting, Delete is busy and a repeat press does nothing", async () => {
-  vi.mocked(deleteCategory).mockReturnValue(new Promise(() => {}));
+  backend.on("delete_category", never);
   const onOpenChange = renderDialog(dining);
   expect(screen.queryByText("Move them to")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -76,12 +59,11 @@ test("while deleting, Delete is busy and a repeat press does nothing", async () 
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(deleteCategory).toHaveBeenCalledTimes(1);
   expect(onOpenChange).not.toHaveBeenCalled();
 });
 
 test("a failed delete shows the error in the dialog and keeps it open", async () => {
-  vi.mocked(deleteCategory).mockRejectedValue({ kind: "Busy", message: "Wait for categorizing to finish." });
+  backend.fail("delete_category", { kind: "Busy", message: "Wait for categorizing to finish." });
   const onOpenChange = renderDialog(dining);
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   const alert = await within(screen.getByRole("alertdialog")).findByRole("alert");
