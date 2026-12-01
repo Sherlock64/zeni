@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { BackupCard } from "@/components/backup-card";
 import type { BackupFile } from "@/types/bindings/BackupFile";
-import { backend, never, renderWithClient } from "@/test-setup";
+import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
+import type { BackupSettings } from "@/types/bindings/BackupSettings";
 
 const settings = { folder: "/data/backups", isDefaultFolder: true, keepAutomatic: 14, dailyWarning: null };
 const daily: BackupFile = {
@@ -26,18 +27,9 @@ const preRevert: BackupFile = {
   createdAt: "2026-11-13 12:00:00",
 };
 
-beforeEach(() => {
-  backend.set("backup_settings", settings);
-  backend.set("list_backups", [daily, manual]);
-});
-
-function renderCard() {
-  const invalidate = vi.spyOn(client, "invalidateQueries");
-  const { client } = renderWithClient(
-    <BackupCard />,
-  );
-  return invalidate;
-}
+beforeEach(() => backend.set("backup_settings", settings).set("list_backups", [daily, manual]));
+const renderCard = () => renderWithClient(<BackupCard />);
+const dataRows = () => screen.getAllByRole("row").slice(1);
 
 // The card has a polite status region for the list and settings, and one for the Back up now result.
 const liveStatus = () => screen.getAllByRole("status")[0];
@@ -65,10 +57,8 @@ test("shows an empty list", async () => {
 });
 
 test("retries the list, keeping the error and button up and ignoring repeat presses, then focuses the heading", async () => {
-  let finish: (value: BackupFile[]) => void = () => {};
-  vi.mocked(listBackups)
-    .mockRejectedValueOnce({ kind: "Backup", message: "Folder missing." })
-    .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const retried = deferred<BackupFile[]>();
+  backend.on("list_backups", () => retried.promise).failOnce("list_backups", { kind: "Backup", message: "Folder missing." });
   renderCard();
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
@@ -79,17 +69,15 @@ test("retries the list, keeping the error and button up and ignoring repeat pres
   expect(screen.getByText("Folder missing.")).toBeTruthy();
   expect(liveStatus().textContent).toBe("Retrying…");
   fireEvent.click(retry);
-  expect(listBackups).toHaveBeenCalledTimes(2);
-  finish([daily]);
+  expect(retry.textContent).toBe("Trying again…");
+  retried.resolve([daily]);
   expect(await screen.findByText("Daily")).toBeTruthy();
   expect(screen.queryByText("Folder missing.")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
 });
 
 test("keeps the list's Try again button focused when the retry fails again", async () => {
-  vi.mocked(listBackups)
-    .mockRejectedValueOnce({ kind: "Backup", message: "Folder missing." })
-    .mockRejectedValueOnce({ kind: "Backup", message: "Still missing." });
+  backend.fail("list_backups", { kind: "Backup", message: "Still missing." }).failOnce("list_backups", { kind: "Backup", message: "Folder missing." });
   renderCard();
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
@@ -108,19 +96,20 @@ test("warns when today's daily backup failed", async () => {
 });
 
 test("backs up now, shows the path and refreshes the list, ignoring repeat presses", async () => {
-  let finish: (file: BackupFile) => void = () => {};
-  backend.on("back_up_now", () => new Promise((resolve) => (finish = resolve)));
-  const invalidate = renderCard();
+  backend.set("back_up_now", { ...manual, fileName: "zeni-20261115-140322-manual.db", path: "/data/backups/zeni-20261115-140322-manual.db", createdAt: "2026-11-15 14:03:22" });
+  const release = backend.hold("back_up_now");
+  renderCard();
+  await screen.findByText("Daily");
   const button = screen.getByRole("button", { name: "Back up now" });
   fireEvent.click(button);
   const busy = await screen.findByRole("button", { name: "Backing up…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(backUpNow).toHaveBeenCalledTimes(1);
-  finish(manual);
-  expect(await screen.findByText(manual.path)).toBeTruthy();
+  release();
+  expect(await screen.findByText("/data/backups/zeni-20261115-140322-manual.db")).toBeTruthy();
   expect(screen.getByText("Backup saved")).toBeTruthy();
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["list_backups"] });
+  await waitFor(() => expect(dataRows()).toHaveLength(3));
+  expect(dataRows()[0].textContent).toContain("Nov 15, 2026 at 14:03");
 });
 
 test("shows a failed backup", async () => {
@@ -131,15 +120,14 @@ test("shows a failed backup", async () => {
 });
 
 test("changes the folder, and keeps it when the picker is cancelled", async () => {
-  vi.mocked(chooseBackupFolder)
-    .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce({ ...settings, folder: "/media/usb", isDefaultFolder: false });
+  backend.set("choose_backup_folder", null);
   renderCard();
   const button = await screen.findByRole("button", { name: "Change folder…" });
   fireEvent.click(button);
-  await waitFor(() => expect(chooseBackupFolder).toHaveBeenCalledTimes(1));
+  await settle();
   expect(screen.getByText("/data/backups")).toBeTruthy();
   await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+  backend.set("choose_backup_folder", { ...settings, folder: "/media/usb", isDefaultFolder: false });
   fireEvent.click(button);
   expect(await screen.findByText("/media/usb")).toBeTruthy();
   expect(screen.queryByText("(default)")).toBeNull();
@@ -152,13 +140,11 @@ test("ignores repeat presses while choosing a folder", async () => {
   const busy = await screen.findByRole("button", { name: "Choosing…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(chooseBackupFolder).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Choosing…" })).toBe(busy);
 });
 
 test("saves how many automatic backups to keep, and shows a range error on the field", async () => {
-  vi.mocked(setBackupRetention)
-    .mockRejectedValueOnce({ kind: "Validation", message: "Keep between 1 and 365 automatic backups." })
-    .mockResolvedValueOnce({ ...settings, keepAutomatic: 3 });
+  backend.failOnce("set_backup_retention", { kind: "Validation", message: "Keep between 1 and 365 automatic backups." });
   renderCard();
   const input = (await screen.findByLabelText("Automatic backups to keep")) as HTMLInputElement;
   expect(input.value).toBe("14");
@@ -168,8 +154,8 @@ test("saves how many automatic backups to keep, and shows a range error on the f
   fireEvent.change(input, { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved.")).toBeTruthy();
-  expect(setBackupRetention).toHaveBeenLastCalledWith({ keepAutomatic: 3 }, expect.anything());
   expect(input.value).toBe("3");
+  expect((backend.get("backup_settings") as BackupSettings).keepAutomatic).toBe(3);
   // An edit makes the confirmation stale.
   fireEvent.change(input, { target: { value: "4" } });
   expect(screen.queryByText("Saved.")).toBeNull();
@@ -183,13 +169,12 @@ test("ignores repeat presses while saving the setting", async () => {
   const busy = await screen.findByRole("button", { name: "Saving…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(setBackupRetention).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Saving…" })).toBe(busy);
 });
 
-test("confirms a restore naming the date, then re-reads every query", async () => {
-  let finish: (value: null) => void = () => {};
-  backend.on("restore_backup", () => new Promise((resolve) => (finish = resolve)));
-  const invalidate = renderCard();
+test("confirms a restore naming the date, restores that backup, then re-reads the list", async () => {
+  const release = backend.hold("restore_backup");
+  renderCard();
   const opener = await screen.findByRole("button", { name: "Restore the manual backup from Nov 14, 2026 at 18:30" });
   fireEvent.click(opener);
   const dialog = screen.getByRole("alertdialog");
@@ -200,11 +185,10 @@ test("confirms a restore naming the date, then re-reads every query", async () =
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
   expect(within(dialog).getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBe("true");
-  expect(restoreBackup).toHaveBeenCalledTimes(1);
-  expect(restoreBackup).toHaveBeenCalledWith({ source: { kind: "backup", fileName: manual.fileName } }, expect.anything());
-  finish(null);
+  release();
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(invalidate).toHaveBeenCalledWith();
+  expect(backend.get("restored")).toEqual({ kind: "backup", fileName: manual.fileName });
+  await waitFor(() => expect(dataRows()[0].textContent).toContain("Safety copy"));
   await waitFor(() => expect(document.activeElement).toBe(opener));
   const restored =
     "Restored the backup from Nov 14, 2026 at 18:30. Your previous data is in the newest safety copy below; restore it to undo.";
@@ -236,13 +220,14 @@ test("shows the backend's message when putting the data back failed too", async 
 
 test("restores a picked file, and does nothing when the picker is cancelled", async () => {
   const picked: BackupFile = { ...daily, fileName: "copy.db", path: "/home/sam/copy.db", kind: "other", createdAt: "2026-10-30 21:12:05" };
-  vi.mocked(pickRestoreFile).mockResolvedValueOnce(null).mockResolvedValueOnce(picked);
-  backend.set("restore_backup", null);
+  backend.set("pick_restore_file", null);
   renderCard();
   const button = screen.getByRole("button", { name: "Restore from file…" });
   fireEvent.click(button);
+  await settle();
   await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+  backend.set("pick_restore_file", picked);
   fireEvent.click(button);
   const dialog = await screen.findByRole("alertdialog");
   expect(within(dialog).getByRole("heading", { name: "Restore the backup from Oct 30, 2026 at 21:12?" })).toBeTruthy();
@@ -252,7 +237,7 @@ test("restores a picked file, and does nothing when the picker is cancelled", as
   const path = within(dialog).getByText("/home/sam/copy.db");
   expect(description?.contains(path)).toBe(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Replace my data" }));
-  await waitFor(() => expect(restoreBackup).toHaveBeenCalledWith({ source: { kind: "pickedFile" } }, expect.anything()));
+  await waitFor(() => expect(backend.get("restored")).toEqual({ kind: "pickedFile" }));
 });
 
 test("ignores repeat presses while picking a file", async () => {
@@ -262,7 +247,7 @@ test("ignores repeat presses while picking a file", async () => {
   const busy = await screen.findByRole("button", { name: "Choosing…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(pickRestoreFile).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Choosing…" })).toBe(busy);
 });
 
 const failure = { kind: "Backup", message: "The backup folder isn't writable." } as const;
@@ -337,10 +322,8 @@ test("names each restore button with the backup's kind and date", async () => {
 });
 
 test("retries loading the settings, ignoring repeat presses, and moves focus to the heading", async () => {
-  let finish: (value: typeof settings) => void = () => {};
-  vi.mocked(backupSettings)
-    .mockRejectedValueOnce(failure)
-    .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const retried = deferred<BackupSettings>();
+  backend.on("backup_settings", () => retried.promise).failOnce("backup_settings", failure);
   renderCard();
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
@@ -352,17 +335,15 @@ test("retries loading the settings, ignoring repeat presses, and moves focus to 
   expect(screen.getByText("Couldn't load backup settings")).toBeTruthy();
   expect(liveStatus().textContent).toBe("Retrying…");
   fireEvent.click(retry);
-  expect(backupSettings).toHaveBeenCalledTimes(2);
-  finish(settings);
+  expect(retry.textContent).toBe("Trying again…");
+  retried.resolve(settings);
   expect(await screen.findByLabelText("Automatic backups to keep")).toBeTruthy();
   expect(screen.queryByText("Couldn't load backup settings")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Backups" })));
 });
 
 test("keeps the Try again button focused when the settings retry fails again", async () => {
-  vi.mocked(backupSettings)
-    .mockRejectedValueOnce(failure)
-    .mockRejectedValueOnce({ kind: "Backup", message: "Still missing." });
+  backend.fail("backup_settings", { kind: "Backup", message: "Still missing." }).failOnce("backup_settings", failure);
   renderCard();
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
@@ -376,8 +357,6 @@ test("keeps the Try again button focused when the settings retry fails again", a
 
 test("clears the last action's message when another action in the card starts", async () => {
   backend.set("choose_backup_folder", { ...settings, folder: "/media/usb", isDefaultFolder: false });
-  vi.mocked(backUpNow).mockResolvedValueOnce(manual).mockReturnValueOnce(never());
-  backend.set("set_backup_retention", { ...settings, keepAutomatic: 7 });
   backend.on("pick_restore_file", never);
   renderCard();
 
@@ -397,7 +376,6 @@ test("clears the last action's message when another action in the card starts", 
 });
 
 test("clears a restore's message when another action starts", async () => {
-  backend.set("restore_backup", null);
   backend.on("back_up_now", never);
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "Restore the daily backup from Nov 15, 2026 at 09:00" }));

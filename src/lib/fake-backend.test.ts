@@ -1,4 +1,5 @@
-import { listNicknames, saveNicknameRule, unlock, securityStatus, listCategories, deleteCategory } from "@/lib/commands";
+import { deleteCategory, listCategories, listNicknames, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
+import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
 
 const rule = { mode: "contains", field: "description", pattern: "bakery" } as const;
@@ -30,10 +31,30 @@ test("failOnce rejects once with the given error, then answers again", async () 
   backend.set("security_status", { state: "locked", reason: "keyringLocked", canUndoRestore: false });
   backend.failOnce("unlock", { kind: "WrongPassword", message: "That master password is incorrect." });
   await expect(unlock({ masterPassword: "x" })).rejects.toEqual({ kind: "WrongPassword", message: "That master password is incorrect." });
-  await unlock({ masterPassword: "x" });
+  await unlock({ masterPassword: FAKE_MASTER_PASSWORD });
   expect((await securityStatus()).state).toBe("unlocked");
 });
 
 test("an unknown command rejects as an IPC failure", async () => {
   await expect(backend.handle("no_such_command", undefined)).rejects.toMatchObject({ kind: "Invoke" });
+});
+
+test("unlock checks the master password, and a recovery code works once", async () => {
+  await expect(unlock({ masterPassword: "wrong" })).rejects.toMatchObject({ kind: "WrongPassword" });
+  const code = "7k3qd m9x2a pz4tb hn6we";
+  await recover({ recoveryCode: code, newMasterPassword: "a brand new password" });
+  expect(await securityStatus()).toEqual({ state: "unlocked", keyringSaved: true, recoveryCodesLeft: 7 });
+  await expect(recover({ recoveryCode: code, newMasterPassword: "x" })).rejects.toMatchObject({ kind: "InvalidRecoveryCode" });
+  await unlock({ masterPassword: "a brand new password" });
+});
+
+test("hold delays a command until released, then runs it as usual", async () => {
+  const release = backend.hold("delete_category");
+  let done = false;
+  const deleting = deleteCategory({ id: 1, replacementId: null }).then(() => (done = true));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(done).toBe(false);
+  release();
+  await deleting;
+  expect((await listCategories()).some((c) => c.id === 1)).toBe(false);
 });

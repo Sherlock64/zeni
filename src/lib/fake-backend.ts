@@ -26,6 +26,7 @@ import type { RecoverRequest } from "@/types/bindings/RecoverRequest";
 import type { RecoveryCodes } from "@/types/bindings/RecoveryCodes";
 import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
 import type { ReorderCategoriesRequest } from "@/types/bindings/ReorderCategoriesRequest";
+import type { RestoreBackupRequest } from "@/types/bindings/RestoreBackupRequest";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RevertImportRequest } from "@/types/bindings/RevertImportRequest";
 import type { SaveNicknameRuleRequest } from "@/types/bindings/SaveNicknameRuleRequest";
@@ -213,6 +214,15 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const chosen = get<BackupSettings | null>("choose_backup_folder");
       if (chosen) state.backup_settings = chosen;
       return chosen;
+    },
+    // The current data goes to a safety copy first; `restored` records what came back, for tests.
+    restore_backup: (request: RestoreBackupRequest) => {
+      const now = "2026-11-15 14:10:00";
+      const folder = get<BackupSettings>("backup_settings").folder;
+      const safety: BackupFile = { fileName: "zeni-20261115-141000-safety.db", path: `${folder}/zeni-20261115-141000-safety.db`, kind: "safety", createdAt: now, sizeBytes: 1622016 };
+      state.list_backups = [safety, ...get<BackupFile[]>("list_backups")];
+      state.restored = request.source;
+      return null;
     },
     back_up_now: () => {
       const file = get<BackupFile>("back_up_now");
