@@ -1,105 +1,33 @@
-//! The transaction list: sorting, date filtering, search and paging in SQLite.
+//! The transaction list: sorting, date filtering, search and paging, read through the ledger.
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{QueryBuilder, Row, Sqlite};
-
-use crate::security;
 use crate::types::{
-    AppError, AppState, SortDirection, Transaction, TransactionPage, TransactionQuery,
-    TransactionSort,
+    AppError, AppState, CategoryFilter, LedgerFilter, LedgerOrder, LedgerPage, TransactionPage,
+    TransactionQuery,
 };
+use crate::{ledger, security};
 
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 200;
-/// Each raw row plus its view row (nickname, effective category, set by, reviewed, note; one per raw row) and category name.
-// Macros, not consts, so callers can `concat!` static queries from them.
-macro_rules! transactions_from {
-    () => {
-        " FROM raw_transactions r \
-         JOIN effective_categories e ON e.raw_transaction_id = r.id \
-         LEFT JOIN categories c ON c.id = e.category_id"
-    };
-}
-/// The columns `transaction_from_row` reads, over `transactions_from!`.
-macro_rules! transaction_columns {
-    () => {
-        "SELECT r.id, r.import_id, r.posted_date, r.amount_cents, r.raw_description, r.memo, \
-         r.transaction_type, r.running_balance_cents, e.nickname, e.category_id, \
-         c.name AS category, e.set_by, e.reviewed, e.note"
-    };
-}
-pub(crate) use {transaction_columns, transactions_from};
-
-/// Validated filters: dates are strict "YYYY-MM-DD", search is a LIKE pattern with wildcards escaped.
-struct Filters {
-    from: Option<String>,
-    to: Option<String>,
-    pattern: Option<String>,
-    category_id: Option<i64>,
-    uncategorized: bool,
-}
 
 /// One page of the checking account's raw transactions.
 pub async fn list(state: &AppState, query: TransactionQuery) -> Result<TransactionPage, AppError> {
-    let filters = validate(&query)?;
-    let pool = &security::pool(state)?;
-
-    let mut count = QueryBuilder::<Sqlite>::new(concat!("SELECT COUNT(*)", transactions_from!()));
-    push_filters(&mut count, &filters);
-    let total: u32 = count.build_query_scalar().fetch_one(pool).await?;
-
-    let mut select =
-        QueryBuilder::<Sqlite>::new(concat!(transaction_columns!(), transactions_from!()));
-    push_filters(&mut select, &filters);
-    let column = match query.sort {
-        TransactionSort::Date => "r.posted_date",
-        TransactionSort::Amount => "r.amount_cents",
-        TransactionSort::Description => "COALESCE(e.nickname, r.raw_description) COLLATE NOCASE",
+    let filter = validate(&query)?;
+    let mut conn = security::pool(state)?.acquire().await?;
+    let total = ledger::count(&mut conn, &filter).await?;
+    let page = LedgerPage {
+        size: query.page_size,
+        number: query.page,
     };
-    let direction = match query.direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
-    };
-    // Both are fixed strings from the enums above, never user text.
-    select.push(format_args!(
-        " ORDER BY {column} {direction}, r.id {direction} LIMIT "
-    ));
-    select.push_bind(i64::from(query.page_size));
-    select.push(" OFFSET ");
-    // u32 * u32 always fits in i64.
-    select.push_bind(i64::from(query.page) * i64::from(query.page_size));
-
-    let rows = select
-        .build()
-        .fetch_all(pool)
+    let order = LedgerOrder::Sort(query.sort, query.direction);
+    let rows = ledger::rows(&mut conn, &filter, order, Some(page))
         .await?
         .into_iter()
-        .map(|row| transaction_from_row(&row))
+        .map(|row| row.transaction)
         .collect();
     Ok(TransactionPage { rows, total })
 }
 
-/// One row selected with `transaction_columns!`.
-pub(crate) fn transaction_from_row(row: &SqliteRow) -> Transaction {
-    Transaction {
-        id: row.get("id"),
-        import_id: row.get("import_id"),
-        posted_date: row.get("posted_date"),
-        amount_cents: row.get("amount_cents"),
-        description: row.get("raw_description"),
-        memo: row.get("memo"),
-        transaction_type: row.get("transaction_type"),
-        running_balance_cents: row.get("running_balance_cents"),
-        nickname: row.get("nickname"),
-        category_id: row.get("category_id"),
-        category: row.get("category"),
-        set_by: row.get("set_by"),
-        reviewed: row.get("reviewed"),
-        note: row.get("note"),
-    }
-}
-
-fn validate(query: &TransactionQuery) -> Result<Filters, AppError> {
+fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
     let uncategorized = query.uncategorized == Some(true);
     if query.category_id.is_some() && uncategorized {
         return Err(AppError::Validation("Pick one category filter.".into()));
@@ -117,19 +45,17 @@ fn validate(query: &TransactionQuery) -> Result<Filters, AppError> {
             "search must be at most {MAX_SEARCH_CHARS} characters"
         )));
     }
-    let pattern = (!search.is_empty()).then(|| {
-        let escaped = search
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        format!("%{escaped}%")
-    });
-    Ok(Filters {
+    let category = if uncategorized {
+        Some(CategoryFilter::Uncategorized)
+    } else {
+        query.category_id.map(CategoryFilter::Id)
+    };
+    Ok(LedgerFilter {
         from,
         to,
-        pattern,
-        category_id: query.category_id,
-        uncategorized,
+        category,
+        search: (!search.is_empty()).then(|| search.to_string()),
+        ..LedgerFilter::default()
     })
 }
 
@@ -176,46 +102,13 @@ pub(crate) fn is_date(text: &str) -> bool {
     year > 0 && (1..=days).contains(&day)
 }
 
-/// The WHERE clause shared by the count and the page (both over `transactions_from!`): the checking account (lowest id) plus filters.
-fn push_filters(builder: &mut QueryBuilder<Sqlite>, filters: &Filters) {
-    builder.push(" WHERE r.account_id = (SELECT MIN(id) FROM accounts)");
-    if let Some(from) = &filters.from {
-        builder
-            .push(" AND r.posted_date >= ")
-            .push_bind(from.as_str());
-    }
-    if let Some(to) = &filters.to {
-        builder
-            .push(" AND r.posted_date <= ")
-            .push_bind(to.as_str());
-    }
-    if let Some(category_id) = filters.category_id {
-        builder.push(" AND e.category_id = ").push_bind(category_id);
-    }
-    if filters.uncategorized {
-        builder.push(" AND e.category_id IS NULL");
-    }
-    if let Some(pattern) = &filters.pattern {
-        // LIKE is case-insensitive for ASCII only (SQLite without ICU).
-        builder
-            .push(" AND (e.nickname LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR r.raw_description LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR r.memo LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR e.note LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\')");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
     use crate::types::SetBy;
+    use crate::types::{SortDirection, TransactionSort};
 
     /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);

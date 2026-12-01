@@ -7,11 +7,12 @@ use sqlx::SqlitePool;
 
 use crate::ollama;
 use crate::types::{
-    AppError, AppState, CategorizeScope, CategoryKind, CommitImportRequest, ImportSummary, JobCtx,
-    JobKind, JobOutcome, JobStatus, Ollama, OllamaCategorizer, PromptCategory, PromptRow,
-    RunSummary, RunTarget, StartCategorizeRequest,
+    AppError, AppState, CategorizeScope, CategoryFilter, CategoryKind, CommitImportRequest,
+    ImportSummary, JobCtx, JobKind, JobOutcome, JobStatus, LedgerFilter, LedgerOrder, Ollama,
+    OllamaCategorizer, PromptCategory, PromptRow, RunSummary, RunTarget, SetByFilter,
+    StartCategorizeRequest,
 };
-use crate::{imports, jobs, security};
+use crate::{imports, jobs, ledger, security};
 
 const NO_MODEL: &str = "Pick a model in Settings first.";
 
@@ -169,24 +170,17 @@ pub async fn start(
 
 /// The rows `target` takes, in the checking account like the list.
 async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, AppError> {
-    let import_id = match target {
-        RunTarget::Import(id) => Some(id),
-        _ => None,
-    };
-    Ok(sqlx::query_as(
-        "SELECT r.id, e.nickname, r.raw_description AS description, r.memo, r.amount_cents,
-                r.bank_category
-         FROM raw_transactions r JOIN effective_categories e ON e.raw_transaction_id = r.id
-         WHERE r.account_id = (SELECT MIN(id) FROM accounts)
-           AND CASE WHEN ?1 THEN e.set_by IS NULL OR e.set_by = 'model'
-                    ELSE e.category_id IS NULL END
-           AND (?2 IS NULL OR r.import_id = ?2)
-         ORDER BY r.id",
-    )
-    .bind(target == RunTarget::NotUserSet)
-    .bind(import_id)
-    .fetch_all(pool)
-    .await?)
+    let mut filter = LedgerFilter::default();
+    match target {
+        RunTarget::NotUserSet => filter.set_by = Some(SetByFilter::ModelOrUnset),
+        RunTarget::Uncategorized => filter.category = Some(CategoryFilter::Uncategorized),
+        RunTarget::Import(id) => {
+            filter.category = Some(CategoryFilter::Uncategorized);
+            filter.import_id = Some(id);
+        }
+    }
+    let rows = ledger::rows(&mut *pool.acquire().await?, &filter, LedgerOrder::Id, None).await?;
+    Ok(rows.into_iter().map(ledger::prompt_row).collect())
 }
 
 /// A hung Ollama: retrying would only wait another two minutes.

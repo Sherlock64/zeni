@@ -1,34 +1,33 @@
 //! Review of model answers: groups by category, the unreviewed count and marking reviewed.
 
-use crate::security;
-use crate::transactions::{transaction_columns, transaction_from_row, transactions_from};
-use crate::types::{AppError, AppState, MarkReviewedRequest, ReviewGroup};
+use crate::types::{
+    AccountScope, AppError, AppState, LedgerFilter, LedgerOrder, MarkReviewedRequest, ReviewGroup,
+    SetByFilter,
+};
+use crate::{ledger, security};
 
-/// Unreviewed model answers in the checking account (lowest id), as `transactions::list` scopes.
-// A macro so `concat!` can build the two static queries from it.
-macro_rules! unreviewed {
-    () => {
-        concat!(
-            transactions_from!(),
-            " WHERE r.account_id = (SELECT MIN(id) FROM accounts) \
-             AND e.set_by = 'model' AND e.reviewed = 0"
-        )
-    };
+/// Unreviewed model answers in the checking account, as `transactions::list` scopes.
+fn unreviewed() -> LedgerFilter {
+    LedgerFilter {
+        set_by: Some(SetByFilter::Model),
+        reviewed: Some(false),
+        ..LedgerFilter::default()
+    }
 }
 
 /// Unreviewed model answers by category sort order, rows newest first.
 pub async fn groups(state: &AppState) -> Result<Vec<ReviewGroup>, AppError> {
-    let pool = &security::pool(state)?;
-    let rows = sqlx::query(concat!(
-        transaction_columns!(),
-        unreviewed!(),
-        " ORDER BY c.sort_order, c.id, r.posted_date DESC, r.id DESC"
-    ))
-    .fetch_all(pool)
+    let mut conn = security::pool(state)?.acquire().await?;
+    let rows = ledger::rows(
+        &mut conn,
+        &unreviewed(),
+        LedgerOrder::CategoryNewestFirst,
+        None,
+    )
     .await?;
     let mut groups: Vec<ReviewGroup> = Vec::new();
     for row in rows {
-        let row = transaction_from_row(&row);
+        let row = row.transaction;
         // A model answer always names an existing category, so both are present.
         let category_id = row.category_id.unwrap_or_default();
         match groups.last_mut() {
@@ -44,20 +43,17 @@ pub async fn groups(state: &AppState) -> Result<Vec<ReviewGroup>, AppError> {
 }
 
 pub async fn unreviewed_count(state: &AppState) -> Result<u32, AppError> {
-    let pool = &security::pool(state)?;
-    Ok(
-        sqlx::query_scalar(concat!("SELECT COUNT(*)", unreviewed!()))
-            .fetch_one(pool)
-            .await?,
-    )
+    let mut conn = security::pool(state)?.acquire().await?;
+    ledger::count(&mut conn, &unreviewed()).await
 }
 
 /// Marks the rows that are still effectively set by the model as reviewed.
 pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Result<(), AppError> {
-    let pool = &security::pool(state)?;
+    let mut conn = security::pool(state)?.acquire().await?;
     if request.transaction_ids.is_empty() {
         return Ok(());
     }
+    let account = ledger::account_scope(&mut conn, AccountScope::Default).await?;
     // One JSON array bind, so any number of ids fits under SQLite's parameter limit.
     let ids = serde_json::to_string(&request.transaction_ids)?;
     sqlx::query(
@@ -65,10 +61,11 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
          WHERE raw_transaction_id IN (SELECT value FROM json_each(?)) \
          AND raw_transaction_id IN (SELECT r.id FROM raw_transactions r \
              JOIN effective_categories e ON e.raw_transaction_id = r.id \
-             WHERE r.account_id = (SELECT MIN(id) FROM accounts) AND e.set_by = 'model')",
+             WHERE r.account_id = ? AND e.set_by = 'model')",
     )
     .bind(ids)
-    .execute(pool)
+    .bind(account)
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }

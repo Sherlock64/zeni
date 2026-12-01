@@ -1,51 +1,39 @@
-//! Spending and income per category over a date range.
+//! Spending and income per category over a date range, from ledger totals.
 
-use sqlx::Row;
-
-use crate::security;
 use crate::transactions::validate_range;
 use crate::types::{
-    AppError, AppState, CategoryKind, CategorySpending, Cents, SpendingQuery, SpendingSummary,
+    AppError, AppState, CategoryKind, CategorySpending, Cents, LedgerFilter, LedgerGroup,
+    SpendingQuery, SpendingSummary,
 };
+use crate::{ledger, security};
 
 /// Totals by effective category over the checking account's rows from `from` to `to`, both inclusive.
 pub async fn summary(state: &AppState, query: SpendingQuery) -> Result<SpendingSummary, AppError> {
     validate_range(Some(&query.from), Some(&query.to))?;
-    let pool = &security::pool(state)?;
-    // A NULL category id is the uncategorized bucket; kind is read live from categories.
-    let rows = sqlx::query(
-        "SELECT c.id AS id, c.name AS name, c.kind AS kind,
-                COUNT(*) AS count, SUM(r.amount_cents) AS total
-         FROM raw_transactions r
-         JOIN effective_categories e ON e.raw_transaction_id = r.id
-         LEFT JOIN categories c ON c.id = e.category_id
-         WHERE r.account_id = (SELECT MIN(id) FROM accounts)
-           AND r.posted_date BETWEEN ? AND ?
-         GROUP BY c.id
-         ORDER BY c.sort_order",
-    )
-    .bind(&query.from)
-    .bind(&query.to)
-    .fetch_all(pool)
-    .await?;
+    let mut conn = security::pool(state)?.acquire().await?;
+    let filter = LedgerFilter {
+        from: Some(query.from),
+        to: Some(query.to),
+        ..LedgerFilter::default()
+    };
+    let totals = ledger::totals(&mut conn, &filter, LedgerGroup::Category).await?;
     let mut summary = SpendingSummary {
         categories: Vec::new(),
         uncategorized_count: 0,
         uncategorized_cents: Cents::default(),
     };
     let too_large = || AppError::Database("The spending totals are too large.".into());
-    for row in rows {
-        let count: u32 = row.get("count");
-        let total: Cents = row.get("total");
-        let Some(category_id) = row.get::<Option<i64>, _>("id") else {
+    for row in totals {
+        let (count, total) = (row.count, row.total);
+        let (Some(category_id), Some(name), Some(kind)) = (row.category_id, row.name, row.kind)
+        else {
             summary.uncategorized_count = count;
             summary.uncategorized_cents = total;
             continue;
         };
-        let kind: CategoryKind = row.get("kind");
         summary.categories.push(CategorySpending {
             category_id,
-            name: row.get("name"),
+            name,
             kind,
             count,
             spending_cents: if kind == CategoryKind::Spending {
