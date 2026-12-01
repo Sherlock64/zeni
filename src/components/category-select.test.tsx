@@ -1,19 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { CategorySelect } from "@/components/category-select";
-import { listCategories } from "@/lib/commands";
 import type { Category } from "@/types/bindings/Category";
 import type { CategorySelectProps } from "@/types/ui";
-
-vi.mock("@/lib/commands", () => ({ listCategories: vi.fn() }));
-beforeEach(() => vi.resetAllMocks());
-
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-Element.prototype.scrollIntoView = function () {};
+import { backend, never, renderWithClient } from "@/test-setup";
 
 const category = (id: number, name: string): Category => ({
   id,
@@ -25,15 +14,11 @@ const category = (id: number, name: string): Category => ({
   nicknameCount: 0,
 });
 const categories = [category(1, "Housing"), category(4, "Groceries"), category(5, "Dining out")];
+beforeEach(() => backend.set("list_categories", categories));
 
 function renderSelect(props: Partial<CategorySelectProps> = {}) {
   const onChange = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CategorySelect value={null} onChange={onChange} aria-label="Category" {...props} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<CategorySelect value={null} onChange={onChange} aria-label="Category" {...props} />);
   return onChange;
 }
 
@@ -43,7 +28,6 @@ function openOptions() {
 }
 
 test("shows the selected category and lists the others in sort order", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   const onChange = renderSelect({ value: 4 });
   expect((await screen.findByRole("combobox", { name: "Category" })).textContent).toBe("Groceries");
 
@@ -54,7 +38,6 @@ test("shows the selected category and lists the others in sort order", async () 
 });
 
 test("offers the uncategorized option as null and leaves out the excluded category", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   const onChange = renderSelect({ uncategorizedLabel: "Leave uncategorized", excludeId: 1, value: 4 });
   await screen.findByRole("combobox", { name: "Category" });
 
@@ -65,7 +48,6 @@ test("offers the uncategorized option as null and leaves out the excluded catego
 });
 
 test("offers all categories first as undefined", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   const onChange = renderSelect({ allLabel: "All categories", uncategorizedLabel: "Uncategorized", value: undefined });
   expect((await screen.findByRole("combobox", { name: "Category" })).textContent).toBe("All categories");
 
@@ -76,7 +58,6 @@ test("offers all categories first as undefined", async () => {
 });
 
 test("picking all categories gives undefined", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   const onChange = renderSelect({ allLabel: "All categories", uncategorizedLabel: "Uncategorized", value: null });
   expect((await screen.findByRole("combobox", { name: "Category" })).textContent).toBe("Uncategorized");
   fireEvent.click(openOptions()[0]);
@@ -84,7 +65,6 @@ test("picking all categories gives undefined", async () => {
 });
 
 test("shows the uncategorized label for a null value", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   renderSelect({ uncategorizedLabel: "Uncategorized", id: "category" });
   const trigger = await screen.findByRole("combobox", { name: "Category" });
   expect(trigger.textContent).toBe("Uncategorized");
@@ -92,13 +72,12 @@ test("shows the uncategorized label for a null value", async () => {
 });
 
 test("passes disabled through", async () => {
-  vi.mocked(listCategories).mockResolvedValue(categories);
   renderSelect({ disabled: true });
   expect((await screen.findByRole("combobox", { name: "Category" })).hasAttribute("disabled")).toBe(true);
 });
 
 test("is disabled with a hint when there are no categories", async () => {
-  vi.mocked(listCategories).mockResolvedValue([]);
+  backend.set("list_categories", []);
   renderSelect();
   const trigger = await screen.findByRole("combobox", { name: "Category" });
   expect(trigger.textContent).toBe("No categories yet");
@@ -106,14 +85,14 @@ test("is disabled with a hint when there are no categories", async () => {
 });
 
 test("shows a loading placeholder", () => {
-  vi.mocked(listCategories).mockReturnValue(new Promise(() => {}));
+  backend.on("list_categories", never);
   renderSelect();
   expect(document.querySelector('[data-slot="skeleton"]')).not.toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
 });
 
 test("shows the error when categories fail to load", async () => {
-  vi.mocked(listCategories).mockRejectedValue({ kind: "Locked", message: "Unlock Zeni first." });
+  backend.fail("list_categories", { kind: "Locked", message: "Unlock Zeni first." });
   renderSelect();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load categories")).toBeTruthy();

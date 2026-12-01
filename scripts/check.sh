@@ -99,8 +99,9 @@ rules() {
   # A non-money float carries "// float-ok: <why>" on its line.
   rule "float type (money is integer cents)" '\bf(32|64)\b' 'src-tauri/src/*.rs'
   rule "amount parsing outside money.rs (use parse_amount)" 'checked_mul\(100\)' 'src-tauri/src/*.rs' ':!src-tauri/src/money.rs'
-  rule "backend call outside src/lib/commands.ts" '@tauri-apps/api/core' 'src/*.ts' 'src/*.tsx' \
-    ':!src/lib/commands.ts' ':!src/lib/commands.test.ts'
+  rule "backend call outside src/lib/commands.ts" '@tauri-apps/api/core' 'src/*.ts' 'src/*.tsx' ':!src/lib/commands.ts'
+  # UI tests answer commands from the shared fake backend (src/lib/fake-backend.ts) and assert what the user sees (#220).
+  rule "commands module mocked in a test (use the fake backend)" 'vi\.mock\(["'"'"']@/lib/commands' 'src/*.ts' 'src/*.tsx'
   rule "raw colour (use theme tokens)" \
     '-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]{2,3}\b|#[0-9a-fA-F]{6}\b' \
     'src/*.tsx' ':!src/components/ui/'

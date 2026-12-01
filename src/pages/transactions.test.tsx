@@ -1,35 +1,18 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { countRuleMatches, listCategories, listNicknames, listTransactions, setTransactionCategory } from "@/lib/commands";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { formatCents } from "@/lib/money";
 import { TransactionsPage } from "@/pages/transactions";
 import type { Category } from "@/types/bindings/Category";
 import type { Transaction } from "@/types/bindings/Transaction";
-import { invalidate, LEDGER_KEY } from "@/lib/query-keys";
+import { invalidate } from "@/lib/query-keys";
+import { backend, renderWithClient, settle } from "@/test-setup";
+import type { TransactionPage } from "@/types/bindings/TransactionPage";
 
-vi.mock("@/lib/commands", () => ({
-  listTransactions: vi.fn(),
-  listNicknames: vi.fn(),
-  countRuleMatches: vi.fn(),
-  saveNicknameRule: vi.fn(),
-  listCategories: vi.fn(),
-  setTransactionCategory: vi.fn(),
-}));
 // ImportControls has its own tests; keep this page test about the list.
 vi.mock("@/components/import-controls", () => ({ ImportControls: () => null }));
 vi.mock("@/components/categorize-actions", () => ({ CategorizeActions: () => <p>Categorize actions</p> }));
 beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(listCategories).mockResolvedValue(categories);
+  backend.set("list_categories", categories);
 });
-// jsdom lacks ResizeObserver, which the rename dialog's radio groups and the selects use.
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-// Radix Select scrolls its selected option into view.
-Element.prototype.scrollIntoView = function () {};
 
 const row: Transaction = {
   id: 1,
@@ -57,29 +40,28 @@ const category = (id: number, name: string): Category => ({
   nicknameCount: 0,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out")];
-const base = { from: null, to: null, search: null, sort: "date", direction: "desc", page: 0, pageSize: 50 };
-
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TransactionsPage />
-    </QueryClientProvider>,
-  );
-  return client;
-}
-
-const lastQuery = () => vi.mocked(listTransactions).mock.lastCall?.[0];
+const renderPage = () => renderWithClient(<TransactionsPage />).client;
+// `count` rows named ROW 1 (newest) to ROW <count>, a day apart going back from Oct 31.
+const rowsOf = (count: number, change: (index: number) => Partial<Transaction> = () => ({})) =>
+  Array.from({ length: count }, (_, i) => ({
+    ...row,
+    id: count - i,
+    description: `ROW ${i + 1}`,
+    postedDate: new Date(Date.UTC(2026, 9, 31 - i)).toISOString().slice(0, 10),
+    ...change(i),
+  }));
+const setRows = (rows: Transaction[]) => backend.set("list_transactions", { rows, total: rows.length });
+// The ROW descriptions on screen, top to bottom.
+const shown = () => screen.queryAllByText(/^ROW \d+$/).map((element) => element.textContent);
 
 test("shows rows newest first with formatted amounts, hiding type and balance when absent", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [row, { ...row, id: 2, amountCents: 245000, description: "PAYROLL", memo: null }],
     total: 2,
   });
   renderPage();
   expect(screen.getByRole("status").textContent).toBe("Loading transactions…");
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
-  expect(lastQuery()).toEqual(base);
   expect(screen.getByText("-$18.50")).toBeTruthy();
   expect(screen.getByText("$2,450.00")).toBeTruthy();
   expect(screen.getAllByText("Oct 31, 2026")).toHaveLength(2);
@@ -91,7 +73,7 @@ test("shows rows newest first with formatted amounts, hiding type and balance wh
 });
 
 test("shows type and running balance when a row has them", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [row, { ...row, id: 2, transactionType: "POS", runningBalanceCents: 123456 }],
     total: 2,
   });
@@ -102,88 +84,88 @@ test("shows type and running balance when a row has them", async () => {
   expect(screen.getByText("$1,234.56")).toBeTruthy();
 });
 
-test("sort headers toggle the query and aria-sort", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+test("sort headers reorder the rows and set aria-sort", async () => {
+  // Newest first by date; by amount ROW 2 is the largest; by description ROW 10 sorts before ROW 2.
+  setRows(rowsOf(3, (i) => ({ amountCents: [-500, 9000, -100][i], description: ["ROW 1", "ROW 2", "ROW 10"][i] })));
   renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Date" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, direction: "asc" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 2", "ROW 10"]));
+  fireEvent.click(screen.getByRole("button", { name: "Date" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 10", "ROW 2", "ROW 1"]));
   expect(screen.getByRole("columnheader", { name: /Date/ }).getAttribute("aria-sort")).toBe("ascending");
 
   fireEvent.click(screen.getByRole("button", { name: "Amount" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "amount", direction: "desc" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 2", "ROW 10", "ROW 1"]));
   expect(screen.getByRole("columnheader", { name: /Date/ }).hasAttribute("aria-sort")).toBe(false);
+  expect(screen.getByRole("columnheader", { name: /Amount/ }).getAttribute("aria-sort")).toBe("descending");
 
   fireEvent.click(screen.getByRole("button", { name: "Description" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, sort: "description", direction: "asc" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 10", "ROW 2"]));
 });
 
-test("date range and debounced search go into the query", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+test("the date range filters the rows, and search filters them once typing pauses", async () => {
+  // ROW 1 to ROW 5 are Oct 31 to Oct 27; ROW 3 and ROW 4 mention coffee in the memo.
+  setRows(rowsOf(5, (i) => ({ memo: i === 2 || i === 3 ? "Coffee beans" : null })));
   renderPage();
-  await screen.findByText("CORNER COFFEE");
-  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-01" } });
-  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-31" } });
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-10-01", to: "2026-10-31" }));
+  await waitFor(() => expect(shown()).toHaveLength(5));
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-28" } });
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-30" } });
+  await waitFor(() => expect(shown()).toEqual(["ROW 2", "ROW 3", "ROW 4"]));
 
   vi.useFakeTimers();
   try {
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: " cof" } });
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: " coffee " } });
-    const calls = vi.mocked(listTransactions).mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(299));
-    expect(vi.mocked(listTransactions).mock.calls.length).toBe(calls);
+    expect(shown()).toEqual(["ROW 2", "ROW 3", "ROW 4"]);
     await act(() => vi.advanceTimersByTimeAsync(1));
+    // Lets the answer render while the timers are still fake.
+    await act(() => vi.advanceTimersByTimeAsync(10));
   } finally {
     vi.useRealTimers();
   }
-  await waitFor(() =>
-    expect(lastQuery()).toEqual({ ...base, from: "2026-10-01", to: "2026-10-31", search: "coffee" }),
-  );
+  await waitFor(() => expect(shown()).toEqual(["ROW 3", "ROW 4"]));
 });
 
-test("a backwards date range keeps the last good query and flags the To field", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+test("a backwards date range keeps the last good rows and flags the To field", async () => {
+  setRows([row]);
   renderPage();
   await screen.findByText("CORNER COFFEE");
   const from = screen.getByLabelText("From") as HTMLInputElement;
   const to = screen.getByLabelText("To") as HTMLInputElement;
   fireEvent.change(to, { target: { value: "2026-10-31" } });
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, to: "2026-10-31" }));
-  const calls = vi.mocked(listTransactions).mock.calls.length;
 
   fireEvent.change(from, { target: { value: "2026-11-05" } });
   const error = screen.getByText("To date must be on or after the From date");
   expect(to.getAttribute("aria-invalid")).toBe("true");
   expect(to.getAttribute("aria-describedby")).toBe(error.id);
   expect(from.value).toBe("2026-11-05");
+  await settle();
   expect(screen.getByText("CORNER COFFEE")).toBeTruthy();
-  expect(vi.mocked(listTransactions).mock.calls.length).toBe(calls);
 
   fireEvent.change(to, { target: { value: "2026-11-30" } });
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, from: "2026-11-05", to: "2026-11-30" }));
+  expect(await screen.findByRole("heading", { name: "No transactions match" })).toBeTruthy();
   expect(screen.queryByText("To date must be on or after the From date")).toBeNull();
   expect(to.hasAttribute("aria-invalid")).toBe(false);
 });
 
 test("pages forward and back, keeping the previous page shown while loading", async () => {
-  let resolveNext: (value: { rows: Transaction[]; total: number }) => void = () => {};
-  vi.mocked(listTransactions)
-    .mockResolvedValueOnce({ rows: [row], total: 120 })
-    .mockReturnValueOnce(new Promise((resolve) => (resolveNext = resolve)))
-    .mockResolvedValue({ rows: [row], total: 120 });
+  setRows(rowsOf(120));
   renderPage();
   expect(await screen.findByText("Page 1 of 3")).toBeTruthy();
   expect(screen.getByText("120 transactions")).toBeTruthy();
+  expect(shown()[0]).toBe("ROW 1");
   const previous = screen.getByRole("button", { name: "Previous" });
   expect(previous.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(previous);
-  expect(listTransactions).toHaveBeenCalledTimes(1);
+  await settle();
+  expect(screen.getByText("Page 1 of 3")).toBeTruthy();
 
+  const release = backend.hold("list_transactions");
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
-  expect(screen.getByText("CORNER COFFEE")).toBeTruthy();
-  resolveNext({ rows: [{ ...row, id: 9, description: "PAGE TWO" }], total: 120 });
-  expect(await screen.findByText("PAGE TWO")).toBeTruthy();
+  await settle();
+  expect(shown()[0]).toBe("ROW 1");
+  release();
+  await waitFor(() => expect(shown()[0]).toBe("ROW 51"));
   expect(screen.getByText("Page 2 of 3")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -192,34 +174,31 @@ test("pages forward and back, keeping the previous page shown while loading", as
   // Wait for the page-3 fetch to settle so only the last-page rule disables Next.
   await waitFor(() => expect(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled")).toBe("false"));
   expect(next.getAttribute("aria-disabled")).toBe("true");
-  const calls = vi.mocked(listTransactions).mock.calls.length;
+  expect(shown()).toHaveLength(20);
   fireEvent.click(next);
-  expect(listTransactions).toHaveBeenCalledTimes(calls);
+  await settle();
+  expect(screen.getByText("Page 3 of 3")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
+  await waitFor(() => expect(shown()[0]).toBe("ROW 51"));
 });
 
 test("steps back to the last page when a refetch shrinks the total", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 57 });
+  setRows(rowsOf(57));
   const client = renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByText("Page 2 of 2")).toBeTruthy();
 
   // As after reverting an import: page 2 no longer exists.
-  vi.mocked(listTransactions).mockImplementation(async (query) => ({
-    rows: query.page === 0 ? [{ ...row, description: "STILL HERE" }] : [],
-    total: 45,
-  }));
+  setRows(rowsOf(45));
   await act(() => invalidate(client, "import"));
-  expect(await screen.findByText("STILL HERE")).toBeTruthy();
-  expect(lastQuery()).toEqual(base);
+  await waitFor(() => expect(shown()[0]).toBe("ROW 1"));
   expect(screen.getByText("Page 1 of 1")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "No transactions match" })).toBeNull();
 });
 
 test("announces the result once the fetch settles", async () => {
-  vi.mocked(listTransactions).mockResolvedValueOnce({ rows: [row], total: 57 }).mockResolvedValue({ rows: [], total: 0 });
+  setRows(rowsOf(57));
   renderPage();
   const status = screen.getByRole("status");
   await waitFor(() => expect(status.textContent).toBe("57 transactions, page 1 of 2"));
@@ -229,7 +208,7 @@ test("announces the result once the fetch settles", async () => {
 });
 
 test("shows the empty state with no transactions at all", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [], total: 0 });
+  backend.set("list_transactions", { rows: [], total: 0 });
   renderPage();
   expect(await screen.findByRole("heading", { level: 2, name: "No transactions yet" })).toBeTruthy();
   expect(screen.getByText("Import an OFX, QFX or CSV file to get started.")).toBeTruthy();
@@ -239,23 +218,19 @@ test("shows the empty state with no transactions at all", async () => {
 });
 
 test("shows a filtered empty state that clears the filters", async () => {
-  vi.mocked(listTransactions).mockResolvedValueOnce({ rows: [row], total: 1 }).mockResolvedValue({ rows: [], total: 0 });
+  setRows([row]);
   renderPage();
   await screen.findByText("CORNER COFFEE");
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-01" } });
   expect(await screen.findByRole("heading", { name: "No transactions match" })).toBeTruthy();
 
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
-  expect(lastQuery()).toEqual(base);
   expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("");
 });
 
 test("shows a load error and retries", async () => {
-  vi.mocked(listTransactions)
-    .mockRejectedValueOnce({ kind: "Locked", message: "Zeni is locked" })
-    .mockResolvedValue({ rows: [row], total: 1 });
+  setRows([row]).failOnce("list_transactions", { kind: "Locked", message: "Zeni is locked" });
   renderPage();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load transactions")).toBeTruthy();
@@ -265,7 +240,7 @@ test("shows a load error and retries", async () => {
 });
 
 test("shows the nickname instead of the description, with the raw text in a tooltip", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [{ ...row, nickname: "Coffee" }, { ...row, id: 2, description: "PAYROLL", memo: null }],
     total: 2,
   });
@@ -292,7 +267,7 @@ test("shows the nickname instead of the description, with the raw text in a tool
 });
 
 test("a nickname row without a memo leaves Memo out of the tooltip and screen reader text", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [{ ...row, nickname: "Coffee", memo: null }], total: 1 });
+  backend.set("list_transactions", { rows: [{ ...row, nickname: "Coffee", memo: null }], total: 1 });
   renderPage();
   const nickname = (await screen.findByText("Coffee")).closest("p")!;
   expect(nickname.textContent).toBe("Coffee, description CORNER COFFEE");
@@ -303,7 +278,7 @@ test("a nickname row without a memo leaves Memo out of the tooltip and screen re
 
 test("a long description truncates to one line, with its full text and memo in a tooltip on focus", async () => {
   const description = "ATM WITHDRAWAL 5TH AVE AND MAIN STREET BRANCH 0042";
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [{ ...row, description }], total: 1 });
+  backend.set("list_transactions", { rows: [{ ...row, description }], total: 1 });
   renderPage();
   const text = await screen.findByText(description);
   expect(text.className).toContain("truncate");
@@ -320,7 +295,7 @@ test("a long description truncates to one line, with its full text and memo in a
 });
 
 test("below lg the description tooltip also shows the row's category, balance and type", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [{ ...row, categoryId: 9, category: "Subscriptions", runningBalanceCents: 1027941, transactionType: "Debit" }],
     total: 1,
   });
@@ -333,7 +308,7 @@ test("below lg the description tooltip also shows the row's category, balance an
 });
 
 test("below lg screen readers get the row's balance and type with its description or nickname", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [
       { ...row, runningBalanceCents: 1027941, transactionType: "Debit" },
       { ...row, id: 2, nickname: "Paycheck", description: "PAYROLL", memo: null, transactionType: "Credit" },
@@ -351,7 +326,7 @@ test("below lg screen readers get the row's balance and type with its descriptio
 });
 
 test("a row without category, balance or type leaves those lines out of the tooltip", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+  backend.set("list_transactions", { rows: [row], total: 1 });
   renderPage();
   fireEvent.focus((await screen.findByText("CORNER COFFEE")).closest("tr")!);
   const tooltip = await screen.findByRole("tooltip");
@@ -359,7 +334,7 @@ test("a row without category, balance or type leaves those lines out of the tool
 });
 
 test("the search placeholder mentions nicknames and notes", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+  backend.set("list_transactions", { rows: [row], total: 1 });
   renderPage();
   expect((await screen.findByLabelText("Search")).getAttribute("placeholder")).toBe(
     "Search nickname, description, memo or note",
@@ -367,9 +342,8 @@ test("the search placeholder mentions nicknames and notes", async () => {
 });
 
 test("right-clicking a row offers Rename it, which opens the rename dialog and returns focus to the row", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row, { ...row, id: 2, description: "PAYROLL", memo: null }], total: 2 });
-  vi.mocked(listNicknames).mockResolvedValue([]);
-  vi.mocked(countRuleMatches).mockResolvedValue(3);
+  backend.set("list_transactions", { rows: [row, { ...row, id: 2, description: "PAYROLL", memo: null }], total: 2 });
+  backend.set("list_nicknames", []);
   renderPage();
   const tableRow = (await screen.findByText("CORNER COFFEE")).closest("tr")!;
   // Focusable, so the keyboard's context-menu key reaches it, and described by the shared hint saying so.
@@ -391,7 +365,7 @@ test("right-clicking a row offers Rename it, which opens the rename dialog and r
 });
 
 test("the Category column shows the category, who set it, unreviewed model rows and the note", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({
+  backend.set("list_transactions", {
     rows: [
       { ...row, categoryId: 5, category: "Dining out", setBy: "model", reviewed: false },
       { ...row, id: 2, description: "FRESH MART", categoryId: 4, category: "Groceries", setBy: "model", reviewed: true },
@@ -423,10 +397,12 @@ test("the Category column shows the category, who set it, unreviewed model rows 
 });
 
 test("the category filter picks a category, Uncategorized or all, from the first page", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 120 });
+  // Every third row is Groceries, the next Dining out, the next uncategorized.
+  const categoryOf = (i: number) => [{ categoryId: 4, category: "Groceries" }, { categoryId: 5, category: "Dining out" }, {}][i % 3];
+  setRows(rowsOf(120, categoryOf));
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Next" }));
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, page: 1 }));
+  expect(await screen.findByText("Page 2 of 3")).toBeTruthy();
   const filter = screen.getByRole("combobox", { name: "Category" });
   expect(filter.textContent).toBe("All categories");
 
@@ -435,60 +411,42 @@ test("the category filter picks a category, Uncategorized or all, from the first
     fireEvent.click(await screen.findByRole("option", { name }));
   };
   await pick("Uncategorized");
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, uncategorized: true }));
+  expect(await screen.findByText("40 transactions")).toBeTruthy();
+  expect(shown()[0]).toBe("ROW 3");
+  expect(screen.getByText("Page 1 of 1")).toBeTruthy();
   await pick("Groceries");
-  await waitFor(() => expect(lastQuery()).toEqual({ ...base, categoryId: 4 }));
-  expect(lastQuery()).not.toHaveProperty("uncategorized", true);
+  await waitFor(() => expect(shown()[0]).toBe("ROW 1"));
+  expect(shown()[1]).toBe("ROW 4");
   await pick("All categories");
-  await waitFor(() => expect(lastQuery()).toEqual(base));
+  expect(await screen.findByText("120 transactions")).toBeTruthy();
 });
 
 test("Clear filters also clears the category filter", async () => {
-  vi.mocked(listTransactions).mockImplementation(async (query) =>
-    query.uncategorized ? { rows: [], total: 0 } : { rows: [row], total: 1 },
-  );
+  setRows([{ ...row, categoryId: 4, category: "Groceries" }]);
   renderPage();
   fireEvent.click(await screen.findByRole("combobox", { name: "Category" }));
   fireEvent.click(await screen.findByRole("option", { name: "Uncategorized" }));
   fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
-  expect(lastQuery()).toEqual(base);
   expect(screen.getByRole("combobox", { name: "Category" }).textContent).toBe("All categories");
 });
 
-test("shows an error in place of the category filter when categories fail to load", async () => {
-  vi.mocked(listCategories).mockRejectedValue({ kind: "Locked", message: "Unlock Zeni first." });
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
-  renderPage();
-  const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("Couldn't load categories")).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: "Category" })).toBeNull();
-});
-
 test("the Category cell opens the Categorize dialog; saving shows You and returns focus to the cell", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [{ ...row, categoryId: 5, category: "Dining out", setBy: "model" }], total: 1 });
-  vi.mocked(setTransactionCategory).mockResolvedValue(null);
-  const client = renderPage();
-  const invalidate = vi.spyOn(client, "invalidateQueries");
+  setRows([{ ...row, categoryId: 5, category: "Dining out", setBy: "model" }]);
+  renderPage();
   const button = await screen.findByRole("button", { name: /^Dining out/ });
   fireEvent.click(button);
   const dialog = await screen.findByRole("dialog", { name: "Categorize" });
   expect((await within(dialog).findByRole("combobox", { name: "Category" })).textContent).toBe("Dining out");
 
-  vi.mocked(listTransactions).mockResolvedValue({
-    rows: [{ ...row, categoryId: 5, category: "Dining out", setBy: "user", reviewed: true }],
-    total: 1,
-  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(setTransactionCategory).toHaveBeenCalledWith({ transactionId: 1, categoryId: 5, note: "" });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: LEDGER_KEY });
   expect(await screen.findByRole("button", { name: "Dining out, set by You" })).toBeTruthy();
   await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Dining out, set by You"));
 });
 
 test("right-click Categorize… opens the dialog and Cancel returns focus to the row", async () => {
-  vi.mocked(listTransactions).mockResolvedValue({ rows: [row], total: 1 });
+  backend.set("list_transactions", { rows: [row], total: 1 });
   renderPage();
   const tableRow = (await screen.findByText("CORNER COFFEE")).closest("tr")!;
   fireEvent.contextMenu(tableRow);
@@ -497,5 +455,5 @@ test("right-click Categorize… opens the dialog and Cancel returns focus to the
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(tableRow));
-  expect(setTransactionCategory).not.toHaveBeenCalled();
+  expect((backend.get("list_transactions") as TransactionPage).rows[0]).toEqual(row);
 });

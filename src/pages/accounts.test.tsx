@@ -1,29 +1,18 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { listAccounts, revealAccountNumbers } from "@/lib/commands";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AccountsPage } from "@/pages/accounts";
+import { backend, deferred, never, renderWithClient } from "@/test-setup";
 import type { Account } from "@/types/bindings/Account";
-
-vi.mock("@/lib/commands", () => ({ listAccounts: vi.fn(), revealAccountNumbers: vi.fn() }));
-beforeEach(() => vi.resetAllMocks());
 
 const account = { id: 7, name: "Checking", owner: "Sam Rivera", bankName: "Example Bank" };
 const numbers = { accountNumber: "000123456789", routingNumber: "011000015" };
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <AccountsPage />
-    </QueryClientProvider>,
-  );
-  return { client, view };
-}
+beforeEach(() => backend.set("list_accounts", [account]).set("reveal_account_numbers", numbers));
+const renderPage = () => renderWithClient(<AccountsPage />);
 
 const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
 test("shows a loading status, then each account with its numbers hidden", async () => {
-  vi.mocked(listAccounts).mockResolvedValue([account, { ...account, id: 8, name: "Savings" }]);
+  backend.set("list_accounts", [account, { ...account, id: 8, name: "Savings" }]);
   renderPage();
   expect(screen.getByRole("status").textContent).toBe("Loading accounts…");
 
@@ -34,17 +23,13 @@ test("shows a loading status, then each account with its numbers hidden", async 
   expect(card.getByText("Sam Rivera")).toBeTruthy();
   expect(card.getByText("Example Bank")).toBeTruthy();
   expect(card.getAllByText("Hidden")).toHaveLength(2);
-  expect(revealAccountNumbers).not.toHaveBeenCalled();
 });
 
 test("shows the numbers on request, hides them again, and keeps them out of the query cache", async () => {
-  vi.mocked(listAccounts).mockResolvedValue([account]);
-  vi.mocked(revealAccountNumbers).mockResolvedValue(numbers);
   const { client } = renderPage();
 
   fireEvent.click(await screen.findByRole("button", { name: "Show numbers" }));
   const hide = await screen.findByRole("button", { name: "Hide numbers" });
-  expect(revealAccountNumbers).toHaveBeenCalledWith({ accountId: 7 }, expect.anything());
   expect(valueOf("Account number")).toBe("000123456789");
   expect(valueOf("Routing number")).toBe("011000015");
   expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain("000123456789");
@@ -57,31 +42,27 @@ test("shows the numbers on request, hides them again, and keeps them out of the 
 });
 
 test("drops the numbers when the page unmounts", async () => {
-  vi.mocked(listAccounts).mockResolvedValue([account]);
-  vi.mocked(revealAccountNumbers).mockResolvedValue(numbers);
-  const { client, view } = renderPage();
+  const { client, unmount } = renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Show numbers" }));
   await screen.findByText("000123456789");
 
-  view.unmount();
+  unmount();
   await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
 });
 
 test("marks Show numbers busy and ignores repeat presses", async () => {
-  vi.mocked(listAccounts).mockResolvedValue([account]);
-  vi.mocked(revealAccountNumbers).mockReturnValue(new Promise(() => {}));
+  backend.on("reveal_account_numbers", never);
   renderPage();
   const button = await screen.findByRole("button", { name: "Show numbers" });
   fireEvent.click(button);
   await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
   expect(button.hasAttribute("disabled")).toBe(false);
   fireEvent.click(button);
-  expect(revealAccountNumbers).toHaveBeenCalledTimes(1);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
 });
 
 test.each(["Locked", "NotFound", "Crypto"] as const)("shows a %s error from revealing the numbers", async (kind) => {
-  vi.mocked(listAccounts).mockResolvedValue([account]);
-  vi.mocked(revealAccountNumbers).mockRejectedValue({ kind, message: `${kind} message` });
+  backend.fail("reveal_account_numbers", { kind, message: `${kind} message` });
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Show numbers" }));
   const alert = await screen.findByRole("alert");
@@ -91,16 +72,14 @@ test.each(["Locked", "NotFound", "Crypto"] as const)("shows a %s error from reve
 });
 
 test("shows an empty state when there are no accounts", async () => {
-  vi.mocked(listAccounts).mockResolvedValue([]);
+  backend.set("list_accounts", []);
   renderPage();
   expect(await screen.findByRole("heading", { name: "No accounts yet" })).toBeTruthy();
 });
 
 test("shows a load error, retries, then focuses the loaded list", async () => {
-  let resolveRetry: (value: Account[]) => void = () => {};
-  vi.mocked(listAccounts)
-    .mockRejectedValueOnce({ kind: "Invoke", message: "not running in Tauri" })
-    .mockReturnValueOnce(new Promise((resolve) => (resolveRetry = resolve)));
+  const retried = deferred<Account[]>();
+  backend.on("list_accounts", () => retried.promise).failOnce("list_accounts", { kind: "Invoke", message: "not running in Tauri" });
   renderPage();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load accounts")).toBeTruthy();
@@ -110,9 +89,9 @@ test("shows a load error, retries, then focuses the loaded list", async () => {
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(retry);
-  expect(listAccounts).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("status").textContent).toBe("Retrying…");
 
-  resolveRetry([account]);
+  retried.resolve([account]);
   expect(await screen.findByRole("heading", { name: "Checking" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your accounts" }));
 });

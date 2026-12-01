@@ -1,29 +1,40 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { continueStartup, startupStatus } from "@/lib/commands";
-import { STARTUP_STATUS_KEY } from "@/lib/query-keys";
+import { useStartupStatus } from "@/hooks/use-startup-status";
 import { StartupProblemPage } from "@/pages/startup-problem";
+import { backend, deferred, renderWithClient } from "@/test-setup";
+import type { ContinueStartupRequest } from "@/types/bindings/ContinueStartupRequest";
 import type { StartupStatus } from "@/types/bindings/StartupStatus";
 
-vi.mock("@/lib/commands", () => ({ startupStatus: vi.fn(), continueStartup: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-beforeEach(() => vi.resetAllMocks());
 
 const backupFailed: StartupStatus = { state: "backupFailed", reason: "The backup folder doesn't exist." };
+// Like the backend: a retry with a backup that works, or going on without one, leaves startup ready.
+const continued: string[] = [];
+beforeEach(() => {
+  continued.length = 0;
+  backend.on("continue_startup", (request: ContinueStartupRequest) => {
+    continued.push(request.withoutBackup ? "without backup" : "with backup");
+    backend.set("startup_status", { state: "ready" });
+    return { state: "ready" };
+  });
+});
 
-function renderPage(status: StartupStatus) {
-  vi.mocked(startupStatus).mockResolvedValue(status);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <StartupProblemPage />
-    </QueryClientProvider>,
-  );
-  return client;
+// What the app's startup gate sees.
+function Gate() {
+  return <output aria-label="Gate">{useStartupStatus().data?.state}</output>;
 }
 
-const requests = () => vi.mocked(continueStartup).mock.calls.map(([request]) => request);
+function renderPage(status: StartupStatus) {
+  backend.set("startup_status", status);
+  renderWithClient(
+    <>
+      <Gate />
+      <StartupProblemPage />
+    </>,
+  );
+}
+const gate = () => screen.getByRole("status", { name: "Gate", hidden: true }).textContent;
 
 test("shows the failed backup's reason with Retry and Continue without backup", async () => {
   renderPage(backupFailed);
@@ -34,23 +45,26 @@ test("shows the failed backup's reason with Retry and Continue without backup", 
 });
 
 test("Retry asks again with a backup, ignores repeat presses, and stores the new status", async () => {
-  let resolve!: (value: StartupStatus) => void;
-  vi.mocked(continueStartup).mockReturnValue(new Promise((r) => (resolve = r)));
-  const client = renderPage(backupFailed);
+  const answer = deferred<StartupStatus>();
+  backend.on("continue_startup", (request: ContinueStartupRequest) => {
+    continued.push(request.withoutBackup ? "without backup" : "with backup");
+    return answer.promise;
+  });
+  renderPage(backupFailed);
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   const busy = await screen.findByRole("button", { name: "Retrying…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
   fireEvent.click(screen.getByRole("button", { name: "Continue without backup" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(requests()).toEqual([{ withoutBackup: false }]);
+  expect(continued).toEqual(["with backup"]);
 
-  await act(async () => resolve({ state: "ready" }));
-  expect(client.getQueryData(STARTUP_STATUS_KEY)).toEqual({ state: "ready" });
+  answer.resolve({ state: "ready" });
+  await waitFor(() => expect(gate()).toBe("ready"));
 });
 
 test("a Retry that fails again shows the new reason and keeps focus on Retry", async () => {
-  vi.mocked(continueStartup).mockResolvedValue({ state: "backupFailed", reason: "The disk is full." });
+  backend.on("continue_startup", () => ({ state: "backupFailed", reason: "The disk is full." }));
   renderPage(backupFailed);
   const retry = await screen.findByRole("button", { name: "Retry" });
   retry.focus();
@@ -67,21 +81,21 @@ test("Continue without backup asks first; Cancel sends nothing and returns focus
   expect(within(dialog).getByText("Zeni will update your data with no copy to go back to.")).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(continueStartup).not.toHaveBeenCalled();
+  expect(continued).toEqual([]);
   expect(document.activeElement).toBe(trigger);
 });
 
-test("confirming Continue sends the request without a backup", async () => {
-  vi.mocked(continueStartup).mockResolvedValue({ state: "ready" });
+test("confirming Continue goes on without a backup", async () => {
   renderPage(backupFailed);
   fireEvent.click(await screen.findByRole("button", { name: "Continue without backup" }));
   const dialog = await screen.findByRole("alertdialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
-  await waitFor(() => expect(requests()).toEqual([{ withoutBackup: true }]));
+  await waitFor(() => expect(gate()).toBe("ready"));
+  expect(continued).toEqual(["without backup"]);
 });
 
 test("shows a failed request with the next step", async () => {
-  vi.mocked(continueStartup).mockRejectedValue({ kind: "Database", message: "unable to open database file" });
+  backend.fail("continue_startup", { kind: "Database", message: "unable to open database file" });
   renderPage(backupFailed);
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   const alert = await screen.findByRole("alert");

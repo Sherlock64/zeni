@@ -204,6 +204,11 @@ echo 'await vi.waitFor(() => expect(1).toBe(1));' >src/pages/x.test.tsx
 run fast; expect 1 "POLICY FAIL: vi.waitFor in a UI test (use waitFor from @testing-library/react) src/pages/x.test.tsx:1" "vi.waitFor in a UI test"
 reset
 
+mkdir -p src/pages
+echo 'vi.mock("@/lib/commands", () => ({}));' >src/pages/x.test.tsx
+run fast; expect 1 "POLICY FAIL: commands module mocked in a test (use the fake backend) src/pages/x.test.tsx:1" "commands module mocked in a UI test"
+reset
+
 mkdir -p tools/factory-board
 echo 'import test from "node:test"; test("ok", () => {});' >tools/factory-board/a.check.js
 run fast; expect 0 "CHECK factory board self-checks: pass" "board self-checks pass"

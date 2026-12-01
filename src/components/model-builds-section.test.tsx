@@ -1,36 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ModelBuildsSection } from "@/components/model-builds-section";
-import {
-  activateBuild,
-  buildPreview,
-  deleteBuild,
-  jobStatus,
-  listBuilds,
-  ollamaSettings,
-  ollamaStatus,
-  setAllowOverWindow,
-  setExamplesPerCategory,
-  startBuild,
-} from "@/lib/commands";
-import { OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
+import { OllamaCard } from "@/components/ollama-card";
 import type { JobStatus } from "@/types/bindings/JobStatus";
 import type { ModelBuild } from "@/types/bindings/ModelBuild";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
-
-vi.mock("@/lib/commands", () => ({
-  listBuilds: vi.fn(),
-  startBuild: vi.fn(),
-  activateBuild: vi.fn(),
-  deleteBuild: vi.fn(),
-  ollamaSettings: vi.fn(),
-  ollamaStatus: vi.fn(),
-  setExamplesPerCategory: vi.fn(),
-  setAllowOverWindow: vi.fn(),
-  buildPreview: vi.fn(),
-  jobStatus: vi.fn(),
-}));
+import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 
 const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
 const reachable: OllamaStatus = { reachable: true, version: "0.12.6", installed: [{ name: "phi4-mini:latest", sizeBytes: 1 }], recommended: [] };
@@ -48,25 +23,12 @@ const allFit = { windowTokens: 4096, fit: 110, total: 110 };
 const trimmed = { windowTokens: 16384, fit: 29, total: 110 };
 const invokeError = { kind: "Invoke", message: "not running in Tauri" } as const;
 
-beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(listBuilds).mockResolvedValue(builds);
-  vi.mocked(ollamaSettings).mockResolvedValue(settings);
-  vi.mocked(ollamaStatus).mockResolvedValue(reachable);
-  vi.mocked(jobStatus).mockResolvedValue(idle);
-  vi.mocked(buildPreview).mockResolvedValue(allFit);
-});
-
-function renderSection() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ModelBuildsSection />
-    </QueryClientProvider>,
-  );
-}
-
-const pending = () => new Promise<never>(() => {});
+beforeEach(() =>
+  backend.set("list_builds", builds).set("ollama_settings", settings).set("ollama_status", reachable).set("job_status", idle).set("build_preview", allFit),
+);
+const renderSection = () => renderWithClient(<ModelBuildsSection />);
+const savedSettings = () => backend.get("ollama_settings") as OllamaSettings;
+const activeBuild = () => (backend.get("list_builds") as ModelBuild[]).find((build) => build.active)?.name;
 const buildButton = () => screen.findByRole("button", { name: /^(Build|Rebuild)$/ });
 // Build stays disabled until the settings, the status and the job status have loaded.
 async function readyBuildButton() {
@@ -76,7 +38,7 @@ async function readyBuildButton() {
 }
 
 test("shows a loading state for the builds", () => {
-  vi.mocked(listBuilds).mockReturnValue(pending());
+  backend.on("list_builds", never);
   renderSection();
   expect(screen.getByRole("status", { name: "Loading model builds…" })).toBeTruthy();
 });
@@ -96,17 +58,17 @@ test("lists builds with base model, date, example count and badges", async () =>
 });
 
 test("shows the empty state", async () => {
-  vi.mocked(listBuilds).mockResolvedValue([]);
+  backend.set("list_builds", []);
   renderSection();
   expect(await screen.findByText("No builds yet")).toBeTruthy();
   expect(screen.getByText("Review some rows, then build a model that learns from them.")).toBeTruthy();
 });
 
 test.each([
-  ["builds", () => vi.mocked(listBuilds), "Couldn't load model builds"],
-  ["job status", () => vi.mocked(jobStatus), "Couldn't check for a running build"],
+  ["builds", "list_builds", "Couldn't load model builds"],
+  ["job status", "job_status", "Couldn't check for a running build"],
 ])("shows a %s load error in an alert", async (_name, command, title) => {
-  command().mockRejectedValue(invokeError);
+  backend.fail(command, invokeError);
   renderSection();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText(title)).toBeTruthy();
@@ -114,32 +76,30 @@ test.each([
 });
 
 test("starts a build once while busy, shows it running, then refreshes the list when it ends", async () => {
-  let resolve: (value: JobStatus) => void = () => {};
-  vi.mocked(startBuild).mockReturnValue(new Promise((r) => (resolve = r)));
+  const started = deferred<JobStatus>();
+  backend.on("start_build", () => started.promise);
   renderSection();
   fireEvent.click(await readyBuildButton());
   const starting = await screen.findByRole("button", { name: "Starting…" });
   expect(starting.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(starting);
-  expect(startBuild).toHaveBeenCalledTimes(1);
 
-  vi.mocked(jobStatus).mockResolvedValue(built(null));
-  resolve(building);
+  backend.set("job_status", built(null));
+  started.resolve(building);
   const running = await screen.findByRole("button", { name: "Building zeni-3…" });
   expect(running.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(running);
-  expect(startBuild).toHaveBeenCalledTimes(1);
 
-  // The next poll, about 500 ms later, finds the build finished.
+  // The build adds zeni-3 and changes what fits; the next poll, about 500 ms later, finds it finished.
+  backend.set("list_builds", [{ ...builds[0], id: 3, name: "zeni-3" }, ...builds]).set("build_preview", trimmed);
   expect(await screen.findByRole("button", { name: "Build" }, { timeout: 2000 })).toBeTruthy();
-  await waitFor(() => expect(listBuilds).toHaveBeenCalledTimes(2));
-  expect(ollamaStatus).toHaveBeenCalledTimes(2);
-  await waitFor(() => expect(buildPreview).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText("zeni-3")).toBeTruthy();
+  expect(await screen.findByText(/uses 29 of 110 examples/)).toBeTruthy();
 });
 
 test("shows a build start error, such as no examples, in an alert", async () => {
   const message = "Review some rows first: a build needs at least one example.";
-  vi.mocked(startBuild).mockRejectedValue({ kind: "Validation", message });
+  backend.fail("start_build", { kind: "Validation", message });
   renderSection();
   fireEvent.click(await readyBuildButton());
   const alert = await screen.findByRole("alert");
@@ -149,48 +109,48 @@ test("shows a build start error, such as no examples, in an alert", async () => 
 });
 
 test("shows a failed build's Ollama message in an alert", async () => {
-  vi.mocked(jobStatus).mockResolvedValueOnce(building).mockResolvedValue(built("Ollama said: model not found"));
+  backend.set("job_status", building);
   renderSection();
+  await screen.findByRole("button", { name: "Building zeni-3…" });
+  backend.set("job_status", built("Ollama said: model not found"));
   const alert = await screen.findByRole("alert", {}, { timeout: 2000 });
   expect(within(alert).getByText("Couldn't build zeni-3")).toBeTruthy();
   expect(within(alert).getByText("Ollama said: model not found")).toBeTruthy();
 });
 
 test("doesn't show an old build outcome it didn't see running", async () => {
-  vi.mocked(jobStatus).mockResolvedValue(built("Ollama said: model not found"));
+  backend.set("job_status", built("Ollama said: model not found"));
   renderSection();
   await screen.findAllByRole("listitem");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("makes a build active once while busy, then refreshes the list", async () => {
-  let resolve: (value: null) => void = () => {};
-  vi.mocked(activateBuild).mockReturnValue(new Promise((r) => (resolve = r)));
+test("makes a build active once while busy, then shows it active", async () => {
+  const release = backend.hold("activate_build");
   renderSection();
   fireEvent.click(await screen.findByRole("button", { name: "Make zeni-1 active" }));
   const busy = await screen.findByRole("button", { name: "Make zeni-1 active" });
   await waitFor(() => expect(busy.getAttribute("aria-disabled")).toBe("true"));
   expect(busy.textContent).toBe("Saving…");
   fireEvent.click(busy);
-  expect(activateBuild).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(activateBuild).mock.calls[0]?.[0]).toEqual({ id: 1 });
-  resolve(null);
-  await waitFor(() => expect(listBuilds).toHaveBeenCalledTimes(2));
+  expect(busy.textContent).toBe("Saving…");
+  release();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Make zeni-1 active" })).toBeNull());
+  expect(screen.getByRole("button", { name: "Make zeni-2 active" })).toBeTruthy();
+  expect(activeBuild()).toBe("zeni-1");
 });
 
 test("moves focus to the heading once the made-active build's button is gone", async () => {
-  vi.mocked(activateBuild).mockResolvedValue(null);
   renderSection();
   const button = await screen.findByRole("button", { name: "Make zeni-1 active" });
   button.focus();
-  vi.mocked(listBuilds).mockResolvedValue(builds.map((build) => ({ ...build, active: build.id === 1 })));
   fireEvent.click(button);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Make zeni-1 active" })).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Model builds" }));
 });
 
 test("shows a make active error in an alert", async () => {
-  vi.mocked(activateBuild).mockRejectedValue({ kind: "NotFound", message: "That build no longer exists." });
+  backend.fail("activate_build", { kind: "NotFound", message: "That build no longer exists." });
   renderSection();
   fireEvent.click(await screen.findByRole("button", { name: "Make zeni-1 active" }));
   const alert = await screen.findByRole("alert");
@@ -206,12 +166,11 @@ test("asks before deleting and returns focus to Delete when cancelled", async ()
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(document.activeElement).toBe(button);
-  expect(deleteBuild).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
 });
 
 test("deletes once while busy, closes the confirm, refreshes and focuses the heading", async () => {
-  let resolve: (value: null) => void = () => {};
-  vi.mocked(deleteBuild).mockReturnValue(new Promise((r) => (resolve = r)));
+  const release = backend.hold("delete_build");
   renderSection();
   fireEvent.click(await screen.findByRole("button", { name: "Delete zeni-1" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Delete zeni-1?" });
@@ -219,16 +178,15 @@ test("deletes once while busy, closes the confirm, refreshes and focuses the hea
   const busy = await within(dialog).findByRole("button", { name: "Deleting…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(deleteBuild).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(deleteBuild).mock.calls[0]?.[0]).toEqual({ id: 1 });
-  resolve(null);
+  expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBe(busy);
+  release();
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  await waitFor(() => expect(listBuilds).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByText("zeni-1")).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Model builds" }));
 });
 
 test("shows a delete error in the confirm", async () => {
-  vi.mocked(deleteBuild).mockRejectedValue({ kind: "Ollama", message: "Ollama isn't running on port 11434. Start it with `ollama serve`." });
+  backend.fail("delete_build", { kind: "Ollama", message: "Ollama isn't running on port 11434. Start it with `ollama serve`." });
   renderSection();
   fireEvent.click(await screen.findByRole("button", { name: "Delete zeni-1" }));
   const dialog = await screen.findByRole("alertdialog");
@@ -237,34 +195,37 @@ test("shows a delete error in the confirm", async () => {
   expect(within(alert).getByText("Couldn't delete the build")).toBeTruthy();
 });
 
-test("rejects examples out of range without calling the backend", async () => {
+test("rejects examples out of range without saving", async () => {
   renderSection();
   const field = await screen.findByLabelText("Examples per category");
   expect((field as HTMLInputElement).value).toBe("5");
   fireEvent.change(field, { target: { value: "21" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Enter a number from 1 to 20.");
-  expect(setExamplesPerCategory).not.toHaveBeenCalled();
+  await settle();
+  expect(savedSettings().examplesPerCategory).toBe(5);
 });
 
 test("saves examples once while busy, then says Saved", async () => {
-  let resolve: (value: OllamaSettings) => void = () => {};
-  vi.mocked(setExamplesPerCategory).mockReturnValue(new Promise((r) => (resolve = r)));
+  const release = backend.hold("set_examples_per_category");
   renderSection();
+  await screen.findByText("All 110 examples fit Ollama's 4,096-token window.");
   fireEvent.change(await screen.findByLabelText("Examples per category"), { target: { value: "8" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const busy = await screen.findByRole("button", { name: "Saving…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(setExamplesPerCategory).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(setExamplesPerCategory).mock.calls[0]?.[0]).toEqual({ count: 8 });
-  resolve({ ...settings, examplesPerCategory: 8 });
+  expect(screen.getByRole("button", { name: "Saving…" })).toBe(busy);
+  // More examples per category, so fewer fit.
+  backend.set("build_preview", trimmed);
+  release();
   expect(await screen.findByText("Saved.")).toBeTruthy();
-  await waitFor(() => expect(buildPreview).toHaveBeenCalledTimes(2));
+  expect(savedSettings().examplesPerCategory).toBe(8);
+  expect(await screen.findByText(/uses 29 of 110 examples/)).toBeTruthy();
 });
 
 test("shows a backend examples Validation error under the field", async () => {
-  vi.mocked(setExamplesPerCategory).mockRejectedValue({ kind: "Validation", message: "Enter a number from 1 to 20." });
+  backend.fail("set_examples_per_category", { kind: "Validation", message: "Enter a number from 1 to 20." });
   renderSection();
   await screen.findByLabelText("Examples per category");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -273,7 +234,7 @@ test("shows a backend examples Validation error under the field", async () => {
 });
 
 test("shows any other examples save error in an alert", async () => {
-  vi.mocked(setExamplesPerCategory).mockRejectedValue({ kind: "Locked", message: "Zeni is locked." });
+  backend.fail("set_examples_per_category", { kind: "Locked", message: "Zeni is locked." });
   renderSection();
   await screen.findByLabelText("Examples per category");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -282,12 +243,13 @@ test("shows any other examples save error in an alert", async () => {
 });
 
 test("suggests Rebuild when the active build is out of date", async () => {
-  vi.mocked(listBuilds).mockResolvedValue([{ ...builds[0], outOfDate: true }, builds[1]]);
-  vi.mocked(startBuild).mockResolvedValue(building);
+  backend.set("list_builds", [{ ...builds[0], outOfDate: true }, builds[1]]);
   renderSection();
   expect(await screen.findByRole("button", { name: "1 issue with zeni-2" })).toBeTruthy();
-  fireEvent.click(await readyBuildButton());
-  await waitFor(() => expect(startBuild).toHaveBeenCalledTimes(1));
+  const rebuild = await readyBuildButton();
+  expect(rebuild.textContent).toBe("Rebuild");
+  fireEvent.click(rebuild);
+  expect(await screen.findByRole("button", { name: "Building zeni-3…" })).toBeTruthy();
 });
 
 test("doesn't suggest Rebuild when only an inactive build is out of date", async () => {
@@ -301,8 +263,8 @@ const tooBig: ModelBuild = { ...builds[0], name: "zeni-1", exampleCount: 244 };
 const preV72Window = { windowTokens: 4096, fit: 63, total: 244 };
 
 test("suggests Rebuild when the active build is larger than the window", async () => {
-  vi.mocked(listBuilds).mockResolvedValue([tooBig]);
-  vi.mocked(buildPreview).mockResolvedValue(preV72Window);
+  backend.set("list_builds", [tooBig]);
+  backend.set("build_preview", preV72Window);
   renderSection();
   expect(await screen.findByRole("button", { name: "1 issue with zeni-1" })).toBeTruthy();
   expect((await readyBuildButton()).textContent).toBe("Rebuild");
@@ -312,8 +274,8 @@ test("suggests Rebuild when the active build is larger than the window", async (
 
 test("an inactive build larger than the window shows no too-large issue", async () => {
   // The preview's window is the current base model's, so it says nothing about an older build.
-  vi.mocked(listBuilds).mockResolvedValue([{ ...builds[0], exampleCount: 10 }, { ...tooBig, id: 9, name: "zeni-9", active: false }]);
-  vi.mocked(buildPreview).mockResolvedValue(preV72Window);
+  backend.set("list_builds", [{ ...builds[0], exampleCount: 10 }, { ...tooBig, id: 9, name: "zeni-9", active: false }]);
+  backend.set("build_preview", preV72Window);
   renderSection();
   await screen.findByText(/examples/, { selector: "p[aria-live]" });
   await screen.findAllByRole("listitem");
@@ -330,8 +292,8 @@ test("an inactive build's dialog doesn't offer Rebuild as its fix", async () => 
 });
 
 test("the issue pill opens a dialog detailing each issue and gives focus back on close", async () => {
-  vi.mocked(listBuilds).mockResolvedValue([{ ...tooBig, outOfDate: true }]);
-  vi.mocked(buildPreview).mockResolvedValue(preV72Window);
+  backend.set("list_builds", [{ ...tooBig, outOfDate: true }]);
+  backend.set("build_preview", preV72Window);
   renderSection();
   const pill = await screen.findByRole("button", { name: "2 issues with zeni-1" });
   expect(pill.textContent).toBe("2 issues");
@@ -351,9 +313,9 @@ test.each([
   ["the active build fits", { ...tooBig, exampleCount: 63 }, settings],
   ["the override is on", tooBig, { ...settings, allowOverWindow: true }],
 ])("doesn't say the build is too large when %s", async (_, active, saved) => {
-  vi.mocked(listBuilds).mockResolvedValue([active]);
-  vi.mocked(ollamaSettings).mockResolvedValue(saved);
-  vi.mocked(buildPreview).mockResolvedValue(preV72Window);
+  backend.set("list_builds", [active]);
+  backend.set("ollama_settings", saved);
+  backend.set("build_preview", preV72Window);
   renderSection();
   await screen.findByText(/examples/, { selector: "p[aria-live]" });
   await screen.findAllByRole("listitem");
@@ -362,11 +324,11 @@ test.each([
 });
 
 test.each([
-  ["Ollama is unreachable", () => vi.mocked(ollamaStatus).mockResolvedValue({ ...reachable, reachable: false }), "Start Ollama to build a model."],
-  ["no base model is picked", () => vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, baseModel: null }), "Pick a base model to build."],
+  ["Ollama is unreachable", () => backend.set("ollama_status", { ...reachable, reachable: false }), "Start Ollama to build a model."],
+  ["no base model is picked", () => backend.set("ollama_settings", { ...settings, baseModel: null }), "Pick a base model to build."],
   [
     "another job runs",
-    () => vi.mocked(jobStatus).mockResolvedValue({ running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 40 }, last: null }),
+    () => backend.set("job_status", { running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 40 }, last: null }),
     "Categorizing…",
   ],
 ])("disables Build with the reason when %s", async (_name, arrange, reason) => {
@@ -377,11 +339,12 @@ test.each([
   expect(button.getAttribute("aria-disabled")).toBe("true");
   expect(button.getAttribute("aria-describedby")).toBe(text.id);
   fireEvent.click(button);
-  expect(startBuild).not.toHaveBeenCalled();
+  await settle();
+  expect(screen.queryByRole("button", { name: "Building zeni-3…" })).toBeNull();
 });
 
 test("shows a loading state while checking the window", async () => {
-  vi.mocked(buildPreview).mockReturnValue(pending());
+  backend.on("build_preview", never);
   renderSection();
   expect(await screen.findByRole("status", { name: "Checking Ollama's context window…" })).toBeTruthy();
 });
@@ -392,14 +355,14 @@ test("says when every example fits the window", async () => {
 });
 
 test("says how many examples fit when the window trims them", async () => {
-  vi.mocked(buildPreview).mockResolvedValue(trimmed);
+  backend.set("build_preview", trimmed);
   renderSection();
   expect(await screen.findByText("The next build uses 29 of 110 examples to fit Ollama's 16,384-token window.")).toBeTruthy();
 });
 
 test("warns when the override uses every example past the window", async () => {
-  vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, allowOverWindow: true });
-  vi.mocked(buildPreview).mockResolvedValue(trimmed);
+  backend.set("ollama_settings", { ...settings, allowOverWindow: true });
+  backend.set("build_preview", trimmed);
   renderSection();
   expect(
     await screen.findByText(
@@ -410,23 +373,23 @@ test("warns when the override uses every example past the window", async () => {
 });
 
 test("says all fit with the override on when nothing is past the window", async () => {
-  vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, allowOverWindow: true });
+  backend.set("ollama_settings", { ...settings, allowOverWindow: true });
   renderSection();
   expect(await screen.findByText("All 110 examples fit Ollama's 4,096-token window.")).toBeTruthy();
 });
 
 test("doesn't check the window when no base model is picked", async () => {
-  vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, baseModel: null });
+  backend.set("ollama_settings", { ...settings, baseModel: null });
   renderSection();
   await screen.findByLabelText("Examples per category");
-  expect(buildPreview).not.toHaveBeenCalled();
+  await settle();
   expect(screen.queryByText(/token window/)).toBeNull();
+  expect(screen.queryByRole("status", { name: "Checking Ollama's context window…" })).toBeNull();
 });
 
 test("saves the override once while busy, then refreshes settings and the preview", async () => {
-  let resolve: (value: OllamaSettings) => void = () => {};
-  vi.mocked(setAllowOverWindow).mockReturnValue(new Promise((r) => (resolve = r)));
-  vi.mocked(buildPreview).mockResolvedValue(trimmed);
+  const release = backend.hold("set_allow_over_window");
+  backend.set("build_preview", trimmed);
   renderSection();
   const box = await screen.findByRole("checkbox", { name: "Use every example, even past Ollama's window" });
   expect(box.getAttribute("aria-checked")).toBe("false");
@@ -437,17 +400,17 @@ test("saves the override once while busy, then refreshes settings and the previe
   fireEvent.click(box);
   await waitFor(() => expect(box.getAttribute("aria-disabled")).toBe("true"));
   fireEvent.click(box);
-  expect(setAllowOverWindow).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(setAllowOverWindow).mock.calls[0]?.[0]).toEqual({ enabled: true });
-  resolve({ ...settings, allowOverWindow: true });
-  expect(await screen.findByText(/uses all 110 examples, past/)).toBeTruthy();
-  await waitFor(() => expect(buildPreview).toHaveBeenCalledTimes(2));
+  // The window is re-read too: Ollama's has grown since.
+  backend.set("build_preview", { ...trimmed, windowTokens: 32768 });
+  release();
+  expect(await screen.findByText(/uses all 110 examples, past Ollama's 32,768-token window/)).toBeTruthy();
+  expect(savedSettings().allowOverWindow).toBe(true);
   expect(box.getAttribute("aria-checked")).toBe("true");
   expect(box.getAttribute("aria-disabled")).toBe("false");
 });
 
 test("shows an override save error and keeps the box unchecked", async () => {
-  vi.mocked(setAllowOverWindow).mockRejectedValue(invokeError);
+  backend.fail("set_allow_over_window", invokeError);
   renderSection();
   const box = await screen.findByRole("checkbox", { name: "Use every example, even past Ollama's window" });
   fireEvent.click(box);
@@ -458,24 +421,22 @@ test("shows an override save error and keeps the box unchecked", async () => {
 
 test("shows a preview error, tries again while busy, shows a repeat failure, then the preview", async () => {
   const unreachable = { kind: "Ollama", message: "Ollama isn't running on port 11434. Start it with `ollama serve`." } as const;
-  vi.mocked(buildPreview).mockRejectedValue(unreachable);
+  backend.fail("build_preview", unreachable);
   renderSection();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't check Ollama's context window")).toBeTruthy();
   expect(within(alert).getByText(/Ollama isn't running on port 11434/)).toBeTruthy();
 
-  let reject: (error: unknown) => void = () => {};
-  vi.mocked(buildPreview).mockReturnValueOnce(new Promise((_, r) => (reject = r)));
+  const release = backend.hold("build_preview");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   const busy = await screen.findByRole("button", { name: "Trying again…" });
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
-  expect(buildPreview).toHaveBeenCalledTimes(2);
-  reject(unreachable);
+  release();
   const again = await screen.findByRole("button", { name: "Try again" });
   expect(screen.getByText("Couldn't check Ollama's context window")).toBeTruthy();
 
-  vi.mocked(buildPreview).mockResolvedValue(allFit);
+  backend.set("build_preview", allFit);
   fireEvent.click(again);
   expect(await screen.findByText("All 110 examples fit Ollama's 4,096-token window.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -483,7 +444,7 @@ test("shows a preview error, tries again while busy, shows a repeat failure, the
 });
 
 test("shows a no-examples preview error without the generic next step", async () => {
-  vi.mocked(buildPreview).mockRejectedValue({ kind: "Validation", message: "Review some rows first: a build needs at least one example." });
+  backend.fail("build_preview", { kind: "Validation", message: "Review some rows first: a build needs at least one example." });
   renderSection();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Review some rows first: a build needs at least one example.")).toBeTruthy();
@@ -492,10 +453,10 @@ test("shows a no-examples preview error without the generic next step", async ()
 });
 
 test("moves focus to the heading when a retry fails into the no-examples error", async () => {
-  vi.mocked(buildPreview).mockRejectedValue({ kind: "Ollama", message: "Ollama isn't running on port 11434." });
+  backend.fail("build_preview", { kind: "Ollama", message: "Ollama isn't running on port 11434." });
   renderSection();
   const retry = await screen.findByRole("button", { name: "Try again" });
-  vi.mocked(buildPreview).mockRejectedValue({ kind: "Validation", message: "Review some rows first: a build needs at least one example." });
+  backend.fail("build_preview", { kind: "Validation", message: "Review some rows first: a build needs at least one example." });
   retry.focus();
   fireEvent.click(retry);
   expect(await screen.findByText("Review some rows first: a build needs at least one example.")).toBeTruthy();
@@ -504,28 +465,22 @@ test("moves focus to the heading when a retry fails into the no-examples error",
 });
 
 test("turns the override off and shows the trimmed preview again", async () => {
-  vi.mocked(ollamaSettings).mockResolvedValue({ ...settings, allowOverWindow: true });
-  vi.mocked(setAllowOverWindow).mockResolvedValue({ ...settings, allowOverWindow: false });
-  vi.mocked(buildPreview).mockResolvedValue(trimmed);
+  backend.set("ollama_settings", { ...settings, allowOverWindow: true });
+  backend.set("build_preview", trimmed);
   renderSection();
   await screen.findByText(/uses all 110 examples, past/);
   fireEvent.click(screen.getByRole("checkbox", { name: "Use every example, even past Ollama's window" }));
   expect(await screen.findByText("The next build uses 29 of 110 examples to fit Ollama's 16,384-token window.")).toBeTruthy();
-  expect(vi.mocked(setAllowOverWindow).mock.calls[0]?.[0]).toEqual({ enabled: false });
+  expect(savedSettings().allowOverWindow).toBe(false);
 });
 
-test("rechecks the window when another base model is picked", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ModelBuildsSection />
-    </QueryClientProvider>,
-  );
+test("rechecks the window when another base model is picked in the Ollama card", async () => {
+  backend.set("ollama_status", { ...reachable, installed: [...reachable.installed, { name: "qwen2.5:3b", sizeBytes: 1 }] });
+  renderWithClient(<OllamaCard />);
   await screen.findByText("All 110 examples fit Ollama's 4,096-token window.");
-  expect(buildPreview).toHaveBeenCalledTimes(1);
-  vi.mocked(buildPreview).mockResolvedValue(trimmed);
-  // What the Ollama card's base model save leaves in the cache.
-  act(() => client.setQueryData(OLLAMA_SETTINGS_KEY, { ...settings, baseModel: "qwen2.5:3b" }));
+  // qwen2.5:3b has a larger window but its builds trim more.
+  backend.set("build_preview", trimmed);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Base model" }), { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("option", { name: "qwen2.5:3b" }), { key: "Enter" });
   expect(await screen.findByText(/uses 29 of 110 examples to fit Ollama's 16,384-token window/)).toBeTruthy();
-  expect(buildPreview).toHaveBeenCalledTimes(2);
 });

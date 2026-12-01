@@ -1,23 +1,29 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { completeSetup } from "@/lib/commands";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useSecurityStatus } from "@/hooks/use-security-status";
 import { routingNumberValid, SetupPage } from "@/pages/setup";
-
-vi.mock("@/lib/commands", () => ({ completeSetup: vi.fn() }));
-beforeEach(() => vi.resetAllMocks());
+import { backend, never, renderWithClient } from "@/test-setup";
+import type { Account } from "@/types/bindings/Account";
 
 const codes = Array.from({ length: 8 }, (_, i) => `AAAAA-BBBBB-CCCCC-DDDD${i}`);
+beforeEach(() => {
+  backend.set("security_status", { state: "needsSetup", defaultOwner: "sam" });
+  backend.set("list_accounts", []);
+});
+
+// What the shell's gate sees; it swaps setup for the app once this reads unlocked.
+function Gate() {
+  return <output aria-label="Gate">{useSecurityStatus().data?.state}</output>;
+}
 
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const invalidate = vi.spyOn(client, "invalidateQueries");
-  render(
-    <QueryClientProvider client={client}>
+  renderWithClient(
+    <>
+      <Gate />
       <SetupPage defaultOwner="sam" />
-    </QueryClientProvider>,
+    </>,
   );
-  return invalidate;
 }
+const gate = () => screen.getByRole("status", { name: "Gate", hidden: true }).textContent;
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const errorOf = (label: string) => {
@@ -40,7 +46,7 @@ test("checks routing numbers with the ABA checksum", () => {
   expect(routingNumberValid("01100001")).toBe(false);
 });
 
-test("shows every validation error on submit, focuses the first, and doesn't call the backend", () => {
+test("shows every validation error on submit, focuses the first, and saves nothing", async () => {
   renderPage();
   type("Account name", " ");
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
@@ -51,43 +57,41 @@ test("shows every validation error on submit, focuses the first, and doesn't cal
   expect(errorOf("Routing number")).toBe("Enter a valid 9-digit routing number.");
   expect(screen.getByLabelText("Owner").getAttribute("aria-invalid")).toBeNull();
   expect(document.activeElement).toBe(screen.getByLabelText("Master password"));
-  expect(completeSetup).not.toHaveBeenCalled();
+  await waitFor(() => expect(gate()).toBe("needsSetup"));
+  expect(backend.get("list_accounts")).toEqual([]);
 
   type("Master password", "correct horse battery");
   type("Confirm master password", "correct horse batterz");
   expect(errorOf("Confirm master password")).toBe("The passwords don't match.");
 });
 
-test("submits, shows the recovery codes, and refetches the status only on continue", async () => {
-  vi.mocked(completeSetup).mockResolvedValue({ recoveryCodes: codes, keyringSaved: true });
-  const invalidate = renderPage();
+test("saves the account, shows the recovery codes, and leaves setup only on continue", async () => {
+  backend.set("complete_setup", { recoveryCodes: codes, keyringSaved: true });
+  renderPage();
   fillValid();
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
 
   const heading = await screen.findByRole("heading", { name: "Save your recovery codes" });
   expect(document.activeElement).toBe(heading);
-  expect(completeSetup).toHaveBeenCalledWith({
-    masterPassword: "correct horse battery",
-    account: {
-      name: "Checking",
-      owner: "sam",
-      bankName: "Example Bank",
-      accountNumber: "000123456789",
-      routingNumber: "011000015",
-    },
-  }, expect.anything());
+  const [account] = backend.get("list_accounts") as Account[];
+  expect(account).toEqual({ id: 1, name: "Checking", owner: "sam", bankName: "Example Bank" });
+  expect(await backend.handle("reveal_account_numbers", { request: { accountId: 1 } })).toEqual({
+    accountNumber: "000123456789",
+    routingNumber: "011000015",
+  });
   expect(within(screen.getByRole("list", { name: "Recovery codes" })).getAllByRole("listitem")).toHaveLength(8);
   expect(screen.queryByText(/ask for your master password each time/)).toBeNull();
 
+  // Setup unlocked the backend, but the codes stay until the user confirms saving them.
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(invalidate).not.toHaveBeenCalled();
+  expect(gate()).toBe("needsSetup");
   fireEvent.click(screen.getByRole("checkbox", { name: "I've saved these codes" }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["security_status"] });
+  await waitFor(() => expect(gate()).toBe("unlocked"));
 });
 
 test("warns when the keyring didn't save the key", async () => {
-  vi.mocked(completeSetup).mockResolvedValue({ recoveryCodes: codes, keyringSaved: false });
+  backend.set("complete_setup", { recoveryCodes: codes, keyringSaved: false });
   renderPage();
   fillValid();
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
@@ -95,7 +99,7 @@ test("warns when the keyring didn't save the key", async () => {
 });
 
 test("marks Set up busy and ignores repeat presses", async () => {
-  vi.mocked(completeSetup).mockReturnValue(new Promise(() => {}));
+  backend.on("complete_setup", never);
   renderPage();
   fillValid();
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
@@ -103,11 +107,11 @@ test("marks Set up busy and ignores repeat presses", async () => {
   expect(button.getAttribute("aria-disabled")).toBe("true");
   expect(button.hasAttribute("disabled")).toBe(false);
   fireEvent.click(button);
-  expect(completeSetup).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Setting up…" })).toBe(button);
 });
 
 test("shows a backend error", async () => {
-  vi.mocked(completeSetup).mockRejectedValue({ kind: "Validation", message: "bankName must be 1..=100 chars" });
+  backend.fail("complete_setup", { kind: "Validation", message: "bankName must be 1..=100 chars" });
   renderPage();
   fillValid();
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
