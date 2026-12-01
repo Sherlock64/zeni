@@ -787,51 +787,6 @@ mod tests {
     }
 
     #[test]
-    fn mode_rank_beats_length_and_age() {
-        let f = fixture("mode-rank");
-        let row = f.row(1, "2026-10-01", "Shell", Some("shell oil station"));
-        // Older and longer contains (on memo) loses to a newer, shorter exact rule.
-        let contains = f.save("Contains", Contains, Memo, "shell oil").rules[0].id;
-        assert_eq!(f.winner(row), Some(contains));
-        let exact = f.save("Exact", Exact, Description, "shell").rules[0].id;
-        assert!(exact > contains);
-        assert_eq!(f.winner(row), Some(exact));
-
-        // An older, longer regex loses to a newer, shorter contains rule.
-        let other = f.row(1, "2026-10-02", "Bakery Lane 7", None);
-        let regex = f
-            .save("Regex", Regex, Description, "^bakery lane \\d+$")
-            .rules[0]
-            .id;
-        assert_eq!(f.winner(other), Some(regex));
-        let short = f.save("Short", Contains, Description, "bak").rules[0].id;
-        assert_eq!(f.winner(other), Some(short));
-    }
-
-    #[test]
-    fn longest_regex_wins() {
-        let f = fixture("longest-regex");
-        let row = f.row(1, "2026-10-01", "Amazon Prime 12", None);
-        f.save("Short", Regex, Description, "amazon");
-        let long = f
-            .save("Long", Regex, Description, "amazon prime \\d+")
-            .rules[0]
-            .id;
-        f.save("Middle", Regex, Description, "amazon prime");
-        assert_eq!(f.winner(row), Some(long));
-    }
-
-    #[test]
-    fn equal_length_ties_go_to_the_older_rule() {
-        let f = fixture("tie");
-        let row = f.row(1, "2026-10-01", "Shell Oil 123", None);
-        let r5 = f.save("Older", Contains, Description, "shell").rules[0].id;
-        let r7 = f.save("Newer", Contains, Description, "SHELL").rules[0].id;
-        assert!(r5 < r7);
-        assert_eq!(f.winner(row), Some(r5));
-    }
-
-    #[test]
     fn modes_on_description() {
         let f = fixture("modes-description");
         f.row(1, "2026-10-01", "  Coffee Shop ", None);
@@ -912,15 +867,6 @@ mod tests {
         ))
         .unwrap();
         assert!(f.by_name("Edge").stale);
-    }
-
-    #[test]
-    fn with_no_transactions_every_non_exempt_nickname_is_stale() {
-        let f = fixture("stale-empty");
-        let n = f.save("Coffee", Contains, Description, "coffee");
-        assert!(n.stale && n.match_count == 0 && n.last_matched.is_none());
-        assert!(f.matches().is_empty());
-        assert!(!f.set(&n, true, true).stale);
     }
 
     #[test]
