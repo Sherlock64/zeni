@@ -29,6 +29,8 @@ enum Matcher {
 /// A compiled rule.
 struct Rule {
     id: i64,
+    mode: MatchMode,
+    pattern_len: usize,
     field: MatchField,
     matcher: Matcher,
 }
@@ -47,6 +49,45 @@ impl Rule {
             Matcher::Contains(pattern) => text.to_lowercase().contains(pattern.as_str()),
             Matcher::Regex(regex) => regex.is_match(text),
         }
+    }
+}
+
+fn match_rows(rules: &[Rule], rows: &[(i64, String, Option<String>)]) -> Vec<(i64, i64)> {
+    let mut sorted: Vec<&Rule> = rules.iter().collect();
+    sorted.sort_by_key(|r| (mode_rank(r.mode), std::cmp::Reverse(r.pattern_len), r.id));
+    rows.iter()
+        .filter_map(|(row_id, description, memo)| {
+            sorted
+                .iter()
+                .find(|rule| rule.matches(description, memo.as_deref()))
+                .map(|rule| (*row_id, rule.id))
+        })
+        .collect()
+}
+
+fn days_from_iso(date: &str) -> Option<i64> {
+    let mut parts = date.split('-').map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    Some(era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468)
+}
+
+fn is_stale(last_matched: Option<&str>, newest: Option<&str>, days: u32, exempt: bool) -> bool {
+    if exempt {
+        return false;
+    }
+    match (
+        last_matched.and_then(days_from_iso),
+        newest.and_then(days_from_iso),
+    ) {
+        (Some(last), Some(newest)) => last < newest - i64::from(days),
+        _ => true,
     }
 }
 
@@ -116,7 +157,6 @@ async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<
         .ok_or_else(|| AppError::NotFound("That category no longer exists.".into()))
 }
 
-/// Rules of enabled nicknames, best first by the precedence key.
 async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppError> {
     let rows: Vec<(i64, MatchMode, MatchField, String)> = sqlx::query_as(
         "SELECT r.id, r.mode, r.field, r.pattern FROM nickname_rules r \
@@ -124,24 +164,17 @@ async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppErro
     )
     .fetch_all(&mut *conn)
     .await?;
-    let mut rules = Vec::with_capacity(rows.len());
-    for (id, mode, field, pattern) in rows {
-        let key = (
-            mode_rank(mode),
-            std::cmp::Reverse(pattern.chars().count()),
-            id,
-        );
-        rules.push((
-            key,
-            Rule {
+    rows.into_iter()
+        .map(|(id, mode, field, pattern)| {
+            Ok(Rule {
                 id,
+                mode,
+                pattern_len: pattern.chars().count(),
                 field,
                 matcher: compile(mode, &pattern)?.1,
-            },
-        ));
-    }
-    rules.sort_by_key(|(key, _)| *key);
-    Ok(rules.into_iter().map(|(_, rule)| rule).collect())
+            })
+        })
+        .collect()
 }
 
 /// Fills `nickname_matches` for raw rows of `import_id`, or of every import when `None`.
@@ -157,17 +190,12 @@ async fn fill(conn: &mut SqliteConnection, import_id: Option<i64>) -> Result<(),
     .bind(import_id)
     .fetch_all(&mut *conn)
     .await?;
-    for (row_id, description, memo) in rows {
-        if let Some(rule) = rules
-            .iter()
-            .find(|rule| rule.matches(&description, memo.as_deref()))
-        {
-            sqlx::query("INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (?, ?)")
-                .bind(row_id)
-                .bind(rule.id)
-                .execute(&mut *conn)
-                .await?;
-        }
+    for (row_id, rule_id) in match_rows(&rules, &rows) {
+        sqlx::query("INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (?, ?)")
+            .bind(row_id)
+            .bind(rule_id)
+            .execute(&mut *conn)
+            .await?;
     }
     Ok(())
 }
@@ -209,13 +237,10 @@ async fn stale_days(pool: &SqlitePool) -> Result<u32, AppError> {
 
 async fn all(pool: &SqlitePool) -> Result<Vec<Nickname>, AppError> {
     let days = stale_days(pool).await?;
-    // The newest posted date minus D days; NULL when there are no transactions.
-    let cutoff: Option<String> = sqlx::query_scalar(
-        "SELECT date(MAX(posted_date), '-' || ? || ' days') FROM raw_transactions",
-    )
-    .bind(days)
-    .fetch_one(pool)
-    .await?;
+    let newest: Option<String> =
+        sqlx::query_scalar("SELECT MAX(posted_date) FROM raw_transactions")
+            .fetch_one(pool)
+            .await?;
     let mut rules: HashMap<i64, Vec<NicknameRule>> = HashMap::new();
     for row in sqlx::query(
         "SELECT r.id, r.nickname_id, r.mode, r.field, r.pattern, \
@@ -255,11 +280,12 @@ async fn all(pool: &SqlitePool) -> Result<Vec<Nickname>, AppError> {
                 .iter()
                 .filter_map(|rule| rule.last_matched.clone())
                 .max();
-            let stale = !stale_exempt
-                && match (&last_matched, &cutoff) {
-                    (Some(last), Some(cutoff)) => last < cutoff,
-                    _ => true,
-                };
+            let stale = is_stale(
+                last_matched.as_deref(),
+                newest.as_deref(),
+                days,
+                stale_exempt,
+            );
             Ok(Nickname {
                 id,
                 name: row.try_get("name")?,
@@ -354,6 +380,8 @@ pub async fn count_matches(state: &AppState, rule: RuleInput) -> Result<u32, App
     let (_, matcher) = compile(rule.mode, &rule.pattern)?;
     let rule = Rule {
         id: 0,
+        mode: rule.mode,
+        pattern_len: 0,
         field: rule.field,
         matcher,
     };
@@ -630,6 +658,143 @@ mod tests {
     use MatchField::{Description, Memo};
     use MatchMode::{Contains, Exact, Regex};
 
+    fn rule(id: i64, mode: MatchMode, field: MatchField, pattern: &str) -> Rule {
+        Rule {
+            id,
+            mode,
+            pattern_len: pattern.chars().count(),
+            field,
+            matcher: compile(mode, pattern).unwrap().1,
+        }
+    }
+
+    #[test]
+    fn days_from_iso_counts_days_since_the_epoch() {
+        for (date, days) in [
+            ("1970-01-01", 0),
+            ("1969-12-31", -1),
+            ("1900-03-01", -25508),
+            ("2000-02-29", 11016),
+            ("2000-03-01", 11017),
+            ("2026-10-31", 20757),
+            ("2100-12-31", 47846),
+            ("0001-01-01", -719162),
+        ] {
+            assert_eq!(days_from_iso(date), Some(days), "{date}");
+        }
+        for bad in [
+            "",
+            "2026-10",
+            "2026-10-31-1",
+            "x-1-1",
+            "2026-0-10",
+            "2026-13-10",
+            "2026-10-0",
+            "2026-10-32",
+        ] {
+            assert_eq!(days_from_iso(bad), None, "{bad}");
+        }
+        assert!(days_from_iso("2026-12-31").is_some() && days_from_iso("2026-01-31").is_some());
+    }
+
+    #[test]
+    fn pure_match_precedence_table() {
+        type Case<'a> = (Vec<Rule>, &'a str, Option<&'a str>, Option<i64>);
+        let cases: Vec<Case> = vec![
+            (
+                vec![
+                    rule(1, Regex, Description, "amazon.*"),
+                    rule(2, Contains, Description, "amazon"),
+                ],
+                "Amazon 1",
+                None,
+                Some(2),
+            ),
+            (
+                vec![
+                    rule(1, Contains, Description, "shell oil"),
+                    rule(2, Exact, Description, "shell"),
+                ],
+                "Shell",
+                None,
+                Some(2),
+            ),
+            (
+                vec![
+                    rule(1, Contains, Description, "shell"),
+                    rule(2, Contains, Description, "shell o"),
+                ],
+                "Shell Oil",
+                None,
+                Some(2),
+            ),
+            (
+                vec![
+                    rule(7, Contains, Description, "shell"),
+                    rule(5, Contains, Description, "SHELL"),
+                ],
+                "Shell",
+                None,
+                Some(5),
+            ),
+            (
+                vec![
+                    rule(1, Exact, Memo, "salary"),
+                    rule(2, Contains, Memo, "sal"),
+                ],
+                "PAY",
+                None,
+                None,
+            ),
+            (vec![rule(1, Regex, Memo, ".*")], "PAY", None, None),
+            (vec![rule(1, Regex, Memo, ".*")], "PAY", Some("x"), Some(1)),
+            (
+                vec![rule(1, Exact, Description, "coffee")],
+                "  COFFEE ",
+                None,
+                Some(1),
+            ),
+            (
+                vec![rule(1, Contains, Description, "ee sh")],
+                "Coffee Shop",
+                None,
+                Some(1),
+            ),
+        ];
+        for (i, (rules, description, memo, want)) in cases.iter().enumerate() {
+            let rows = [(9, description.to_string(), memo.map(String::from))];
+            let got = match_rows(rules, &rows);
+            assert_eq!(
+                got,
+                want.map(|id| (9, id)).into_iter().collect::<Vec<_>>(),
+                "case {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn pure_stale_boundaries() {
+        let cases = [
+            (None, Some("2026-10-31"), 90, false, true),
+            (None, None, 90, false, true),
+            (Some("2026-08-02"), Some("2026-10-31"), 90, false, false),
+            (Some("2026-08-01"), Some("2026-10-31"), 90, false, true),
+            (Some("2026-08-01"), Some("2026-10-31"), 91, false, false),
+            (Some("2026-08-02"), Some("2026-10-31"), 89, false, true),
+            (Some("2026-08-01"), Some("2026-10-31"), 90, true, false),
+            (None, None, 90, true, false),
+            (Some("2024-02-29"), Some("2024-03-30"), 30, false, false),
+            (Some("2024-02-28"), Some("2024-03-30"), 30, false, true),
+        ];
+        for (last, newest, days, exempt, want) in cases {
+            assert_eq!(
+                is_stale(last, newest, days, exempt),
+                want,
+                "{last:?} {newest:?} {days} {exempt}"
+            );
+        }
+    }
+
     #[test]
     fn precedence_worked_example() {
         let f = fixture("precedence");
@@ -648,51 +813,6 @@ mod tests {
         f.set(&off, true, false);
         assert_eq!(f.winner(row), Some(r4));
         assert_eq!(f.by_name("A4").match_count, 1);
-    }
-
-    #[test]
-    fn mode_rank_beats_length_and_age() {
-        let f = fixture("mode-rank");
-        let row = f.row(1, "2026-10-01", "Shell", Some("shell oil station"));
-        // Older and longer contains (on memo) loses to a newer, shorter exact rule.
-        let contains = f.save("Contains", Contains, Memo, "shell oil").rules[0].id;
-        assert_eq!(f.winner(row), Some(contains));
-        let exact = f.save("Exact", Exact, Description, "shell").rules[0].id;
-        assert!(exact > contains);
-        assert_eq!(f.winner(row), Some(exact));
-
-        // An older, longer regex loses to a newer, shorter contains rule.
-        let other = f.row(1, "2026-10-02", "Bakery Lane 7", None);
-        let regex = f
-            .save("Regex", Regex, Description, "^bakery lane \\d+$")
-            .rules[0]
-            .id;
-        assert_eq!(f.winner(other), Some(regex));
-        let short = f.save("Short", Contains, Description, "bak").rules[0].id;
-        assert_eq!(f.winner(other), Some(short));
-    }
-
-    #[test]
-    fn longest_regex_wins() {
-        let f = fixture("longest-regex");
-        let row = f.row(1, "2026-10-01", "Amazon Prime 12", None);
-        f.save("Short", Regex, Description, "amazon");
-        let long = f
-            .save("Long", Regex, Description, "amazon prime \\d+")
-            .rules[0]
-            .id;
-        f.save("Middle", Regex, Description, "amazon prime");
-        assert_eq!(f.winner(row), Some(long));
-    }
-
-    #[test]
-    fn equal_length_ties_go_to_the_older_rule() {
-        let f = fixture("tie");
-        let row = f.row(1, "2026-10-01", "Shell Oil 123", None);
-        let r5 = f.save("Older", Contains, Description, "shell").rules[0].id;
-        let r7 = f.save("Newer", Contains, Description, "SHELL").rules[0].id;
-        assert!(r5 < r7);
-        assert_eq!(f.winner(row), Some(r5));
     }
 
     #[test]
@@ -776,15 +896,6 @@ mod tests {
         ))
         .unwrap();
         assert!(f.by_name("Edge").stale);
-    }
-
-    #[test]
-    fn with_no_transactions_every_non_exempt_nickname_is_stale() {
-        let f = fixture("stale-empty");
-        let n = f.save("Coffee", Contains, Description, "coffee");
-        assert!(n.stale && n.match_count == 0 && n.last_matched.is_none());
-        assert!(f.matches().is_empty());
-        assert!(!f.set(&n, true, true).stale);
     }
 
     #[test]
