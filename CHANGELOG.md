@@ -4,6 +4,7 @@
 
 - Internal: transactions, spending, review, model builds and categorize runs read transactions through one ledger module; nothing changes in the app (#149).
 - Internal: nickname matching and the stale check are pure functions the database code calls; nothing changes in the app (#151).
+- Internal: UI tests and snapshots share one stateful fake backend, and UI tests check what the user sees instead of which command ran; nothing changes in the app (#220).
 - Internal: Rust tests build their databases and raw rows with one shared test kit; nothing changes in the app (#148).
 - Internal: CI builds the `.deb` on pushes to `main` too, so pull requests reuse its cached release dependencies instead of recompiling them; nothing changes in the app (#213).
 - Internal: the factory digest reports exact cost per model, per role and per merged ticket, in tokens and API dollars; nothing changes in the app (#249).

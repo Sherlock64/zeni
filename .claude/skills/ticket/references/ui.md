@@ -25,11 +25,15 @@ For changes in `src/` pages, components, hooks or styles.
 - A dialog opened without a trigger returns focus via `onCloseAutoFocus` (see `returnFocus` in `csv-layouts-card.tsx`).
 
 ## Tests
-- `*.test.tsx` next to the file. `vi.mock("@/lib/commands")`, `beforeEach(() => vi.resetAllMocks())`, fresh `QueryClientProvider` with `retry: false`, fresh `createMemoryHistory` router.
-- Query by role or text; assert what the user sees.
+- `*.test.tsx` next to the file. Every test gets a fresh fake backend (`src/lib/fake-backend.ts`, installed by `src/test-setup.ts`): it answers every command from the snapshot fixtures and keeps state, so a save shows up in the next list. Never mock `@/lib/commands` (policy).
+- Render with `renderWithClient` from `@/test-setup` (fresh query client, `retry: false`); routed pages also need a fresh `createMemoryHistory` router.
+- Change the backend only for the case at hand: `backend.set(command, answer)` for data, `fail`/`failOnce` for errors, `hold` (returns a release) for a busy state, `on(command, never)` for a request that never settles, `backend.get(command)` to check what a write saved.
+- Assert what the user sees, or what the backend saved; never which command ran or which query key went stale (the invalidation map has its own test). `settle()` before checking that something did not appear.
+- A shared component's flow (a picker, a form, an error alert) is tested in its own file once, not again in each page that uses it.
+- Query by role or text.
 - Test loading, empty, error, retry, busy state and repeat presses.
-- Radix `Select`/`RadioGroup` need a `ResizeObserver` stub; `Select` can't open in jsdom.
+- The setup stubs `ResizeObserver`, `scrollIntoView` and pointer capture for Radix; open a `Select` with the keyboard (`ArrowDown` or `Enter`).
 
 ## Look at it
-- With `pnpm dev` running: `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Fixtures in `src/lib/snapshot-fixtures.ts`; `?fail=<command>`, `?<list>=empty`, `?click=<text>` pick states.
+- With `pnpm dev` running: `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Answers come from the fake backend, seeded from `src/lib/snapshot-fixtures.ts`; `?fail=<command>`, `?<list>=empty`, `?click=<text>` pick states.
 - Open each PNG and check layout, overflow and contrast. Also 800x600 for pages with a table.

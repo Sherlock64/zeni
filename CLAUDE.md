@@ -38,7 +38,7 @@ Run Rust commands in `src-tauri/`.
 - Release build: `pnpm tauri build`
 - App version: `version` in `src-tauri/Cargo.toml` and `package.json` must be equal; the release tag `v<version>` must match it. A new version adds its `CHANGELOG.md` section.
 - CI: the `CI` workflow (`.github/workflows/ci.yml`) runs on pull requests to `main` and pushes to `main`, with `ZENI_DEPS_APPROVED=1 ZENI_SUPPRESSIONS_APPROVED=1 scripts/check.sh integration`. `scripts/check.sh scope` prints `light` when every changed file is under `docs/`, `plans/`, `.claude/`, `tools/factory-board/`, `LICENSE` or a root `*.md` other than `CHANGELOG.md`, else `full`; a `light` pull request or push skips the toolchain, integration and `.deb` steps and runs only the script, board, worktree, run log and tally self-tests; a push to `main` is scoped by its pushed range (`scripts/check.sh scope <before>`), and an unknown range is `full`
-- UI snapshot (with `pnpm dev` running; `ZENI_VITE_PORT` for a port other than 1420): `scripts/snapshot.sh '<page>' <out.png>`, for example `scripts/snapshot.sh 'snapshot.html#/settings' snapshots/settings.png`; it mocks IPC with `src/lib/snapshot-fixtures.ts`
+- UI snapshot (with `pnpm dev` running; `ZENI_VITE_PORT` for a port other than 1420): `scripts/snapshot.sh '<page>' <out.png>`, for example `scripts/snapshot.sh 'snapshot.html#/settings' snapshots/settings.png`; it answers IPC from the fake backend (`src/lib/fake-backend.ts`, seeded from `src/lib/snapshot-fixtures.ts`), which UI tests share through `src/test-setup.ts`
 - Regenerate bindings: `cargo test export_bindings`; commit the changes in `src/types/bindings/`
 
 ## Database
