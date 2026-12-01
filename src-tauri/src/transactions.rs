@@ -1,105 +1,33 @@
-//! The transaction list: sorting, date filtering, search and paging in SQLite.
+//! The transaction list: sorting, date filtering, search and paging, read through the ledger.
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{QueryBuilder, Row, Sqlite};
-
-use crate::security;
 use crate::types::{
-    AppError, AppState, SortDirection, Transaction, TransactionPage, TransactionQuery,
-    TransactionSort,
+    AppError, AppState, CategoryFilter, LedgerFilter, LedgerOrder, LedgerPage, TransactionPage,
+    TransactionQuery,
 };
+use crate::{ledger, security};
 
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 200;
-/// Each raw row plus its view row (nickname, effective category, set by, reviewed, note; one per raw row) and category name.
-// Macros, not consts, so callers can `concat!` static queries from them.
-macro_rules! transactions_from {
-    () => {
-        " FROM raw_transactions r \
-         JOIN effective_categories e ON e.raw_transaction_id = r.id \
-         LEFT JOIN categories c ON c.id = e.category_id"
-    };
-}
-/// The columns `transaction_from_row` reads, over `transactions_from!`.
-macro_rules! transaction_columns {
-    () => {
-        "SELECT r.id, r.import_id, r.posted_date, r.amount_cents, r.raw_description, r.memo, \
-         r.transaction_type, r.running_balance_cents, e.nickname, e.category_id, \
-         c.name AS category, e.set_by, e.reviewed, e.note"
-    };
-}
-pub(crate) use {transaction_columns, transactions_from};
-
-/// Validated filters: dates are strict "YYYY-MM-DD", search is a LIKE pattern with wildcards escaped.
-struct Filters {
-    from: Option<String>,
-    to: Option<String>,
-    pattern: Option<String>,
-    category_id: Option<i64>,
-    uncategorized: bool,
-}
 
 /// One page of the checking account's raw transactions.
 pub async fn list(state: &AppState, query: TransactionQuery) -> Result<TransactionPage, AppError> {
-    let filters = validate(&query)?;
-    let pool = &security::pool(state)?;
-
-    let mut count = QueryBuilder::<Sqlite>::new(concat!("SELECT COUNT(*)", transactions_from!()));
-    push_filters(&mut count, &filters);
-    let total: u32 = count.build_query_scalar().fetch_one(pool).await?;
-
-    let mut select =
-        QueryBuilder::<Sqlite>::new(concat!(transaction_columns!(), transactions_from!()));
-    push_filters(&mut select, &filters);
-    let column = match query.sort {
-        TransactionSort::Date => "r.posted_date",
-        TransactionSort::Amount => "r.amount_cents",
-        TransactionSort::Description => "COALESCE(e.nickname, r.raw_description) COLLATE NOCASE",
+    let filter = validate(&query)?;
+    let mut conn = security::pool(state)?.acquire().await?;
+    let total = ledger::count(&mut conn, &filter).await?;
+    let page = LedgerPage {
+        size: query.page_size,
+        number: query.page,
     };
-    let direction = match query.direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
-    };
-    // Both are fixed strings from the enums above, never user text.
-    select.push(format_args!(
-        " ORDER BY {column} {direction}, r.id {direction} LIMIT "
-    ));
-    select.push_bind(i64::from(query.page_size));
-    select.push(" OFFSET ");
-    // u32 * u32 always fits in i64.
-    select.push_bind(i64::from(query.page) * i64::from(query.page_size));
-
-    let rows = select
-        .build()
-        .fetch_all(pool)
+    let order = LedgerOrder::Sort(query.sort, query.direction);
+    let rows = ledger::rows(&mut conn, &filter, order, Some(page))
         .await?
         .into_iter()
-        .map(|row| transaction_from_row(&row))
+        .map(|row| row.transaction)
         .collect();
     Ok(TransactionPage { rows, total })
 }
 
-/// One row selected with `transaction_columns!`.
-pub(crate) fn transaction_from_row(row: &SqliteRow) -> Transaction {
-    Transaction {
-        id: row.get("id"),
-        import_id: row.get("import_id"),
-        posted_date: row.get("posted_date"),
-        amount_cents: row.get("amount_cents"),
-        description: row.get("raw_description"),
-        memo: row.get("memo"),
-        transaction_type: row.get("transaction_type"),
-        running_balance_cents: row.get("running_balance_cents"),
-        nickname: row.get("nickname"),
-        category_id: row.get("category_id"),
-        category: row.get("category"),
-        set_by: row.get("set_by"),
-        reviewed: row.get("reviewed"),
-        note: row.get("note"),
-    }
-}
-
-fn validate(query: &TransactionQuery) -> Result<Filters, AppError> {
+fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
     let uncategorized = query.uncategorized == Some(true);
     if query.category_id.is_some() && uncategorized {
         return Err(AppError::Validation("Pick one category filter.".into()));
@@ -117,19 +45,17 @@ fn validate(query: &TransactionQuery) -> Result<Filters, AppError> {
             "search must be at most {MAX_SEARCH_CHARS} characters"
         )));
     }
-    let pattern = (!search.is_empty()).then(|| {
-        let escaped = search
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        format!("%{escaped}%")
-    });
-    Ok(Filters {
+    let category = if uncategorized {
+        Some(CategoryFilter::Uncategorized)
+    } else {
+        query.category_id.map(CategoryFilter::Id)
+    };
+    Ok(LedgerFilter {
         from,
         to,
-        pattern,
-        category_id: query.category_id,
-        uncategorized,
+        category,
+        search: (!search.is_empty()).then(|| search.to_string()),
+        ..LedgerFilter::default()
     })
 }
 
@@ -176,46 +102,12 @@ pub(crate) fn is_date(text: &str) -> bool {
     year > 0 && (1..=days).contains(&day)
 }
 
-/// The WHERE clause shared by the count and the page (both over `transactions_from!`): the checking account (lowest id) plus filters.
-fn push_filters(builder: &mut QueryBuilder<Sqlite>, filters: &Filters) {
-    builder.push(" WHERE r.account_id = (SELECT MIN(id) FROM accounts)");
-    if let Some(from) = &filters.from {
-        builder
-            .push(" AND r.posted_date >= ")
-            .push_bind(from.as_str());
-    }
-    if let Some(to) = &filters.to {
-        builder
-            .push(" AND r.posted_date <= ")
-            .push_bind(to.as_str());
-    }
-    if let Some(category_id) = filters.category_id {
-        builder.push(" AND e.category_id = ").push_bind(category_id);
-    }
-    if filters.uncategorized {
-        builder.push(" AND e.category_id IS NULL");
-    }
-    if let Some(pattern) = &filters.pattern {
-        // LIKE is case-insensitive for ASCII only (SQLite without ICU).
-        builder
-            .push(" AND (e.nickname LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR r.raw_description LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR r.memo LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\' OR e.note LIKE ")
-            .push_bind(pattern.as_str())
-            .push(" ESCAPE '\\')");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
-    use crate::types::SetBy;
+    use crate::types::{SortDirection, TransactionSort};
 
     /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
@@ -288,146 +180,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sorts_by_each_column_with_id_as_tie_breaker() {
-        let f = fixture("sort");
-        use SortDirection::{Asc, Desc};
-        use TransactionSort::{Amount, Date, Description};
-        for (sort, direction, expected) in [
-            (Date, Asc, vec![1, 2, 3, 4, 5, 6]),
-            (Date, Desc, vec![6, 5, 4, 3, 2, 1]),
-            (Amount, Asc, vec![5, 6, 3, 1, 4, 2]),
-            (Amount, Desc, vec![2, 4, 1, 3, 6, 5]),
-            (Description, Asc, vec![6, 4, 1, 3, 2, 5]),
-            (Description, Desc, vec![5, 2, 3, 1, 4, 6]),
-        ] {
-            let (got, total) = ids(&f, |q| (q.sort, q.direction) = (sort, direction));
-            assert_eq!(got, expected, "{sort:?} {direction:?}");
-            assert_eq!(total, 6);
-        }
-    }
-
-    #[test]
-    fn maps_every_field() {
-        let f = fixture("fields");
-        let page = run(list(&f.state, query())).unwrap();
-        let row = &page.rows[2];
-        assert_eq!(
-            (row.id, row.import_id, row.posted_date.as_str()),
-            (3, 1, "2026-10-02")
-        );
-        assert_eq!(
-            (row.amount_cents, row.description.as_str()),
-            (Cents::new(-1299), "grocery store")
-        );
-        assert_eq!(row.memo.as_deref(), Some("50% off_sale"));
-        assert_eq!(
-            (row.transaction_type.clone(), row.running_balance_cents),
-            (None, None)
-        );
-    }
-
-    #[test]
-    fn date_bounds_are_inclusive() {
-        let f = fixture("dates");
-        let range = |from: Option<&str>, to: Option<&str>| {
-            ids(&f, |q| {
-                q.from = from.map(Into::into);
-                q.to = to.map(Into::into);
-            })
-        };
-        assert_eq!(
-            range(Some("2026-10-02"), Some("2026-10-05")),
-            (vec![2, 3, 4, 5], 4)
-        );
-        assert_eq!(
-            range(Some("2026-10-02"), Some("2026-10-02")),
-            (vec![2, 3], 2)
-        );
-        assert_eq!(range(Some("2026-10-05"), None), (vec![5, 6], 2));
-        assert_eq!(range(None, Some("2026-10-01")), (vec![1], 1));
-        assert_eq!(range(Some("2026-11-01"), None), (vec![], 0));
-    }
-
-    #[test]
-    fn search_matches_description_or_memo_case_insensitively() {
-        let f = fixture("search");
-        let search = |text: Option<&str>| ids(&f, |q| q.search = text.map(Into::into));
-        assert_eq!(search(Some("  coffee ")), (vec![1, 4], 2));
-        assert_eq!(search(Some("SALARY")), (vec![2], 1));
-        assert_eq!(search(Some("   ")), (vec![1, 2, 3, 4, 5, 6], 6));
-        assert_eq!(search(None).1, 6);
-        assert_eq!(search(Some("nothing")), (vec![], 0));
-    }
-
-    #[test]
-    fn search_treats_wildcards_and_escape_literally() {
-        let f = fixture("wildcards");
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into())).0;
-        assert_eq!(search("%"), vec![3, 5]);
-        assert_eq!(search("0%"), vec![3, 5]);
-        assert_eq!(search("_"), vec![3]);
-        assert_eq!(search("off_s"), vec![3]);
-        assert_eq!(search("o_f"), Vec::<i64>::new());
-        assert_eq!(search("\\"), vec![6]);
-        assert_eq!(search("a\\b"), vec![6]);
-    }
-
-    /// Maps row 1 to "Morning Brew" and row 2 to a disabled nickname.
-    fn add_nicknames(f: &Fixture) {
-        let pool = &security::pool(&f.state).unwrap();
-        run(async {
-            for sql in [
-                "INSERT INTO nicknames (id, name, enabled) VALUES (1, 'Morning Brew', 1), (2, 'Hidden', 0)",
-                "INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
-                 VALUES (1, 1, 'contains', 'description', 'coffee'), (2, 2, 'exact', 'description', 'payroll')",
-                "INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (1, 1), (2, 2)",
-            ] {
-                sqlx::query(sql).execute(pool).await.unwrap();
-            }
-        });
-    }
-
-    #[test]
-    fn maps_the_winning_enabled_nickname() {
-        let f = fixture("nickname-map");
-        add_nicknames(&f);
-        let page = run(list(&f.state, query())).unwrap();
-        let names: Vec<_> = page
-            .rows
-            .iter()
-            .map(|row| row.nickname.as_deref())
-            .collect();
-        assert_eq!(names, [Some("Morning Brew"), None, None, None, None, None]);
-        assert_eq!(page.total, 6);
-    }
-
-    #[test]
-    fn description_sort_uses_the_shown_nickname() {
-        let f = fixture("nickname-sort");
-        add_nicknames(&f);
-        let sorted = |direction| {
-            ids(&f, |q| {
-                (q.sort, q.direction) = (TransactionSort::Description, direction)
-            })
-            .0
-        };
-        // Row 1 sorts as "Morning Brew"; row 2's nickname is disabled, so it sorts as "PAYROLL".
-        assert_eq!(sorted(SortDirection::Asc), vec![6, 4, 3, 1, 2, 5]);
-        assert_eq!(sorted(SortDirection::Desc), vec![5, 2, 1, 3, 4, 6]);
-    }
-
-    #[test]
-    fn search_matches_nickname_and_counts_each_row_once() {
-        let f = fixture("nickname-search");
-        add_nicknames(&f);
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into()));
-        assert_eq!(search("brew"), (vec![1], 1));
-        // Row 1 matches by nickname and description, row 4 (no nickname) by memo.
-        assert_eq!(search("coffee"), (vec![1, 4], 2));
-        assert_eq!(search("hidden"), (vec![], 0));
-    }
-
     /// Row 1: user Groceries (4) with a note; row 2: model Dining out (5), unreviewed;
     /// row 3: nickname default Housing (1), with the user's note only.
     fn add_categories(f: &Fixture) {
@@ -451,98 +203,29 @@ mod tests {
     }
 
     #[test]
-    fn maps_the_effective_category() {
-        let f = fixture("category-map");
+    fn lists_one_page_of_the_ledger_with_its_total() {
+        let f = fixture("smoke");
         add_categories(&f);
-        let page = run(list(&f.state, query())).unwrap();
-        let got: Vec<_> = page
-            .rows
-            .iter()
-            .take(4)
-            .map(|row| {
-                (
-                    row.category_id,
-                    row.category.as_deref(),
-                    row.set_by,
-                    row.reviewed,
-                    row.note.as_deref(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            got,
-            [
-                (
-                    Some(4),
-                    Some("Groceries"),
-                    Some(SetBy::User),
-                    true,
-                    Some("Birthday Treat")
-                ),
-                (Some(5), Some("Dining out"), Some(SetBy::Model), false, None),
-                (
-                    Some(1),
-                    Some("Housing"),
-                    Some(SetBy::Nickname),
-                    true,
-                    Some("shared 100%")
-                ),
-                (None, None, None, false, None),
-            ]
-        );
-        assert_eq!(page.rows[2].nickname.as_deref(), Some("Rent Co"));
-    }
-
-    #[test]
-    fn filters_by_category_or_uncategorized() {
-        let f = fixture("category-filter");
-        add_categories(&f);
+        // Uncategorized rows 4, 6 and 5 by amount, largest first; the second page of two.
+        let page = ids(&f, |q| {
+            q.uncategorized = Some(true);
+            (q.sort, q.direction) = (TransactionSort::Amount, SortDirection::Desc);
+            (q.page, q.page_size) = (1, 2);
+        });
+        assert_eq!(page, (vec![5], 3));
         assert_eq!(ids(&f, |q| q.category_id = Some(5)), (vec![2], 1));
-        assert_eq!(ids(&f, |q| q.category_id = Some(1)), (vec![3], 1));
-        assert_eq!(ids(&f, |q| q.category_id = Some(9)), (vec![], 0));
-        assert_eq!(
-            ids(&f, |q| q.uncategorized = Some(true)),
-            (vec![4, 5, 6], 3)
-        );
-        assert_eq!(ids(&f, |q| q.uncategorized = Some(false)).1, 6);
-        let both = ids(&f, |q| {
-            q.category_id = Some(4);
-            q.uncategorized = Some(false);
+        let searched = ids(&f, |q| {
+            q.search = Some("  coffee ".into());
+            q.from = Some("2026-10-02".into());
         });
-        assert_eq!(both, (vec![1], 1));
+        assert_eq!(searched, (vec![4], 1));
+        assert_eq!(ids(&f, |q| q.to = Some("2026-10-01".into())), (vec![1], 1));
     }
 
     #[test]
-    fn search_matches_notes() {
-        let f = fixture("note-search");
-        add_categories(&f);
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into()));
-        assert_eq!(search("birthday treat"), (vec![1], 1));
-        assert_eq!(search("SHARED"), (vec![3], 1));
-        // "0%" is literal: row 3's note and memo, row 5's description.
-        assert_eq!(search("0%"), (vec![3, 5], 2));
-        assert_eq!(search("rent"), (vec![3], 1));
-    }
-
-    #[test]
-    fn pages_with_total_of_all_matches() {
-        let f = fixture("paging");
-        let page = |page: u32| {
-            ids(&f, |q| {
-                q.page = page;
-                q.page_size = 4;
-            })
-        };
-        assert_eq!(page(0), (vec![1, 2, 3, 4], 6));
-        assert_eq!(page(1), (vec![5, 6], 6));
-        assert_eq!(page(2), (vec![], 6));
-        assert_eq!(page(u32::MAX), (vec![], 6));
-        let filtered = ids(&f, |q| {
-            q.search = Some("coffee".into());
-            q.page = 1;
-            q.page_size = 1;
-        });
-        assert_eq!(filtered, (vec![4], 2));
+    fn accepts_a_one_day_range_and_short_month_ends() {
+        assert!(validate_range(Some("2026-04-30"), Some("2026-04-30")).is_ok());
+        assert!(is_date("2026-02-28"));
     }
 
     #[test]

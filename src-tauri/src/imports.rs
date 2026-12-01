@@ -7,15 +7,15 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::{MutexGuard, PoisonError};
 
-use sqlx::{SqliteExecutor, SqlitePool};
+use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, BalanceCheck, Cents, CommitImportRequest, CsvMapping, CsvMappingNeeded,
-    CsvPreviewRow, ImportFormat, ImportRecord, ImportReview, ImportStep, ImportSummary,
-    ParsedStatement, ParsedTransaction, PendingImport, PendingStep, RevertImportRequest, ReviewRow,
-    SaveCsvLayoutRequest, SuspectedDuplicate,
+    AccountScope, AppError, AppState, BalanceCheck, Cents, CommitImportRequest, CsvMapping,
+    CsvMappingNeeded, CsvPreviewRow, ImportFormat, ImportRecord, ImportReview, ImportStep,
+    ImportSummary, ParsedStatement, ParsedTransaction, PendingImport, PendingStep,
+    RevertImportRequest, ReviewRow, SaveCsvLayoutRequest, SuspectedDuplicate,
 };
-use crate::{backup, csv_import, csv_layouts, nicknames, ofx, security};
+use crate::{backup, csv_import, csv_layouts, ledger, nicknames, ofx, security};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 /// Data rows shown while mapping a CSV.
@@ -93,7 +93,7 @@ pub async fn import_path(state: &AppState, path: &Path) -> Result<ImportStep, Ap
         return import_or_review(state, file_name, format, Some(layout.id), statement).await;
     }
     // Fails before the mapping dialog, so no layout is saved for a file that can't be imported.
-    checking_account(pool).await?;
+    checking_account(&mut *pool.acquire().await?).await?;
     let rows = csv_import::sample_rows(&text, PREVIEW_ROWS)?;
     *pending(state) = Some(PendingImport {
         file_name: file_name.clone(),
@@ -224,7 +224,7 @@ async fn import_or_review(
             statement.currency
         )));
     }
-    let account_id = checking_account(pool).await?;
+    let account_id = checking_account(&mut *pool.acquire().await?).await?;
     let pairs = suspects(pool, account_id, format, &statement).await?;
     if pairs.is_empty() {
         let summary =
@@ -249,12 +249,11 @@ async fn import_or_review(
     Ok(ImportStep::Review(review))
 }
 
-/// The checking account every import goes into.
-async fn checking_account(executor: impl SqliteExecutor<'_>) -> Result<i64, AppError> {
-    let (account_id,): (Option<i64>,) = sqlx::query_as("SELECT MIN(id) FROM accounts")
-        .fetch_one(executor)
-        .await?;
-    account_id.ok_or_else(|| AppError::NotFound("Add a checking account before importing.".into()))
+/// The checking account every import goes into: the ledger's account scope.
+async fn checking_account(conn: &mut SqliteConnection) -> Result<i64, AppError> {
+    ledger::account_scope(conn, AccountScope::Default)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Add a checking account before importing.".into()))
 }
 
 /// V3 exact dedupe against stored rows: the same FITID for the account, or, without one, the same
@@ -350,7 +349,7 @@ async fn import_statement(
     skip_rows: &[u32],
 ) -> Result<ImportSummary, AppError> {
     let mut tx = pool.begin().await?;
-    let account_id = checking_account(&mut *tx).await?;
+    let account_id = checking_account(&mut tx).await?;
     let import_id = sqlx::query(
         "INSERT INTO imports (account_id, file_name, format, ledger_balance_cents, balance_as_of, balance_check, \
          csv_layout_id, file_balance_check) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -923,6 +922,28 @@ mod tests {
                 other => panic!("expected an import error, got {other:?}"),
             }
             assert!(list(&state).await.unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn rows_go_into_the_lowest_id_account() {
+        let f = TestDb::new("imports-two-accounts");
+        f.account("Savings");
+        tauri::async_runtime::block_on(async {
+            let summary = import(
+                &f.state,
+                &statement(None, vec![row(Some("A"), "2026-10-01", 1, "X")]),
+            )
+            .await;
+            assert_eq!(counts(&summary), (1, 0));
+            let accounts: Vec<(i64,)> = sqlx::query_as(
+                "SELECT account_id FROM raw_transactions UNION ALL SELECT account_id FROM imports WHERE id = ?",
+            )
+            .bind(summary.import_id)
+            .fetch_all(&f.pool())
+            .await
+            .unwrap();
+            assert_eq!(accounts, [(1,), (1,)]);
         });
     }
 

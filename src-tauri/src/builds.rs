@@ -3,15 +3,15 @@
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
-use sqlx::{Row, SqlitePool};
+use sqlx::SqlitePool;
 
 use crate::categorize::{system_prompt, user_prompt};
 use crate::ollama;
 use crate::types::{
     AppError, AppState, BuildPlan, BuildPreview, BuildRequest, JobKind, JobOutcome, JobStatus,
-    ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
+    LedgerFilter, LedgerOrder, ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
 };
-use crate::{jobs, security};
+use crate::{jobs, ledger, security};
 
 fn gone() -> AppError {
     AppError::NotFound("That build no longer exists.".into())
@@ -46,35 +46,36 @@ async fn examples(
     pool: &SqlitePool,
     per_category: u32,
 ) -> Result<Vec<(PromptRow, String)>, AppError> {
-    let rows = sqlx::query(
-        "SELECT r.id, e.nickname, r.raw_description AS description, r.memo, r.amount_cents, \
-                r.bank_category, e.category_id, c.name AS category \
-         FROM effective_categories e \
-         JOIN raw_transactions r ON r.id = e.raw_transaction_id \
-         JOIN categories c ON c.id = e.category_id \
-         WHERE e.reviewed = 1 AND r.account_id = (SELECT MIN(id) FROM accounts) \
-         ORDER BY c.sort_order, c.id, r.posted_date DESC, r.id DESC",
+    let filter = LedgerFilter {
+        reviewed: Some(true),
+        ..LedgerFilter::default()
+    };
+    let rows = ledger::rows(
+        &mut *pool.acquire().await?,
+        &filter,
+        LedgerOrder::CategoryNewestFirst,
+        None,
     )
-    .fetch_all(pool)
     .await?;
     let mut picked = Vec::new();
-    let mut start = 0;
-    while start < rows.len() {
-        let category_id: i64 = rows[start].try_get("category_id")?;
-        let mut end = start;
-        while end < rows.len() && rows[end].try_get::<i64, _>("category_id")? == category_id {
-            end += 1;
+    let mut rows = rows.into_iter().peekable();
+    // A reviewed row is set by the user, a nickname or a reviewed model answer, so it has a category.
+    while let Some(first) = rows.next() {
+        let category_id = first.transaction.category_id;
+        let mut group = vec![first];
+        while let Some(row) = rows.next_if(|row| row.transaction.category_id == category_id) {
+            group.push(row);
         }
         let mut seen = HashSet::new();
         let (mut firsts, mut repeats) = (Vec::new(), Vec::new());
-        for row in &rows[start..end] {
-            let example: PromptRow = sqlx::FromRow::from_row(row)?;
+        for row in group {
+            let category = row.transaction.category.clone().unwrap_or_default();
+            let example = ledger::prompt_row(row);
             let key = example
                 .nickname
                 .as_deref()
                 .unwrap_or(&example.description)
                 .to_lowercase();
-            let category: String = row.try_get("category")?;
             if seen.insert(key) {
                 firsts.push((example, category));
             } else {
@@ -87,7 +88,6 @@ async fn examples(
                 .chain(repeats)
                 .take(per_category as usize),
         );
-        start = end;
     }
     Ok(picked)
 }
@@ -557,6 +557,46 @@ mod tests {
                 ("MART 2".to_string(), "Groceries".to_string()),
                 ("Model 3".to_string(), "Groceries".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn unreviewed_and_uncategorized_rows_are_never_examples() {
+        let f = fixture("unreviewed");
+        for id in [1, 2] {
+            f.row()
+                .id(id)
+                .date("2026-10-01")
+                .desc("Shop")
+                .original("o")
+                .insert();
+        }
+        f.exec(
+            "INSERT INTO transaction_categories (raw_transaction_id, model_category_id, model_reviewed) \
+             SELECT 1, id, 0 FROM categories WHERE name = 'Groceries'",
+        );
+        assert!(f.picked(5).is_empty());
+    }
+
+    #[test]
+    fn examples_come_from_the_checking_account_only() {
+        let f = fixture("accounts");
+        f.account("Savings");
+        f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
+        f.row()
+            .id(2)
+            .account(2)
+            .date("2026-10-02")
+            .amount(Cents::new(-1))
+            .desc("Elsewhere")
+            .insert();
+        f.exec(
+            "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
+             SELECT 2, id FROM categories WHERE name = 'Groceries'",
+        );
+        assert_eq!(
+            f.picked(5),
+            [("Corner Shop".to_string(), "Groceries".to_string())]
         );
     }
 

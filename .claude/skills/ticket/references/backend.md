@@ -6,6 +6,7 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 - `lib.rs` `setup` puts `db::connect` in `AppState` (`types/state.rs`): `db` (a `RwLock` a restore swaps), `session` (data key once unlocked), `pending_import`, `backup`. Startup never panics over the database; the UI shows the error.
 - Commands are registered in `generate_handler!`. `commands.rs` holds thin `#[tauri::command]` wrappers over plain functions; queries live in `db.rs` or the domain module.
 - `pub` only if another module calls it.
+- Read transactions with their effective categories only through the ledger (`ledger.rs`: `rows`, `totals`, `count` under one `LedgerFilter`); the account a read or import covers comes only from `ledger::account_scope`. Single-row category lookups stay in their modules.
 - Domain types go in `types/<domain>.rs`, re-exported from `types/mod.rs`.
 - App version lives only in `src-tauri/Cargo.toml` (and `package.json`); `tauri.conf.json` has none.
 - New or changed command, request, response or `AppError` → `/add-command`.

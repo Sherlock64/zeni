@@ -24,6 +24,7 @@ flowchart LR
       Accounts["accounts.rs"]
       Import["Import pipeline<br/>ofx.rs, csv_import.rs, csv_layouts.rs,<br/>imports.rs, nicknames.rs"]
       Tx["transactions.rs"]
+      Ledger["ledger.rs<br/>transaction reads, account scope"]
       Backup["backup.rs"]
       Cat["Categories<br/>categories.rs, overlay.rs, review.rs,<br/>spending.rs"]
       Jobs["jobs.rs<br/>one job slot (AppState.jobs)"]
@@ -37,6 +38,7 @@ flowchart LR
       Backup -- "stop_and_wait" --> Jobs
       Security --> Crypto & Keyring
       Accounts --> Crypto
+      Tx & Cat & Run & Import --> Ledger
     end
     Cmds -- "invoke (IPC)" --> Wrappers
   end
@@ -49,7 +51,7 @@ flowchart LR
   end
   Oll --> OL
   Updates --> GH
-  Accounts & Import & Tx & Security & Cat & Run --> DB
+  Accounts & Import & Tx & Security & Cat & Run & Ledger --> DB
   Keyring --> OSK
   Backup --> BK
   Start --> Backup
