@@ -561,6 +561,28 @@ mod tests {
     }
 
     #[test]
+    fn examples_come_from_the_checking_account_only() {
+        let f = fixture("accounts");
+        f.account("Savings");
+        f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
+        f.row()
+            .id(2)
+            .account(2)
+            .date("2026-10-02")
+            .amount(Cents::new(-1))
+            .desc("Elsewhere")
+            .insert();
+        f.exec(
+            "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
+             SELECT 2, id FROM categories WHERE name = 'Groceries'",
+        );
+        assert_eq!(
+            f.picked(5),
+            [("Corner Shop".to_string(), "Groceries".to_string())]
+        );
+    }
+
+    #[test]
     fn build_is_refused_without_a_base_model_or_examples() {
         let f = fixture("refused");
         assert_eq!(

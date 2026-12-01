@@ -927,6 +927,28 @@ mod tests {
     }
 
     #[test]
+    fn rows_go_into_the_lowest_id_account() {
+        let f = TestDb::new("imports-two-accounts");
+        f.account("Savings");
+        tauri::async_runtime::block_on(async {
+            let summary = import(
+                &f.state,
+                &statement(None, vec![row(Some("A"), "2026-10-01", 1, "X")]),
+            )
+            .await;
+            assert_eq!(counts(&summary), (1, 0));
+            let accounts: Vec<(i64,)> = sqlx::query_as(
+                "SELECT account_id FROM raw_transactions UNION ALL SELECT account_id FROM imports WHERE id = ?",
+            )
+            .bind(summary.import_id)
+            .fetch_all(&f.pool())
+            .await
+            .unwrap();
+            assert_eq!(accounts, [(1,), (1,)]);
+        });
+    }
+
+    #[test]
     fn import_path_checks_extension_size_and_readability() {
         let TestDb { state, dir, .. } = TestDb::new("imports-path");
         tauri::async_runtime::block_on(async {
