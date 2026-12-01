@@ -670,7 +670,8 @@ mod tests {
 
     #[test]
     fn pure_match_precedence_table() {
-        let cases: Vec<(Vec<Rule>, &str, Option<&str>, Option<i64>)> = vec![
+        type Case<'a> = (Vec<Rule>, &'a str, Option<&'a str>, Option<i64>);
+        let cases: Vec<Case> = vec![
             (
                 vec![
                     rule(1, Regex, Description, "amazon.*"),
