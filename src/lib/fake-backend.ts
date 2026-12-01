@@ -14,7 +14,10 @@ import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryReque
 import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameRequest";
 import type { DeleteNicknameRuleRequest } from "@/types/bindings/DeleteNicknameRuleRequest";
 import type { DeleteCsvLayoutRequest } from "@/types/bindings/DeleteCsvLayoutRequest";
+import type { CommitImportRequest } from "@/types/bindings/CommitImportRequest";
 import type { ImportRecord } from "@/types/bindings/ImportRecord";
+import type { ImportStep } from "@/types/bindings/ImportStep";
+import type { ImportSummary } from "@/types/bindings/ImportSummary";
 import type { JobStatus } from "@/types/bindings/JobStatus";
 import type { MarkReviewedRequest } from "@/types/bindings/MarkReviewedRequest";
 import type { ModelBuild } from "@/types/bindings/ModelBuild";
@@ -30,6 +33,7 @@ import type { RestoreBackupRequest } from "@/types/bindings/RestoreBackupRequest
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RevertImportRequest } from "@/types/bindings/RevertImportRequest";
 import type { SaveNicknameRuleRequest } from "@/types/bindings/SaveNicknameRuleRequest";
+import type { SaveCsvLayoutRequest } from "@/types/bindings/SaveCsvLayoutRequest";
 import type { SecurityStatus } from "@/types/bindings/SecurityStatus";
 import type { SetAllowOverWindowRequest } from "@/types/bindings/SetAllowOverWindowRequest";
 import type { SetAutoCategorizeRequest } from "@/types/bindings/SetAutoCategorizeRequest";
@@ -99,6 +103,16 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
     state.review_groups = groups.filter((g) => g.rows.length > 0);
     state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
+  };
+  // The headers of the CSV waiting for a layout.
+  let pendingHeaders: string[] = [];
+  const imported = (step: ImportStep | null) => {
+    if (step?.step === "imported") {
+      const { importId, fileName, format, added, ledgerBalanceCents, expectedBalanceCents, balanceCheck, fileBalanceCheck } = step.data;
+      const record: ImportRecord = { id: importId, fileName, format, importedAt: "2026-11-15 14:00:00", accountId: 1, rowCount: added, ledgerBalanceCents, balanceAsOf: "2026-10-31", expectedBalanceCents, balanceCheck, fileBalanceCheck };
+      state.list_imports = [record, ...get<ImportRecord[]>("list_imports").filter((i) => i.id !== importId)];
+    }
+    return step;
   };
   const startJob = (command: string) => (state.job_status = state[command]);
 
@@ -209,6 +223,22 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     delete_csv_layout: (request: DeleteCsvLayoutRequest) => {
       state.list_csv_layouts = get<CsvLayout[]>("list_csv_layouts").filter((l) => l.id !== request.layoutId);
       return null;
+    },
+    // An import that stores rows lands in the history; a CSV that needs a layout waits with its headers.
+    import_file: () => {
+      const step = get<ImportStep | null>("import_file");
+      pendingHeaders = step?.step === "needsMapping" ? step.data.headers : [];
+      return imported(step);
+    },
+    save_csv_layout: (request: SaveCsvLayoutRequest) => {
+      const layouts = get<CsvLayout[]>("list_csv_layouts");
+      const headers = pendingHeaders.map((header) => header.toLowerCase());
+      state.list_csv_layouts = [...layouts, { id: nextId(layouts), name: request.name.trim(), headers, mapping: request.mapping }];
+      return imported(get<ImportStep>("save_csv_layout"));
+    },
+    commit_import: (request: CommitImportRequest) => {
+      const summary = { ...get<ImportSummary>("commit_import"), reviewSkipped: request.skipRows.length };
+      return (imported({ step: "imported", data: summary }) as { data: ImportSummary }).data;
     },
     revert_import: (request: RevertImportRequest) => {
       state.list_imports = get<ImportRecord[]>("list_imports").filter((i) => i.id !== request.importId);
