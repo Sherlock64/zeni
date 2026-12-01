@@ -5,10 +5,21 @@ description: Take one Zeni GitHub issue from spec to an open PR in this session.
 
 # /ticket <n>
 
-You own issue #<n> from start to PR. One session, no handoffs.
-State lives on GitHub only: the issue, its labels, the PR.
+You own issue #<n> from start to PR. One session per stretch of work; hand off only via a checkpoint (below).
+State lives on GitHub only: the issue, its labels, the PR, checkpoint comments.
+
+## Checkpoint
+- When: plan done, build done, PR open, and whenever context passes ~200k tokens.
+- Push the branch, then post one comment on the PR (on the issue if no PR yet), headed `/ticket checkpoint`: step reached, done, left, decisions.
+- Over ~200k → checkpoint, stop, say "Resume with /ticket <n> in a fresh session".
+- Watching the PR (step 5) runs best fresh: past the budget once the PR is open → checkpoint and hand off; don't turn on Auto-fix.
+
+## Keep output out of context
+- `check.sh task`, `check.sh integration` and `cargo mutants` run in a subagent that returns only pass/fail, score/counts and the first failure verbatim.
+- Same mechanical edit across ~5+ files → subagents in batches, each given the pattern and its file list; you review `git diff --stat` and spot-check.
 
 ## 0. Load
+- Resume: a `t<n>-…` branch or an open PR for #<n> exists → read the PR body and the latest `/ticket checkpoint` comment, check out that branch in a single worktree, continue at the step it names. Never redo finished steps.
 - Read issue #<n> and its parent epic, if it has one. The acceptance criteria are the contract.
 - If it has no acceptance criteria → comment "Needs acceptance criteria", label `state:needs-human`, stop.
 - Branch `t<n>-<word>` from latest `origin/main`.
@@ -21,6 +32,7 @@ State lives on GitHub only: the issue, its labels, the PR.
   a new dependency, or changing an existing setting's behaviour.
   Unattended run → don't build; post the plan as a comment, label `state:needs-human`, stop.
 - Otherwise state the plan in 5 lines or fewer and go.
+- More than ~15 files → say so in the plan and prefer batches via subagents. Unattended run → comment suggesting a split, label `state:needs-human`, stop.
 
 ## 2. Build
 - Read `references/<area>.md` (backend, database, pipeline, ui) for each area you touch, and nothing else up front. Docs-only changes need none.
