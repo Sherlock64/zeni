@@ -45,6 +45,7 @@ import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
 import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
+import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { UnlockRequest } from "@/types/bindings/UnlockRequest";
 import type { UpdateCategoryRequest } from "@/types/bindings/UpdateCategoryRequest";
 import type { UpdateCsvLayoutRequest } from "@/types/bindings/UpdateCsvLayoutRequest";
@@ -230,6 +231,27 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return file;
     },
 
+    // Filters, sorts and pages the stored rows like the backend. A stored total above the row count stands for
+    // rows the fixtures leave out, so an unfiltered list keeps it.
+    list_transactions: (query: TransactionQuery) => {
+      const { rows, total } = page();
+      const search = query.search?.toLowerCase();
+      const matches = rows.filter(
+        (row) =>
+          (!query.from || row.postedDate >= query.from) &&
+          (!query.to || row.postedDate <= query.to) &&
+          (!search || [row.description, row.memo, row.nickname].some((text) => text?.toLowerCase().includes(search))) &&
+          (query.categoryId === undefined || row.categoryId === query.categoryId) &&
+          (!query.uncategorized || row.categoryId === null),
+      );
+      const key = (row: TransactionPage["rows"][number]) =>
+        query.sort === "amount" ? row.amountCents : query.sort === "description" ? (row.nickname ?? row.description).toLowerCase() : row.postedDate;
+      const sign = query.direction === "asc" ? 1 : -1;
+      matches.sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : sign * (a.id - b.id)));
+      const filtered = query.from || query.to || search || query.categoryId !== undefined || query.uncategorized;
+      const start = query.page * query.pageSize;
+      return { rows: matches.slice(start, start + query.pageSize), total: filtered ? matches.length : Math.max(total, rows.length) };
+    },
     set_transaction_category: (request: SetTransactionCategoryRequest) => {
       setRows([request.transactionId], () => ({ categoryId: request.categoryId, note: request.note }));
       return null;
