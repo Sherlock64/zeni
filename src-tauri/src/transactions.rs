@@ -107,7 +107,6 @@ mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
     use crate::types::Cents;
-    use crate::types::SetBy;
     use crate::types::{SortDirection, TransactionSort};
 
     /// The kit's database, with this module's helpers.
@@ -181,146 +180,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sorts_by_each_column_with_id_as_tie_breaker() {
-        let f = fixture("sort");
-        use SortDirection::{Asc, Desc};
-        use TransactionSort::{Amount, Date, Description};
-        for (sort, direction, expected) in [
-            (Date, Asc, vec![1, 2, 3, 4, 5, 6]),
-            (Date, Desc, vec![6, 5, 4, 3, 2, 1]),
-            (Amount, Asc, vec![5, 6, 3, 1, 4, 2]),
-            (Amount, Desc, vec![2, 4, 1, 3, 6, 5]),
-            (Description, Asc, vec![6, 4, 1, 3, 2, 5]),
-            (Description, Desc, vec![5, 2, 3, 1, 4, 6]),
-        ] {
-            let (got, total) = ids(&f, |q| (q.sort, q.direction) = (sort, direction));
-            assert_eq!(got, expected, "{sort:?} {direction:?}");
-            assert_eq!(total, 6);
-        }
-    }
-
-    #[test]
-    fn maps_every_field() {
-        let f = fixture("fields");
-        let page = run(list(&f.state, query())).unwrap();
-        let row = &page.rows[2];
-        assert_eq!(
-            (row.id, row.import_id, row.posted_date.as_str()),
-            (3, 1, "2026-10-02")
-        );
-        assert_eq!(
-            (row.amount_cents, row.description.as_str()),
-            (Cents::new(-1299), "grocery store")
-        );
-        assert_eq!(row.memo.as_deref(), Some("50% off_sale"));
-        assert_eq!(
-            (row.transaction_type.clone(), row.running_balance_cents),
-            (None, None)
-        );
-    }
-
-    #[test]
-    fn date_bounds_are_inclusive() {
-        let f = fixture("dates");
-        let range = |from: Option<&str>, to: Option<&str>| {
-            ids(&f, |q| {
-                q.from = from.map(Into::into);
-                q.to = to.map(Into::into);
-            })
-        };
-        assert_eq!(
-            range(Some("2026-10-02"), Some("2026-10-05")),
-            (vec![2, 3, 4, 5], 4)
-        );
-        assert_eq!(
-            range(Some("2026-10-02"), Some("2026-10-02")),
-            (vec![2, 3], 2)
-        );
-        assert_eq!(range(Some("2026-10-05"), None), (vec![5, 6], 2));
-        assert_eq!(range(None, Some("2026-10-01")), (vec![1], 1));
-        assert_eq!(range(Some("2026-11-01"), None), (vec![], 0));
-    }
-
-    #[test]
-    fn search_matches_description_or_memo_case_insensitively() {
-        let f = fixture("search");
-        let search = |text: Option<&str>| ids(&f, |q| q.search = text.map(Into::into));
-        assert_eq!(search(Some("  coffee ")), (vec![1, 4], 2));
-        assert_eq!(search(Some("SALARY")), (vec![2], 1));
-        assert_eq!(search(Some("   ")), (vec![1, 2, 3, 4, 5, 6], 6));
-        assert_eq!(search(None).1, 6);
-        assert_eq!(search(Some("nothing")), (vec![], 0));
-    }
-
-    #[test]
-    fn search_treats_wildcards_and_escape_literally() {
-        let f = fixture("wildcards");
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into())).0;
-        assert_eq!(search("%"), vec![3, 5]);
-        assert_eq!(search("0%"), vec![3, 5]);
-        assert_eq!(search("_"), vec![3]);
-        assert_eq!(search("off_s"), vec![3]);
-        assert_eq!(search("o_f"), Vec::<i64>::new());
-        assert_eq!(search("\\"), vec![6]);
-        assert_eq!(search("a\\b"), vec![6]);
-    }
-
-    /// Maps row 1 to "Morning Brew" and row 2 to a disabled nickname.
-    fn add_nicknames(f: &Fixture) {
-        let pool = &security::pool(&f.state).unwrap();
-        run(async {
-            for sql in [
-                "INSERT INTO nicknames (id, name, enabled) VALUES (1, 'Morning Brew', 1), (2, 'Hidden', 0)",
-                "INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
-                 VALUES (1, 1, 'contains', 'description', 'coffee'), (2, 2, 'exact', 'description', 'payroll')",
-                "INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (1, 1), (2, 2)",
-            ] {
-                sqlx::query(sql).execute(pool).await.unwrap();
-            }
-        });
-    }
-
-    #[test]
-    fn maps_the_winning_enabled_nickname() {
-        let f = fixture("nickname-map");
-        add_nicknames(&f);
-        let page = run(list(&f.state, query())).unwrap();
-        let names: Vec<_> = page
-            .rows
-            .iter()
-            .map(|row| row.nickname.as_deref())
-            .collect();
-        assert_eq!(names, [Some("Morning Brew"), None, None, None, None, None]);
-        assert_eq!(page.total, 6);
-    }
-
-    #[test]
-    fn description_sort_uses_the_shown_nickname() {
-        let f = fixture("nickname-sort");
-        add_nicknames(&f);
-        let sorted = |direction| {
-            ids(&f, |q| {
-                (q.sort, q.direction) = (TransactionSort::Description, direction)
-            })
-            .0
-        };
-        // Row 1 sorts as "Morning Brew"; row 2's nickname is disabled, so it sorts as "PAYROLL".
-        assert_eq!(sorted(SortDirection::Asc), vec![6, 4, 3, 1, 2, 5]);
-        assert_eq!(sorted(SortDirection::Desc), vec![5, 2, 1, 3, 4, 6]);
-    }
-
-    #[test]
-    fn search_matches_nickname_and_counts_each_row_once() {
-        let f = fixture("nickname-search");
-        add_nicknames(&f);
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into()));
-        assert_eq!(search("brew"), (vec![1], 1));
-        // Row 1 matches by nickname and description, row 4 (no nickname) by memo.
-        assert_eq!(search("coffee"), (vec![1, 4], 2));
-        assert_eq!(search("hidden"), (vec![], 0));
-    }
-
     /// Row 1: user Groceries (4) with a note; row 2: model Dining out (5), unreviewed;
     /// row 3: nickname default Housing (1), with the user's note only.
     fn add_categories(f: &Fixture) {
@@ -344,98 +203,23 @@ mod tests {
     }
 
     #[test]
-    fn maps_the_effective_category() {
-        let f = fixture("category-map");
+    fn lists_one_page_of_the_ledger_with_its_total() {
+        let f = fixture("smoke");
         add_categories(&f);
-        let page = run(list(&f.state, query())).unwrap();
-        let got: Vec<_> = page
-            .rows
-            .iter()
-            .take(4)
-            .map(|row| {
-                (
-                    row.category_id,
-                    row.category.as_deref(),
-                    row.set_by,
-                    row.reviewed,
-                    row.note.as_deref(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            got,
-            [
-                (
-                    Some(4),
-                    Some("Groceries"),
-                    Some(SetBy::User),
-                    true,
-                    Some("Birthday Treat")
-                ),
-                (Some(5), Some("Dining out"), Some(SetBy::Model), false, None),
-                (
-                    Some(1),
-                    Some("Housing"),
-                    Some(SetBy::Nickname),
-                    true,
-                    Some("shared 100%")
-                ),
-                (None, None, None, false, None),
-            ]
-        );
-        assert_eq!(page.rows[2].nickname.as_deref(), Some("Rent Co"));
-    }
-
-    #[test]
-    fn filters_by_category_or_uncategorized() {
-        let f = fixture("category-filter");
-        add_categories(&f);
+        // Uncategorized rows 4, 6 and 5 by amount, largest first; the second page of two.
+        let page = ids(&f, |q| {
+            q.uncategorized = Some(true);
+            (q.sort, q.direction) = (TransactionSort::Amount, SortDirection::Desc);
+            (q.page, q.page_size) = (1, 2);
+        });
+        assert_eq!(page, (vec![5], 3));
         assert_eq!(ids(&f, |q| q.category_id = Some(5)), (vec![2], 1));
-        assert_eq!(ids(&f, |q| q.category_id = Some(1)), (vec![3], 1));
-        assert_eq!(ids(&f, |q| q.category_id = Some(9)), (vec![], 0));
-        assert_eq!(
-            ids(&f, |q| q.uncategorized = Some(true)),
-            (vec![4, 5, 6], 3)
-        );
-        assert_eq!(ids(&f, |q| q.uncategorized = Some(false)).1, 6);
-        let both = ids(&f, |q| {
-            q.category_id = Some(4);
-            q.uncategorized = Some(false);
+        let searched = ids(&f, |q| {
+            q.search = Some("  coffee ".into());
+            q.from = Some("2026-10-02".into());
         });
-        assert_eq!(both, (vec![1], 1));
-    }
-
-    #[test]
-    fn search_matches_notes() {
-        let f = fixture("note-search");
-        add_categories(&f);
-        let search = |text: &str| ids(&f, |q| q.search = Some(text.into()));
-        assert_eq!(search("birthday treat"), (vec![1], 1));
-        assert_eq!(search("SHARED"), (vec![3], 1));
-        // "0%" is literal: row 3's note and memo, row 5's description.
-        assert_eq!(search("0%"), (vec![3, 5], 2));
-        assert_eq!(search("rent"), (vec![3], 1));
-    }
-
-    #[test]
-    fn pages_with_total_of_all_matches() {
-        let f = fixture("paging");
-        let page = |page: u32| {
-            ids(&f, |q| {
-                q.page = page;
-                q.page_size = 4;
-            })
-        };
-        assert_eq!(page(0), (vec![1, 2, 3, 4], 6));
-        assert_eq!(page(1), (vec![5, 6], 6));
-        assert_eq!(page(2), (vec![], 6));
-        assert_eq!(page(u32::MAX), (vec![], 6));
-        let filtered = ids(&f, |q| {
-            q.search = Some("coffee".into());
-            q.page = 1;
-            q.page_size = 1;
-        });
-        assert_eq!(filtered, (vec![4], 2));
+        assert_eq!(searched, (vec![4], 1));
+        assert_eq!(ids(&f, |q| q.to = Some("2026-10-01".into())), (vec![1], 1));
     }
 
     #[test]

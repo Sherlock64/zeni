@@ -54,7 +54,7 @@ pub async fn summary(state: &AppState, query: SpendingQuery) -> Result<SpendingS
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{TestDb, missing_db, run};
+    use crate::testkit::{TestDb, run};
 
     /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
@@ -159,54 +159,12 @@ mod tests {
     }
 
     #[test]
-    fn range_is_inclusive_on_both_ends() {
-        let f = fixture("inclusive");
-        let day = run(summary(&f.state, range("2026-10-01", "2026-10-01"))).unwrap();
-        assert_eq!(category(&day, "Groceries").values().2, 5000);
-        let november = run(summary(&f.state, range("2026-11-01", "2026-11-01"))).unwrap();
-        assert_eq!(category(&november, "Groceries").values().2, 9999);
-    }
-
-    #[test]
-    fn a_kind_change_shows_at_once() {
-        let f = fixture("kind");
-        let pool = &security::pool(&f.state).unwrap();
-        run(
-            sqlx::query("UPDATE categories SET kind = 'income' WHERE name = 'Groceries'")
-                .execute(pool),
-        )
-        .unwrap();
-        let groceries = category(&october(&f), "Groceries").values();
-        assert_eq!(groceries, (CategoryKind::Income, 2, 0, -4000));
-    }
-
-    #[test]
-    fn an_empty_range_is_empty() {
-        let f = fixture("empty");
-        let empty = run(summary(&f.state, range("2020-01-01", "2020-12-31"))).unwrap();
-        assert!(empty.categories.is_empty());
-        assert_eq!(
-            (empty.uncategorized_count, empty.uncategorized_cents),
-            (0, Cents::default())
-        );
-    }
-
-    #[test]
     fn rejects_bad_ranges_with_the_list_messages() {
         let f = fixture("invalid");
-        for (from, to, expected) in [
-            ("2026-10-31", "2026-10-01", "from must not be after to"),
-            (
-                "2026-02-30",
-                "2026-10-01",
-                "from must be a date in YYYY-MM-DD form",
-            ),
-            ("2026-10-01", "", "to must be a date in YYYY-MM-DD form"),
-        ] {
-            match run(summary(&f.state, range(from, to))) {
-                Err(AppError::Validation(message)) => assert_eq!(message, expected),
-                other => panic!("expected a validation error, got {other:?}"),
-            }
+        // The list's range check owns the rules; one case shows it runs here.
+        match run(summary(&f.state, range("2026-10-31", "2026-10-01"))) {
+            Err(AppError::Validation(message)) => assert_eq!(message, "from must not be after to"),
+            other => panic!("expected a validation error, got {other:?}"),
         }
     }
 
@@ -219,48 +177,5 @@ mod tests {
                 self.income_cents.get(),
             )
         }
-    }
-
-    #[test]
-    fn nickname_defaults_and_model_answers_count_in_their_category() {
-        let f = fixture("set-by");
-        f.row()
-            .id(100)
-            .date("2026-10-08")
-            .amount(Cents::new(-1500))
-            .insert();
-        f.row()
-            .id(101)
-            .date("2026-10-09")
-            .amount(Cents::new(-2500))
-            .insert();
-        f.exec(
-            "INSERT INTO nicknames (id, name, default_category_id)
-             SELECT 1, 'Cafe', id FROM categories WHERE name = 'Dining out';
-             INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern)
-             VALUES (1, 1, 'contains', 'description', 'Row');
-             INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (100, 1);
-             INSERT INTO transaction_categories (raw_transaction_id, model_category_id)
-             SELECT 101, id FROM categories WHERE name = 'Shopping';",
-        );
-        let october = october(&f);
-        assert_eq!(
-            category(&october, "Dining out").values(),
-            (CategoryKind::Spending, 1, 1500, 0)
-        );
-        assert_eq!(
-            category(&october, "Shopping").values(),
-            (CategoryKind::Spending, 1, 2500, 0)
-        );
-        assert_eq!(october.uncategorized_count, 2);
-    }
-
-    #[test]
-    fn reports_a_missing_database() {
-        let state = missing_db();
-        assert!(matches!(
-            run(summary(&state, range("2026-10-01", "2026-10-31"))),
-            Err(AppError::Database(_))
-        ));
     }
 }

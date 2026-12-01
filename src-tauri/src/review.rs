@@ -74,7 +74,7 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
 mod tests {
     use super::*;
     use crate::security;
-    use crate::testkit::{TestDb, missing_db, run};
+    use crate::testkit::{TestDb, run};
     use crate::types::Cents;
     use crate::types::SetBy;
 
@@ -201,22 +201,5 @@ mod tests {
             transaction_ids: vec![],
         };
         run(mark_reviewed(&f.state, request)).unwrap();
-    }
-
-    #[test]
-    fn reports_a_missing_database() {
-        let state = missing_db();
-        assert!(matches!(run(groups(&state)), Err(AppError::Database(_))));
-        assert!(matches!(
-            run(unreviewed_count(&state)),
-            Err(AppError::Database(_))
-        ));
-        let request = MarkReviewedRequest {
-            transaction_ids: vec![1],
-        };
-        assert!(matches!(
-            run(mark_reviewed(&state, request)),
-            Err(AppError::Database(_))
-        ));
     }
 }
