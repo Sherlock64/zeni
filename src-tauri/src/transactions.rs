@@ -223,6 +223,11 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_one_day_range_in_a_thirty_day_month() {
+        assert!(validate_range(Some("2026-04-30"), Some("2026-04-30")).is_ok());
+    }
+
+    #[test]
     fn rejects_invalid_queries() {
         let size = "pageSize must be 1 to 200";
         assert_eq!(error(|q| q.page_size = 0), size);

@@ -202,4 +202,15 @@ mod tests {
         };
         run(mark_reviewed(&f.state, request)).unwrap();
     }
+
+    #[test]
+    fn uncategorized_rows_are_not_reviewed() {
+        let f = fixture("uncategorized");
+        f.row()
+            .date("2026-10-07")
+            .desc("Plain")
+            .original("x")
+            .insert();
+        assert_eq!(run(unreviewed_count(&f.state)).unwrap(), 3);
+    }
 }

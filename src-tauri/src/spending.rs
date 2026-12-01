@@ -67,7 +67,7 @@ mod tests {
     }
 
     /// (account_id, posted_date, amount_cents, category name or uncategorized).
-    const ROWS: [(i64, &str, i64, Option<&str>); 9] = [
+    const ROWS: [(i64, &str, i64, Option<&str>); 10] = [
         (1, "2026-10-01", -5000, Some("Groceries")),
         (1, "2026-10-02", 1000, Some("Groceries")),
         (1, "2026-10-03", 300000, Some("Paycheck")),
@@ -75,7 +75,8 @@ mod tests {
         (1, "2026-10-05", -50000, Some("Savings transfer")),
         (1, "2026-10-06", -700, None),
         (1, "2026-10-07", -300, None),
-        // Outside the range.
+        // Outside the range on both sides.
+        (1, "2026-09-30", -8888, Some("Groceries")),
         (1, "2026-11-01", -9999, Some("Groceries")),
         // Another account never counts.
         (2, "2026-10-03", -12345, Some("Groceries")),

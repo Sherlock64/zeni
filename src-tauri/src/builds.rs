@@ -561,6 +561,24 @@ mod tests {
     }
 
     #[test]
+    fn unreviewed_and_uncategorized_rows_are_never_examples() {
+        let f = fixture("unreviewed");
+        for id in [1, 2] {
+            f.row()
+                .id(id)
+                .date("2026-10-01")
+                .desc("Shop")
+                .original("o")
+                .insert();
+        }
+        f.exec(
+            "INSERT INTO transaction_categories (raw_transaction_id, model_category_id, model_reviewed) \
+             SELECT 1, id, 0 FROM categories WHERE name = 'Groceries'",
+        );
+        assert!(f.picked(5).is_empty());
+    }
+
+    #[test]
     fn examples_come_from_the_checking_account_only() {
         let f = fixture("accounts");
         f.account("Savings");
