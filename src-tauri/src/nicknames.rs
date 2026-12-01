@@ -52,8 +52,6 @@ impl Rule {
     }
 }
 
-/// Pure: the winning rule id for each row that has one, in row order. Precedence: mode, then
-/// longer pattern, then older (lower id) rule.
 fn match_rows(rules: &[Rule], rows: &[(i64, String, Option<String>)]) -> Vec<(i64, i64)> {
     let mut sorted: Vec<&Rule> = rules.iter().collect();
     sorted.sort_by_key(|r| (mode_rank(r.mode), std::cmp::Reverse(r.pattern_len), r.id));
@@ -67,7 +65,6 @@ fn match_rows(rules: &[Rule], rows: &[(i64, String, Option<String>)]) -> Vec<(i6
         .collect()
 }
 
-/// Days since 1970-01-01 for an ISO `YYYY-MM-DD` date (proleptic Gregorian).
 fn days_from_iso(date: &str) -> Option<i64> {
     let mut parts = date.split('-').map(|p| p.parse::<i64>().ok());
     let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
@@ -81,7 +78,6 @@ fn days_from_iso(date: &str) -> Option<i64> {
     Some(era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468)
 }
 
-/// Pure: a nickname is stale unless exempt or its last match is within `days` of the newest row.
 fn is_stale(last_matched: Option<&str>, newest: Option<&str>, days: u32, exempt: bool) -> bool {
     if exempt {
         return false;
@@ -161,7 +157,6 @@ async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<
         .ok_or_else(|| AppError::NotFound("That category no longer exists.".into()))
 }
 
-/// Compiled rules of enabled nicknames.
 async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppError> {
     let rows: Vec<(i64, MatchMode, MatchField, String)> = sqlx::query_as(
         "SELECT r.id, r.mode, r.field, r.pattern FROM nickname_rules r \
@@ -675,7 +670,6 @@ mod tests {
 
     #[test]
     fn pure_match_precedence_table() {
-        // (rules, description, memo, winning rule id)
         let cases: Vec<(Vec<Rule>, &str, Option<&str>, Option<i64>)> = vec![
             (
                 vec![
@@ -750,7 +744,6 @@ mod tests {
 
     #[test]
     fn pure_stale_boundaries() {
-        // (last, newest, days, exempt, stale)
         let cases = [
             (None, Some("2026-10-31"), 90, false, true),
             (None, None, 90, false, true),
