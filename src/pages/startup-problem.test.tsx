@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useStartupStatus } from "@/hooks/use-startup-status";
 import { StartupProblemPage } from "@/pages/startup-problem";
-import { backend, renderWithClient } from "@/test-setup";
+import { backend, deferred, renderWithClient } from "@/test-setup";
 import type { ContinueStartupRequest } from "@/types/bindings/ContinueStartupRequest";
 import type { StartupStatus } from "@/types/bindings/StartupStatus";
 
@@ -45,10 +45,10 @@ test("shows the failed backup's reason with Retry and Continue without backup", 
 });
 
 test("Retry asks again with a backup, ignores repeat presses, and stores the new status", async () => {
-  let resolve!: (value: StartupStatus) => void;
+  const answer = deferred<StartupStatus>();
   backend.on("continue_startup", (request: ContinueStartupRequest) => {
     continued.push(request.withoutBackup ? "without backup" : "with backup");
-    return new Promise((r) => (resolve = r));
+    return answer.promise;
   });
   renderPage(backupFailed);
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
@@ -59,7 +59,7 @@ test("Retry asks again with a backup, ignores repeat presses, and stores the new
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(continued).toEqual(["with backup"]);
 
-  resolve({ state: "ready" });
+  answer.resolve({ state: "ready" });
   await waitFor(() => expect(gate()).toBe("ready"));
 });
 

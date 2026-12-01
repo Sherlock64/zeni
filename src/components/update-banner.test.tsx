@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { UpdateBanner } from "@/components/update-banner";
-import { backend, renderWithClient } from "@/test-setup";
+import { backend, deferred, renderWithClient } from "@/test-setup";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
@@ -21,14 +21,14 @@ function renderBanner() {
 }
 
 test("announces the banner in a status region mounted before the status resolves", async () => {
-  let resolve!: (value: UpdateStatus) => void;
-  backend.on("update_status", () => new Promise((r) => (resolve = r)));
+  const answer = deferred<UpdateStatus>();
+  backend.on("update_status", () => answer.promise);
   renderBanner();
   const region = screen.getByRole("status");
   expect(region.textContent).toBe("");
   expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
 
-  resolve(newer);
+  answer.resolve(newer);
   await waitFor(() => expect(region.textContent).toBe("Zeni 7.1.0 is available"));
   expect(screen.getByRole("button", { name: "Download Zeni 7.1.0 (opens in your browser)" })).toBeTruthy();
 });
@@ -57,12 +57,7 @@ test("Download opens the release page", async () => {
 });
 
 test("Dismiss hides the banner once, ignoring repeat presses, and focuses the page heading", async () => {
-  let resolve!: () => void;
-  backend.on("dismiss_update", async () => {
-    await new Promise<void>((r) => (resolve = r));
-    backend.set("update_status", none);
-    return none;
-  });
+  const release = backend.hold("dismiss_update");
   renderBanner();
   const dismiss = await screen.findByRole("button", { name: "Dismiss" });
   fireEvent.click(dismiss);
@@ -70,7 +65,7 @@ test("Dismiss hides the banner once, ignoring repeat presses, and focuses the pa
   fireEvent.click(dismiss);
   expect(screen.getByText("Zeni 7.1.0 is available", { selector: "p:not([role])" })).toBeTruthy();
 
-  resolve();
+  release();
   await waitFor(() => expect(screen.queryByText("Zeni 7.1.0 is available")).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Transactions" }));
 });

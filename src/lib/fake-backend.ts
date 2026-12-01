@@ -30,7 +30,12 @@ import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RevertImportRequest } from "@/types/bindings/RevertImportRequest";
 import type { SaveNicknameRuleRequest } from "@/types/bindings/SaveNicknameRuleRequest";
 import type { SecurityStatus } from "@/types/bindings/SecurityStatus";
+import type { SetAllowOverWindowRequest } from "@/types/bindings/SetAllowOverWindowRequest";
+import type { SetAutoCategorizeRequest } from "@/types/bindings/SetAutoCategorizeRequest";
 import type { SetBackupRetentionRequest } from "@/types/bindings/SetBackupRetentionRequest";
+import type { SetBaseModelRequest } from "@/types/bindings/SetBaseModelRequest";
+import type { SetExamplesPerCategoryRequest } from "@/types/bindings/SetExamplesPerCategoryRequest";
+import type { SetOllamaPortRequest } from "@/types/bindings/SetOllamaPortRequest";
 import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransactionCategoryRequest";
 import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
 import type { SetUpdateChecksRequest } from "@/types/bindings/SetUpdateChecksRequest";
@@ -253,8 +258,16 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     check_for_updates: () => (state.update_status = get("check_for_updates")),
     acknowledge_release_notes: () => (state.release_notes = { ...get<ReleaseNotes>("release_notes"), pending: [] }) && null,
   };
-  for (const setting of ["set_ollama_port", "set_base_model", "set_auto_categorize", "set_examples_per_category", "set_allow_over_window"]) {
-    handlers[setting] = (request: Partial<OllamaSettings>) => (state.ollama_settings = { ...get<OllamaSettings>("ollama_settings"), ...request });
+  // Each Ollama setting's request field, by command.
+  const ollamaSetters: Record<string, (value: never) => Partial<OllamaSettings>> = {
+    set_ollama_port: (request: SetOllamaPortRequest) => ({ port: request.port }),
+    set_base_model: (request: SetBaseModelRequest) => ({ baseModel: request.name }),
+    set_auto_categorize: (request: SetAutoCategorizeRequest) => ({ autoCategorize: request.enabled }),
+    set_examples_per_category: (request: SetExamplesPerCategoryRequest) => ({ examplesPerCategory: request.count }),
+    set_allow_over_window: (request: SetAllowOverWindowRequest) => ({ allowOverWindow: request.enabled }),
+  };
+  for (const [command, change] of Object.entries(ollamaSetters)) {
+    handlers[command] = (request: never) => (state.ollama_settings = { ...get<OllamaSettings>("ollama_settings"), ...change(request) });
   }
 
   const overrides = new Map<string, FakeHandler>();

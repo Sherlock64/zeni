@@ -1,16 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AutoCategorizeSwitch } from "@/components/auto-categorize-switch";
 import { backend, renderWithClient } from "@/test-setup";
-import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 
 const toggle = () => screen.getByRole("switch", { name: "Categorize new rows after each import" });
 
 test("turns auto-categorize off once while busy and keeps the saved value", async () => {
-  let resolve!: () => void;
-  backend.on("set_auto_categorize", async (request: { enabled: boolean }) => {
-    await new Promise<void>((r) => (resolve = r));
-    return { ...(backend.get("ollama_settings") as OllamaSettings), autoCategorize: request.enabled };
-  });
+  const release = backend.hold("set_auto_categorize");
   renderWithClient(<AutoCategorizeSwitch />);
 
   await screen.findByRole("switch");
@@ -22,7 +17,7 @@ test("turns auto-categorize off once while busy and keeps the saved value", asyn
   fireEvent.click(toggle());
   expect(toggle().getAttribute("aria-checked")).toBe("false");
 
-  resolve();
+  release();
   await waitFor(() => expect(toggle().getAttribute("aria-disabled")).toBe("false"));
   expect(toggle().getAttribute("aria-checked")).toBe("false");
 });

@@ -91,13 +91,13 @@ test("the Release notes button shows loading, empty and error states", async () 
 });
 
 test("the Release notes button says it is loading until the notes show", async () => {
-  let resolve!: (value: ReleaseNotes) => void;
-  backend.on("release_notes", () => new Promise((r) => (resolve = r)));
+  const answer = deferred<ReleaseNotes>();
+  backend.on("release_notes", () => answer.promise);
   renderWith(<ReleaseNotesButton />);
   fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByRole("status").textContent).toBe("Loading release notes…");
-  resolve(notes);
+  answer.resolve(notes);
   expect(await within(dialog).findAllByRole("heading", { level: 3 })).toHaveLength(2);
   expect(within(dialog).getByRole("status").textContent).toBe("");
   expect(within(dialog).queryByText("Loading release notes…")).toBeNull();
