@@ -22,9 +22,10 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJobStatus } from "@/hooks/use-job-status";
-import { cancelJob, ollamaSettings, ollamaStatus, setBaseModel, setOllamaPort, startModelDownload } from "@/lib/commands";
+import { cancelJob, setBaseModel, setOllamaPort, startModelDownload } from "@/lib/commands";
 import { runningJobLabel } from "@/lib/job-label";
-import { invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY, OLLAMA_STATUS_KEY } from "@/lib/query-keys";
+import { ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
+import { invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
 import type { RecommendedModel } from "@/types/bindings/RecommendedModel";
 
 // Ollama treats "name" and "name:latest" as the same model.
@@ -35,8 +36,8 @@ const modelOf = (label: string) => label.replace(/^Download /, "");
 
 export function OllamaCard() {
   const queryClient = useQueryClient();
-  const settings = useQuery({ queryKey: OLLAMA_SETTINGS_KEY, queryFn: ollamaSettings });
-  const status = useQuery({ queryKey: OLLAMA_STATUS_KEY, queryFn: ollamaStatus });
+  const settings = useQuery(ollamaSettingsQuery);
+  const status = useQuery(ollamaStatusQuery);
   const job = useJobStatus();
   const heading = useRef<HTMLHeadingElement>(null);
   const checkAgainRef = useRef<HTMLButtonElement>(null);

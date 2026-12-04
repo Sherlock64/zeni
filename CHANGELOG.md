@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Internal: queries read in more than one component share one set of options, and the Nicknames and Transactions pages keep their data logic in a hook each; nothing changes in the app (#221).
 - Internal: transactions, spending, review, model builds and categorize runs read transactions through one ledger module; nothing changes in the app (#149).
 - Internal: nickname matching and the stale check are pure functions the database code calls; nothing changes in the app (#151).
 - Internal: UI tests and snapshots share one stateful fake backend, and UI tests check what the user sees instead of which command ran; nothing changes in the app (#220).

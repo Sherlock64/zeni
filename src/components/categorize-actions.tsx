@@ -14,17 +14,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useJobStatus } from "@/hooks/use-job-status";
-import { ollamaSettings, ollamaStatus, startCategorize } from "@/lib/commands";
+import { startCategorize } from "@/lib/commands";
 import { runningJobLabel } from "@/lib/job-label";
-import { JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY, OLLAMA_STATUS_KEY } from "@/lib/query-keys";
+import { ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
+import { JOB_STATUS_KEY } from "@/lib/query-keys";
 import type { CommandError } from "@/types/command";
 
 const settingsLink = "underline underline-offset-4 hover:text-foreground";
 
 export function CategorizeActions() {
   const queryClient = useQueryClient();
-  const status = useQuery({ queryKey: OLLAMA_STATUS_KEY, queryFn: ollamaStatus });
-  const settings = useQuery({ queryKey: OLLAMA_SETTINGS_KEY, queryFn: ollamaSettings });
+  const status = useQuery(ollamaStatusQuery);
+  const settings = useQuery(ollamaSettingsQuery);
   const job = useJobStatus();
   const reasonId = useId();
   const [confirmOpen, setConfirmOpen] = useState(false);

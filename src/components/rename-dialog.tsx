@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { listNicknames, saveNicknameRule, updateNickname } from "@/lib/commands";
+import { saveNicknameRule, updateNickname } from "@/lib/commands";
 import { focusFirstInvalid } from "@/lib/focus";
 import { errorField } from "@/lib/nickname-errors";
 import { NICKNAME_MAX_LEN } from "@/lib/nickname-limits";
-import { invalidate, NICKNAMES_KEY } from "@/lib/query-keys";
+import { nicknamesQuery } from "@/lib/queries";
+import { invalidate } from "@/lib/query-keys";
 import type { Nickname } from "@/types/bindings/Nickname";
 import type { RuleInput } from "@/types/bindings/RuleInput";
 import type { CommandError } from "@/types/command";
@@ -32,7 +33,7 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
   const [rule, setRule] = useState(initialRule);
   const [expanded, setExpanded] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const nicknames = useQuery({ queryKey: NICKNAMES_KEY, queryFn: listNicknames });
+  const nicknames = useQuery(nicknamesQuery);
   // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = nicknames.error ?? retriedError;

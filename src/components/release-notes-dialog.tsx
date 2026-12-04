@@ -4,7 +4,8 @@ import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { acknowledgeReleaseNotes, releaseNotes } from "@/lib/commands";
+import { acknowledgeReleaseNotes } from "@/lib/commands";
+import { releaseNotesQuery } from "@/lib/queries";
 import { RELEASE_NOTES_KEY } from "@/lib/query-keys";
 import type { ReleaseNote } from "@/types/bindings/ReleaseNote";
 import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
@@ -45,7 +46,7 @@ function sections(notes: ReleaseNote[]) {
 // After an update: opens once with the pending sections; closing it acknowledges them.
 export function PendingReleaseNotes() {
   const queryClient = useQueryClient();
-  const notes = useQuery({ queryKey: RELEASE_NOTES_KEY, queryFn: releaseNotes });
+  const notes = useQuery(releaseNotesQuery);
   const [closed, setClosed] = useState(false);
   // A failed acknowledge only means the notes show again next launch.
   const acknowledge = useMutation({
@@ -81,7 +82,7 @@ export function PendingReleaseNotes() {
 
 // Release notes in Settings > About: every section, and closing acknowledges nothing.
 export function ReleaseNotesButton() {
-  const notes = useQuery({ queryKey: RELEASE_NOTES_KEY, queryFn: releaseNotes });
+  const notes = useQuery(releaseNotesQuery);
   const content = useRef<HTMLDivElement>(null);
   // A refetch with no data resets the query to pending, so keep the error and Try again up meanwhile.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);

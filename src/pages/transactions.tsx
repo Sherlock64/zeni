@@ -1,7 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CategorizeActions } from "@/components/categorize-actions";
 import { CategorySelect } from "@/components/category-select";
@@ -18,26 +17,13 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { listTransactions } from "@/lib/commands";
+import { useTransactions } from "@/hooks/use-transactions";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { TRANSACTIONS_KEY } from "@/lib/query-keys";
 import type { SetBy } from "@/types/bindings/SetBy";
 import type { Transaction } from "@/types/bindings/Transaction";
-import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
-import type { TransactionSort } from "@/types/bindings/TransactionSort";
 import type { SortHeaderProps } from "@/types/ui";
 
-const PAGE_SIZE = 50;
-const initialQuery: TransactionQuery = {
-  from: null,
-  to: null,
-  search: null,
-  sort: "date",
-  direction: "desc",
-  page: 0,
-  pageSize: PAGE_SIZE,
-};
 const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You" };
 // The Category button's name: the category, who set it and whether a model answer is unreviewed.
 const categoryLabel = (row: Transaction) =>
@@ -50,16 +36,10 @@ const categoryLabel = (row: Transaction) =>
     .join(", ");
 
 export function TransactionsPage() {
-  const [query, setQuery] = useState(initialQuery);
-  const [searchText, setSearchText] = useState("");
-  // What the user typed; a backwards range stays here with an error and never reaches the query.
-  const [range, setRange] = useState({ from: "", to: "" });
-  const backwards = Boolean(range.from && range.to && range.from > range.to);
-  const transactions = useQuery({
-    queryKey: [...TRANSACTIONS_KEY, query],
-    queryFn: () => listTransactions(query),
-    placeholderData: keepPreviousData,
-  });
+  const {
+    transactions, data, query, searchText, setSearchText, range, backwards, noData, pageCount, status,
+    filter, changeRange, sortBy, clearFilters, goTo, retry,
+  } = useTransactions();
   // The row being renamed or categorized, and the element to return focus to when its dialog closes.
   const [renaming, setRenaming] = useState<Transaction | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -88,68 +68,6 @@ export function TransactionsPage() {
     event.preventDefault();
     opener.current?.focus();
   };
-
-  // Every filter change starts again from the first page.
-  const filter = (change: Partial<TransactionQuery>) => setQuery((q) => ({ ...q, ...change, page: 0 }));
-
-  useEffect(() => {
-    const search = searchText.trim() || null;
-    if (search === query.search) return;
-    const timer = setTimeout(() => filter({ search }), 300);
-    return () => clearTimeout(timer);
-  }, [searchText, query.search]);
-
-  function changeRange(change: Partial<typeof range>) {
-    const next = { ...range, ...change };
-    setRange(next);
-    if (next.from && next.to && next.from > next.to) return;
-    filter({ from: next.from || null, to: next.to || null });
-  }
-
-  function sortBy(column: TransactionSort) {
-    if (query.sort === column) {
-      filter({ direction: query.direction === "asc" ? "desc" : "asc" });
-      return;
-    }
-    filter({ sort: column, direction: column === "description" ? "asc" : "desc" });
-  }
-
-  function clearFilters() {
-    setSearchText("");
-    setRange({ from: "", to: "" });
-    filter({ from: null, to: null, search: null, categoryId: undefined, uncategorized: undefined });
-  }
-
-  const filtered = Boolean(
-    query.from || query.to || query.search || searchText.trim() || query.categoryId !== undefined || query.uncategorized,
-  );
-  const data = transactions.data;
-  const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
-  const noData = data?.total === 0 && !filtered;
-
-  // A revert can shrink the total below the current page; step back to the last page that exists.
-  useEffect(() => {
-    if (data && !transactions.isPlaceholderData && query.page >= pageCount) {
-      setQuery((q) => ({ ...q, page: pageCount - 1 }));
-    }
-  }, [data, transactions.isPlaceholderData, query.page, pageCount]);
-
-  function status() {
-    if (transactions.isPending) return "Loading transactions…";
-    if (!data || transactions.isFetching || transactions.error) return "";
-    if (noData) return "No transactions yet";
-    if (data.rows.length === 0) return "No transactions match";
-    return `${data.total} ${data.total === 1 ? "transaction" : "transactions"}, page ${query.page + 1} of ${pageCount}`;
-  }
-
-  function goTo(page: number) {
-    if (transactions.isFetching || page < 0 || page >= pageCount) return;
-    setQuery((q) => ({ ...q, page }));
-  }
-
-  function retry() {
-    if (!transactions.isFetching) transactions.refetch();
-  }
 
   function content() {
     if (transactions.error) {
@@ -396,7 +314,7 @@ export function TransactionsPage() {
       <ImportControls />
       {!noData && <CategorizeActions />}
       <p role="status" className="sr-only">
-        {status()}
+        {status}
       </p>
       {!noData && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-[1fr_1fr_1.5fr_2fr]">

@@ -20,20 +20,11 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJobStatus } from "@/hooks/use-job-status";
-import {
-  activateBuild,
-  buildPreview,
-  deleteBuild,
-  listBuilds,
-  ollamaSettings,
-  ollamaStatus,
-  setAllowOverWindow,
-  setExamplesPerCategory,
-  startBuild,
-} from "@/lib/commands";
+import { activateBuild, deleteBuild, setAllowOverWindow, setExamplesPerCategory, startBuild } from "@/lib/commands";
 import { runningJobLabel } from "@/lib/job-label";
 import { formatDate } from "@/lib/dates";
-import { BUILD_PREVIEW_KEY, BUILDS_KEY, invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY, OLLAMA_STATUS_KEY } from "@/lib/query-keys";
+import { buildPreviewQuery, buildsQuery, ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
+import { invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
 import type { BuildPreview } from "@/types/bindings/BuildPreview";
 import type { ModelBuild } from "@/types/bindings/ModelBuild";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
@@ -50,13 +41,13 @@ function previewText({ windowTokens, fit, total }: BuildPreview, allowOverWindow
 
 export function ModelBuildsSection() {
   const queryClient = useQueryClient();
-  const builds = useQuery({ queryKey: BUILDS_KEY, queryFn: listBuilds });
-  const settings = useQuery({ queryKey: OLLAMA_SETTINGS_KEY, queryFn: ollamaSettings });
-  const status = useQuery({ queryKey: OLLAMA_STATUS_KEY, queryFn: ollamaStatus });
+  const builds = useQuery(buildsQuery);
+  const settings = useQuery(ollamaSettingsQuery);
+  const status = useQuery(ollamaStatusQuery);
   const job = useJobStatus();
   const baseModel = settings.data?.baseModel;
   // The base model is in the key so picking another one rechecks its window.
-  const preview = useQuery({ queryKey: [...BUILD_PREVIEW_KEY, baseModel], queryFn: buildPreview, enabled: Boolean(baseModel) });
+  const preview = useQuery(buildPreviewQuery(baseModel));
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);

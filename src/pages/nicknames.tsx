@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { EllipsisIcon, PlusIcon, TagIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CategorySelect } from "@/components/category-select";
@@ -24,23 +24,16 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  deleteNickname,
-  deleteNicknameRule,
-  listNicknames,
-  saveNicknameRule,
-  updateNickname,
-  updateNicknameRule,
-} from "@/lib/commands";
+import { updateRequest, useNicknamesPage, useRefreshNicknames } from "@/hooks/use-nicknames-page";
+import { saveNicknameRule, updateNicknameRule } from "@/lib/commands";
 import { formatDate } from "@/lib/dates";
 import { focusFirstInvalid } from "@/lib/focus";
 import { errorField } from "@/lib/nickname-errors";
 import { NICKNAME_MAX_LEN } from "@/lib/nickname-limits";
-import { invalidate, NICKNAMES_KEY } from "@/lib/query-keys";
+import { nicknamesQuery } from "@/lib/queries";
 import type { Nickname } from "@/types/bindings/Nickname";
 import type { NicknameRule } from "@/types/bindings/NicknameRule";
 import type { RuleInput } from "@/types/bindings/RuleInput";
-import type { CommandError } from "@/types/command";
 import type {
   NicknameDeleteTarget,
   NicknameDialogTarget,
@@ -52,16 +45,6 @@ import type {
 
 const modeLabels = { exact: "Exact", contains: "Contains", regex: "Regex" } as const;
 const fieldLabels = { description: "Description", memo: "Memo" } as const;
-
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () => invalidate(queryClient, "nickname");
-}
-
-// The whole nickname goes back on every update, so a save never clears its default category by accident.
-// The request omits a null default, which clears it.
-const updateRequest = ({ id, name, enabled, staleExempt, defaultCategoryId }: Nickname) =>
-  updateNickname({ id, name, enabled, staleExempt, defaultCategoryId: defaultCategoryId ?? undefined });
 
 // Last matched date over the match count, so the table fits a narrow window.
 function NicknameMatches({ count, last }: NicknameMatchesProps) {
@@ -115,13 +98,7 @@ function NicknameRowMenu({ label, items, menuFor }: NicknameRowMenuProps) {
 }
 
 export function NicknamesPage() {
-  const queryClient = useQueryClient();
-  const refresh = useRefresh();
-  const nicknames = useQuery({ queryKey: NICKNAMES_KEY, queryFn: listNicknames });
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
-  const [retriedError, setRetriedError] = useState<CommandError | null>(null);
-  const listError = nicknames.error ?? retriedError;
-  const [onlyStale, setOnlyStale] = useState(false);
+  const { nicknames, listError, onlyStale, setOnlyStale, shown, status, retry, toggle, remove, setFlag } = useNicknamesPage();
   const table = useRef<HTMLDivElement>(null);
   const staleFilter = useRef<HTMLButtonElement>(null);
   const hintId = useId();
@@ -134,35 +111,6 @@ export function NicknamesPage() {
   const [formKey, setFormKey] = useState(0);
   const [deleting, setDeleting] = useState<NicknameDeleteTarget | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-
-  // Switches and checkboxes change at once and go back if the save fails.
-  const toggle = useMutation({
-    mutationFn: updateRequest,
-    onMutate: async (request) => {
-      await queryClient.cancelQueries({ queryKey: NICKNAMES_KEY });
-      const previous = queryClient.getQueryData<Nickname[]>(NICKNAMES_KEY);
-      queryClient.setQueryData<Nickname[]>(NICKNAMES_KEY, (list) =>
-        list?.map((nickname) => (nickname.id === request.id ? { ...nickname, ...request } : nickname)),
-      );
-      return previous;
-    },
-    onError: (_error, _request, previous) => queryClient.setQueryData(NICKNAMES_KEY, previous),
-    onSettled: refresh,
-  });
-  const remove = useMutation({
-    mutationFn: ({ nickname, rule }: NicknameDeleteTarget) =>
-      rule ? deleteNicknameRule({ id: rule.id }) : deleteNickname({ id: nickname.id }),
-    // Close once the list shows the change, so focus can go to a control that still exists.
-    onSuccess: async () => {
-      await refresh();
-      setDeleteOpen(false);
-    },
-  });
-
-  function setFlag(nickname: Nickname, change: Partial<Pick<Nickname, "enabled" | "staleExempt" | "defaultCategoryId">>) {
-    if (toggle.isPending) return;
-    toggle.mutate({ ...nickname, ...change });
-  }
 
   function openForm(next: NicknameDialogTarget, from: HTMLElement) {
     opener.current = from;
@@ -196,25 +144,6 @@ export function NicknamesPage() {
         onSelect: (from) => startDelete({ nickname, rule }, from),
       },
     ];
-  }
-
-  async function retry() {
-    if (nicknames.isFetching || !nicknames.error) return;
-    setRetriedError(nicknames.error);
-    const result = await nicknames.refetch();
-    setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the page heading.
-    if (result.isSuccess) document.querySelector<HTMLElement>("main h1")?.focus();
-  }
-
-  function status() {
-    if (listError) return nicknames.isFetching ? "Retrying…" : "";
-    if (nicknames.isPending) return "Loading nicknames…";
-    if (onlyStale && nicknames.data) {
-      const count = nicknames.data.filter((nickname) => nickname.stale).length;
-      return `${count} stale ${count === 1 ? "nickname" : "nicknames"} shown.`;
-    }
-    return "";
   }
 
   const addNickname = (
@@ -262,7 +191,6 @@ export function NicknamesPage() {
         </Empty>
       );
     }
-    const shown = onlyStale ? nicknames.data.filter((nickname) => nickname.stale) : nicknames.data;
     return (
       <>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -415,7 +343,7 @@ export function NicknamesPage() {
     >
       {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
-        {status()}
+        {status}
       </p>
       {toggle.isError && (
         <CommandErrorAlert
@@ -454,7 +382,7 @@ export function NicknamesPage() {
             <AlertDialogCancel aria-disabled={remove.isPending}>Cancel</AlertDialogCancel>
             <Button
               variant="destructive"
-              onClick={() => deleting && !remove.isPending && remove.mutate(deleting)}
+              onClick={() => deleting && !remove.isPending && remove.mutate(deleting, { onSuccess: () => setDeleteOpen(false) })}
               aria-disabled={remove.isPending}
             >
               {remove.isPending ? "Deleting…" : rule ? "Delete rule" : "Delete nickname"}
@@ -470,14 +398,14 @@ const blankRule: RuleInput = { mode: "exact", field: "description", pattern: "" 
 
 // Add nickname, Rename, Add rule and Edit rule: a name field, rule fields or both.
 function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: NicknameFormDialogProps) {
-  const refresh = useRefresh();
+  const refresh = useRefreshNicknames();
   const nickname = target.kind === "add" ? null : target.nickname;
   const [name, setName] = useState(nickname?.name ?? "");
   const [rule, setRule] = useState<RuleInput>(
     target.kind === "editRule" ? { mode: target.rule.mode, field: target.rule.field, pattern: target.rule.pattern } : blankRule,
   );
   const form = useRef<HTMLFormElement>(null);
-  const nicknames = useQuery({ queryKey: NICKNAMES_KEY, queryFn: listNicknames, enabled: open && target.kind === "add" });
+  const nicknames = useQuery({ ...nicknamesQuery, enabled: open && target.kind === "add" });
   const save = useMutation({
     mutationFn: async () => {
       // A rule added to an existing nickname keeps its default category; the request omits a null one, which clears it.
