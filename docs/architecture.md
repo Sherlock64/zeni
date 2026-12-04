@@ -99,12 +99,15 @@ sequenceDiagram
   UI->>BE: import_file
   BE->>BE: parse (CSV: saved layout or mapping dialog)
   BE->>DB: read earlier rows (duplicates, balance)
+  BE->>BE: import plan (pure): suspects
   BE-->>UI: summary, suspected duplicates, balance check
   Note over BE: parsed file held in AppState.pending_import
   alt commit
     User->>UI: confirm (after duplicate review)
     UI->>BE: commit_import
-    BE->>DB: insert import + raw transactions, match nicknames
+    BE->>DB: one transaction: read earlier rows again
+    BE->>BE: import plan (pure): new rows, duplicates, balance check
+    BE->>DB: insert import + new raw transactions, match nicknames
   else cancel
     UI->>BE: cancel_import (pending import dropped)
   end
