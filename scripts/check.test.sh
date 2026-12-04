@@ -264,6 +264,12 @@ echo 'const Q: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/review.rs
 run fast; expect 1 "POLICY FAIL: account lookup outside the ledger (use ledger::account_scope) src-tauri/src/review.rs:1" "account lookup outside the ledger"
 reset
 
+echo 'use reqwest::Client;' >src-tauri/src/ollama.rs
+run fast; expect 0 "CHECK policy: pass" "reqwest in a network port is fine"
+echo 'use reqwest::Client;' >src-tauri/src/review.rs
+run fast; expect 1 "POLICY FAIL: reqwest outside the network ports (use OllamaClient or ReleaseSource) src-tauri/src/review.rs:1" "reqwest outside the network ports"
+reset
+
 mkdir -p scripts
 printf '#!/bin/sh\nexit 1\n' >scripts/check.test.sh
 printf '#!/bin/sh\nexit 0\n' >scripts/release-check.test.sh

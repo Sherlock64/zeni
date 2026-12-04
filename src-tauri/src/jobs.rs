@@ -121,6 +121,15 @@ pub fn clear_outcome(jobs: &Jobs) {
     slot(jobs).last = None;
 }
 
+/// Waits for the running job to end by itself, so tests need no polling.
+#[cfg(test)]
+pub async fn wait(jobs: &Jobs) {
+    let handle = slot(jobs).handle.take();
+    if let Some(handle) = handle {
+        handle.await.unwrap();
+    }
+}
+
 /// Cancels the running job and waits until it has ended, so its pool can be swapped out.
 pub async fn stop_and_wait(jobs: &Jobs) {
     let handle = {

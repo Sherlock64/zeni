@@ -273,6 +273,13 @@ pub(crate) async fn client<C: OllamaClient>(
     Ok(connect(load_settings(pool).await?.port))
 }
 
+/// What every call returns when nothing listens on the port.
+pub(crate) fn not_running(port: u16) -> AppError {
+    AppError::Ollama(format!(
+        "Ollama isn't running on port {port}. Start it with `ollama serve`."
+    ))
+}
+
 impl Ollama {
     pub(crate) fn at(port: u16) -> Ollama {
         Ollama { port }
@@ -300,10 +307,7 @@ impl Ollama {
 
     fn error(&self, error: reqwest::Error) -> AppError {
         if error.is_connect() {
-            AppError::Ollama(format!(
-                "Ollama isn't running on port {}. Start it with `ollama serve`.",
-                self.port
-            ))
+            not_running(self.port)
         } else {
             AppError::Ollama(format!("Ollama said: {}", error.without_url()))
         }
@@ -541,14 +545,390 @@ impl OllamaClient for Ollama {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::testkit::{FakeOllama, TestDb, missing_db, run};
+
+    /// The kit's database, with this module's helpers.
+    pub(super) struct Fixture(TestDb);
+
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
+        }
+    }
+
+    impl Fixture {
+        pub(super) fn port(&self, port: u16) {
+            run(set_port(
+                &self.state,
+                SetOllamaPortRequest { port: port.into() },
+            ))
+            .unwrap();
+        }
+
+        pub(super) fn active_builds(&self) -> i64 {
+            run(
+                sqlx::query_scalar("SELECT COUNT(*) FROM model_builds WHERE active = 1")
+                    .fetch_one(&self.pool()),
+            )
+            .unwrap()
+        }
+    }
+
+    pub(super) fn fixture(name: &str) -> Fixture {
+        let fixture = Fixture(TestDb::empty(name));
+        fixture.exec(
+            "INSERT INTO model_builds (name, base_model, example_count, active, sent) \
+             VALUES ('zeni-1', 'qwen2.5:3b', 3, 1, '{}')",
+        );
+        fixture
+    }
+
+    pub(super) fn error_json(error: AppError) -> Value {
+        serde_json::to_value(error).unwrap()
+    }
+
+    #[test]
+    fn settings_default_then_save_and_validate() {
+        let f = fixture("settings");
+        let defaults = run(settings(&f.state)).unwrap();
+        assert_eq!(
+            (
+                defaults.port,
+                defaults.base_model,
+                defaults.auto_categorize,
+                defaults.examples_per_category,
+                defaults.allow_over_window
+            ),
+            (11434, None, true, 5, false)
+        );
+        for enabled in [true, false] {
+            let saved = run(set_allow_over_window(
+                &f.state,
+                SetAllowOverWindowRequest { enabled },
+            ))
+            .unwrap();
+            assert_eq!(saved.allow_over_window, enabled);
+            assert_eq!(run(settings(&f.state)).unwrap().allow_over_window, enabled);
+        }
+
+        for port in [0, 65536] {
+            let error = run(set_port(&f.state, SetOllamaPortRequest { port })).unwrap_err();
+            assert_eq!(
+                error_json(error),
+                json!({ "kind": "Validation", "message": "Enter a port from 1 to 65535." })
+            );
+        }
+        for count in [0, 21] {
+            let error = run(set_examples_per_category(
+                &f.state,
+                SetExamplesPerCategoryRequest { count },
+            ))
+            .unwrap_err();
+            assert_eq!(
+                error_json(error),
+                json!({ "kind": "Validation", "message": "Enter a number from 1 to 20." })
+            );
+        }
+
+        assert_eq!(
+            run(set_port(&f.state, SetOllamaPortRequest { port: 65535 }))
+                .unwrap()
+                .port,
+            65535
+        );
+        assert!(
+            !run(set_auto_categorize(
+                &f.state,
+                SetAutoCategorizeRequest { enabled: false }
+            ))
+            .unwrap()
+            .auto_categorize
+        );
+        let saved = run(set_examples_per_category(
+            &f.state,
+            SetExamplesPerCategoryRequest { count: 20 },
+        ))
+        .unwrap();
+        assert_eq!(
+            (
+                saved.port,
+                saved.auto_categorize,
+                saved.examples_per_category
+            ),
+            (65535, false, 20)
+        );
+        assert!(
+            run(set_auto_categorize(
+                &f.state,
+                SetAutoCategorizeRequest { enabled: true }
+            ))
+            .unwrap()
+            .auto_categorize
+        );
+    }
+
+    #[test]
+    fn status_reports_version_installed_and_recommended_when_reachable() {
+        let f = fixture("status-up");
+        let ollama = installed_two();
+        let status = run(status_with(&f.state, ollama.connect())).unwrap();
+        assert!(status.reachable);
+        assert_eq!(status.version.as_deref(), Some("0.12.0"));
+        let installed: Vec<_> = status
+            .installed
+            .iter()
+            .map(|model| (model.name.as_str(), model.size_bytes))
+            .collect();
+        assert_eq!(
+            installed,
+            [("phi4-mini:latest", 2491876774), ("llama3:8b", 7)]
+        );
+        let recommended: Vec<_> = status
+            .recommended
+            .iter()
+            .map(|model| (model.name.as_str(), model.size_bytes, model.installed))
+            .collect();
+        assert_eq!(
+            recommended,
+            [
+                ("phi4-mini", 2491876774, true),
+                ("qwen2.5:3b", 1929912432, false),
+                ("gemma3:4b", 3350272403, false),
+            ]
+        );
+        assert_eq!(
+            status.recommended[0].note,
+            "Best pick: 51 of 52 sample rows right, about 0.4 s a row."
+        );
+    }
+
+    #[test]
+    fn with_ollama_stopped_status_is_unreachable_and_settings_still_work() {
+        let f = fixture("status-down");
+        let port = 4321;
+        f.port(port);
+        let ollama = FakeOllama {
+            down: true,
+            ..FakeOllama::default()
+        };
+        let status = run(status_with(&f.state, ollama.connect())).unwrap();
+        assert!(!status.reachable);
+        assert!(status.version.is_none() && status.installed.is_empty());
+        assert_eq!(status.recommended.len(), 3);
+        assert!(status.recommended.iter().all(|model| !model.installed));
+
+        assert_eq!(run(settings(&f.state)).unwrap().port, port);
+        let error = run(set_base_model_with(
+            &f.state,
+            SetBaseModelRequest {
+                name: "phi4-mini".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap_err();
+        assert_eq!(
+            error_json(error),
+            json!({
+                "kind": "Ollama",
+                "message": format!("Ollama isn't running on port {port}. Start it with `ollama serve`.")
+            })
+        );
+        assert_eq!(f.active_builds(), 1);
+    }
+
+    #[test]
+    fn set_base_model_needs_an_installed_model_and_deactivates_the_build() {
+        let f = fixture("base-model");
+        let ollama = installed_two();
+        let error = run(set_base_model_with(
+            &f.state,
+            SetBaseModelRequest {
+                name: "gemma3:4b".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap_err();
+        assert_eq!(
+            error_json(error),
+            json!({ "kind": "NotFound", "message": "That model isn't installed." })
+        );
+        assert_eq!(f.active_builds(), 1);
+
+        // `phi4-mini` is installed as `phi4-mini:latest`; `llama3:8b` is not `llama3`.
+        let saved = run(set_base_model_with(
+            &f.state,
+            SetBaseModelRequest {
+                name: "phi4-mini".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap();
+        assert_eq!(saved.base_model.as_deref(), Some("phi4-mini:latest"));
+        assert_eq!(f.active_builds(), 0);
+        assert!(
+            run(set_base_model_with(
+                &f.state,
+                SetBaseModelRequest {
+                    name: "llama3".into()
+                },
+                ollama.connect(),
+            ))
+            .is_err()
+        );
+        let saved = run(set_base_model_with(
+            &f.state,
+            SetBaseModelRequest {
+                name: "llama3:8b".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap();
+        assert_eq!(saved.base_model.as_deref(), Some("llama3:8b"));
+    }
+
+    #[test]
+    fn download_accepts_only_recommended_names() {
+        let f = fixture("download-name");
+        let ollama = FakeOllama::default();
+        let error = run(start_download_with(
+            &f.state,
+            StartModelDownloadRequest {
+                name: "llama3:8b".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap_err();
+        assert_eq!(
+            error_json(error),
+            json!({ "kind": "Validation", "message": "Pick a recommended model." })
+        );
+        assert!(jobs::status(&f.state.jobs).running.is_none());
+    }
+
+    #[test]
+    fn lowest_values_are_accepted_and_corrupt_settings_fall_back_to_defaults() {
+        let f = fixture("settings-edges");
+        assert_eq!(
+            run(set_port(&f.state, SetOllamaPortRequest { port: 1 }))
+                .unwrap()
+                .port,
+            1
+        );
+        assert_eq!(
+            run(set_examples_per_category(
+                &f.state,
+                SetExamplesPerCategoryRequest { count: 1 },
+            ))
+            .unwrap()
+            .examples_per_category,
+            1
+        );
+        for (port, examples) in [("abc", "x"), ("0", "0"), ("65536", "21")] {
+            run(set_meta(&f.pool(), PORT_KEY, port)).unwrap();
+            run(set_meta(&f.pool(), EXAMPLES_KEY, examples)).unwrap();
+            run(set_meta(&f.pool(), AUTO_KEY, "garbage")).unwrap();
+            let loaded = run(settings(&f.state)).unwrap();
+            assert_eq!(
+                (
+                    loaded.port,
+                    loaded.auto_categorize,
+                    loaded.examples_per_category
+                ),
+                (11434, true, 5)
+            );
+        }
+    }
+
+    #[test]
+    fn every_setting_and_status_call_reports_a_missing_database() {
+        let state = missing_db();
+        let database = |result: Result<OllamaSettings, AppError>| {
+            assert!(matches!(result, Err(AppError::Database(_))));
+        };
+        database(run(settings(&state)));
+        database(run(set_port(&state, SetOllamaPortRequest { port: 11434 })));
+        database(run(set_base_model(
+            &state,
+            SetBaseModelRequest {
+                name: "phi4-mini".into(),
+            },
+        )));
+        database(run(set_auto_categorize(
+            &state,
+            SetAutoCategorizeRequest { enabled: true },
+        )));
+        database(run(set_examples_per_category(
+            &state,
+            SetExamplesPerCategoryRequest { count: 5 },
+        )));
+        database(run(set_allow_over_window(
+            &state,
+            SetAllowOverWindowRequest { enabled: true },
+        )));
+        assert!(matches!(run(status(&state)), Err(AppError::Database(_))));
+        assert!(matches!(
+            run(start_download(
+                &state,
+                StartModelDownloadRequest {
+                    name: "phi4-mini".into(),
+                },
+            )),
+            Err(AppError::Database(_))
+        ));
+        assert!(jobs::status(&state.jobs).running.is_none());
+    }
+
+    #[test]
+    fn a_download_that_completes_sets_the_base_model() {
+        let f = fixture("download-fake");
+        let ollama = FakeOllama::default();
+        let request = StartModelDownloadRequest {
+            name: "qwen2.5:3b".into(),
+        };
+        run(start_download_with(&f.state, request, ollama.connect())).unwrap();
+        run(jobs::wait(&f.state.jobs));
+        assert_eq!(jobs::status(&f.state.jobs).last.unwrap().error, None);
+        assert_eq!(
+            run(settings(&f.state)).unwrap().base_model.as_deref(),
+            Some("qwen2.5:3b")
+        );
+        assert_eq!(f.active_builds(), 0);
+    }
+
+    fn installed_two() -> FakeOllama {
+        FakeOllama {
+            installed: vec![("phi4-mini:latest", 2491876774), ("llama3:8b", 7)],
+            ..FakeOllama::default()
+        }
+    }
+}
+
+/// `Ollama` itself, against one local HTTP stub.
+#[cfg(test)]
+mod adapter_tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
+    use super::tests::{error_json, fixture};
     use super::*;
-    use crate::testkit::{TestDb, missing_db, run};
+    use crate::testkit::{TestDb, run};
     use crate::types::Jobs;
+
+    fn wait_until_idle(f: &TestDb) -> JobStatus {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let current = jobs::status(&f.state.jobs);
+            if current.running.is_none() {
+                return current;
+            }
+            assert!(Instant::now() < deadline, "the job never ended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 
     /// What the stub answers: a status, NDJSON lines (written one at a time), and whether to keep
     /// repeating the last line, or to go silent with the connection open, until the client hangs up.
@@ -665,59 +1045,6 @@ mod tests {
         }
     }
 
-    /// The kit's database, with this module's helpers.
-    struct Fixture(TestDb);
-
-    impl std::ops::Deref for Fixture {
-        type Target = TestDb;
-        fn deref(&self) -> &TestDb {
-            &self.0
-        }
-    }
-
-    impl Fixture {
-        fn port(&self, port: u16) {
-            run(set_port(
-                &self.state,
-                SetOllamaPortRequest { port: port.into() },
-            ))
-            .unwrap();
-        }
-
-        fn active_builds(&self) -> i64 {
-            run(
-                sqlx::query_scalar("SELECT COUNT(*) FROM model_builds WHERE active = 1")
-                    .fetch_one(&self.pool()),
-            )
-            .unwrap()
-        }
-
-        fn wait_until_idle(&self) -> JobStatus {
-            let deadline = Instant::now() + Duration::from_secs(10);
-            loop {
-                let current = jobs::status(&self.state.jobs);
-                if current.running.is_none() {
-                    return current;
-                }
-                assert!(Instant::now() < deadline, "the job never ended");
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
-    }
-
-    fn fixture(name: &str) -> Fixture {
-        let fixture = Fixture(TestDb::empty(name));
-        fixture.exec(
-            "INSERT INTO model_builds (name, base_model, example_count, active, sent) \
-             VALUES ('zeni-1', 'qwen2.5:3b', 3, 1, '{}')",
-        );
-        fixture
-    }
-
-    fn error_json(error: AppError) -> Value {
-        serde_json::to_value(error).unwrap()
-    }
-
     fn tags_stub() -> Stub {
         stub(|target| match target {
             "GET /api/version" => reply(200, &[json!({ "version": "0.12.0" })]),
@@ -730,216 +1057,6 @@ mod tests {
             ),
             _ => reply(404, &[json!({ "error": "not found" })]),
         })
-    }
-
-    #[test]
-    fn settings_default_then_save_and_validate() {
-        let f = fixture("settings");
-        let defaults = run(settings(&f.state)).unwrap();
-        assert_eq!(
-            (
-                defaults.port,
-                defaults.base_model,
-                defaults.auto_categorize,
-                defaults.examples_per_category,
-                defaults.allow_over_window
-            ),
-            (11434, None, true, 5, false)
-        );
-        for enabled in [true, false] {
-            let saved = run(set_allow_over_window(
-                &f.state,
-                SetAllowOverWindowRequest { enabled },
-            ))
-            .unwrap();
-            assert_eq!(saved.allow_over_window, enabled);
-            assert_eq!(run(settings(&f.state)).unwrap().allow_over_window, enabled);
-        }
-
-        for port in [0, 65536] {
-            let error = run(set_port(&f.state, SetOllamaPortRequest { port })).unwrap_err();
-            assert_eq!(
-                error_json(error),
-                json!({ "kind": "Validation", "message": "Enter a port from 1 to 65535." })
-            );
-        }
-        for count in [0, 21] {
-            let error = run(set_examples_per_category(
-                &f.state,
-                SetExamplesPerCategoryRequest { count },
-            ))
-            .unwrap_err();
-            assert_eq!(
-                error_json(error),
-                json!({ "kind": "Validation", "message": "Enter a number from 1 to 20." })
-            );
-        }
-
-        assert_eq!(
-            run(set_port(&f.state, SetOllamaPortRequest { port: 65535 }))
-                .unwrap()
-                .port,
-            65535
-        );
-        assert!(
-            !run(set_auto_categorize(
-                &f.state,
-                SetAutoCategorizeRequest { enabled: false }
-            ))
-            .unwrap()
-            .auto_categorize
-        );
-        let saved = run(set_examples_per_category(
-            &f.state,
-            SetExamplesPerCategoryRequest { count: 20 },
-        ))
-        .unwrap();
-        assert_eq!(
-            (
-                saved.port,
-                saved.auto_categorize,
-                saved.examples_per_category
-            ),
-            (65535, false, 20)
-        );
-        assert!(
-            run(set_auto_categorize(
-                &f.state,
-                SetAutoCategorizeRequest { enabled: true }
-            ))
-            .unwrap()
-            .auto_categorize
-        );
-    }
-
-    #[test]
-    fn status_reports_version_installed_and_recommended_when_reachable() {
-        let f = fixture("status-up");
-        let server = tags_stub();
-        f.port(server.port);
-        let status = run(status(&f.state)).unwrap();
-        assert!(status.reachable);
-        assert_eq!(status.version.as_deref(), Some("0.12.0"));
-        let installed: Vec<_> = status
-            .installed
-            .iter()
-            .map(|model| (model.name.as_str(), model.size_bytes))
-            .collect();
-        assert_eq!(
-            installed,
-            [("phi4-mini:latest", 2491876774), ("llama3:8b", 7)]
-        );
-        let recommended: Vec<_> = status
-            .recommended
-            .iter()
-            .map(|model| (model.name.as_str(), model.size_bytes, model.installed))
-            .collect();
-        assert_eq!(
-            recommended,
-            [
-                ("phi4-mini", 2491876774, true),
-                ("qwen2.5:3b", 1929912432, false),
-                ("gemma3:4b", 3350272403, false),
-            ]
-        );
-        assert_eq!(
-            status.recommended[0].note,
-            "Best pick: 51 of 52 sample rows right, about 0.4 s a row."
-        );
-    }
-
-    #[test]
-    fn with_ollama_stopped_status_is_unreachable_and_settings_still_work() {
-        let f = fixture("status-down");
-        let port = closed_port();
-        f.port(port);
-        let status = run(status(&f.state)).unwrap();
-        assert!(!status.reachable);
-        assert!(status.version.is_none() && status.installed.is_empty());
-        assert_eq!(status.recommended.len(), 3);
-        assert!(status.recommended.iter().all(|model| !model.installed));
-
-        assert_eq!(run(settings(&f.state)).unwrap().port, port);
-        let error = run(set_base_model(
-            &f.state,
-            SetBaseModelRequest {
-                name: "phi4-mini".into(),
-            },
-        ))
-        .unwrap_err();
-        assert_eq!(
-            error_json(error),
-            json!({
-                "kind": "Ollama",
-                "message": format!("Ollama isn't running on port {port}. Start it with `ollama serve`.")
-            })
-        );
-        assert_eq!(f.active_builds(), 1);
-    }
-
-    #[test]
-    fn set_base_model_needs_an_installed_model_and_deactivates_the_build() {
-        let f = fixture("base-model");
-        let server = tags_stub();
-        f.port(server.port);
-        let error = run(set_base_model(
-            &f.state,
-            SetBaseModelRequest {
-                name: "gemma3:4b".into(),
-            },
-        ))
-        .unwrap_err();
-        assert_eq!(
-            error_json(error),
-            json!({ "kind": "NotFound", "message": "That model isn't installed." })
-        );
-        assert_eq!(f.active_builds(), 1);
-
-        // `phi4-mini` is installed as `phi4-mini:latest`; `llama3:8b` is not `llama3`.
-        let saved = run(set_base_model(
-            &f.state,
-            SetBaseModelRequest {
-                name: "phi4-mini".into(),
-            },
-        ))
-        .unwrap();
-        assert_eq!(saved.base_model.as_deref(), Some("phi4-mini:latest"));
-        assert_eq!(f.active_builds(), 0);
-        assert!(
-            run(set_base_model(
-                &f.state,
-                SetBaseModelRequest {
-                    name: "llama3".into()
-                }
-            ))
-            .is_err()
-        );
-        let saved = run(set_base_model(
-            &f.state,
-            SetBaseModelRequest {
-                name: "llama3:8b".into(),
-            },
-        ))
-        .unwrap();
-        assert_eq!(saved.base_model.as_deref(), Some("llama3:8b"));
-    }
-
-    #[test]
-    fn download_accepts_only_recommended_names() {
-        let f = fixture("download-name");
-        f.port(closed_port());
-        let error = run(start_download(
-            &f.state,
-            StartModelDownloadRequest {
-                name: "llama3:8b".into(),
-            },
-        ))
-        .unwrap_err();
-        assert_eq!(
-            error_json(error),
-            json!({ "kind": "Validation", "message": "Pick a recommended model." })
-        );
-        assert!(jobs::status(&f.state.jobs).running.is_none());
     }
 
     #[test]
@@ -963,7 +1080,7 @@ mod tests {
             },
         ))
         .unwrap();
-        let last = f.wait_until_idle().last.unwrap();
+        let last = wait_until_idle(&f).last.unwrap();
         assert_eq!(
             (last.label.as_str(), last.cancelled, last.error),
             ("Download qwen2.5:3b", false, None)
@@ -1008,7 +1125,7 @@ mod tests {
         // The stub now sends nothing; only the cancel signal can end the 30 s read wait.
         let cancelled = Instant::now();
         jobs::cancel(&f.state.jobs);
-        let last = f.wait_until_idle().last.unwrap();
+        let last = wait_until_idle(&f).last.unwrap();
         assert!(cancelled.elapsed() < Duration::from_secs(2));
         assert!(last.cancelled);
         assert_eq!(last.error, None);
@@ -1055,7 +1172,7 @@ mod tests {
         );
 
         jobs::cancel(&f.state.jobs);
-        let last = f.wait_until_idle().last.unwrap();
+        let last = wait_until_idle(&f).last.unwrap();
         assert!(last.cancelled);
         assert_eq!(last.error, None);
         assert_eq!(run(settings(&f.state)).unwrap().base_model, None);
@@ -1115,6 +1232,28 @@ mod tests {
                 "DELETE /api/delete".to_string(),
                 json!({ "model": "zeni-1" })
             )
+        );
+    }
+
+    #[test]
+    fn installed_models_are_parsed_and_a_closed_port_is_not_running() {
+        let server = tags_stub();
+        let installed: Vec<_> = run(Ollama::at(server.port).installed())
+            .unwrap()
+            .into_iter()
+            .map(|model| (model.name, model.size_bytes))
+            .collect();
+        assert_eq!(
+            installed,
+            [
+                ("phi4-mini:latest".to_string(), 2491876774),
+                ("llama3:8b".to_string(), 7)
+            ]
+        );
+        let port = closed_port();
+        assert_eq!(
+            error_json(run(Ollama::at(port).version()).unwrap_err()),
+            error_json(not_running(port))
         );
     }
 
@@ -1205,79 +1344,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn lowest_values_are_accepted_and_corrupt_settings_fall_back_to_defaults() {
-        let f = fixture("settings-edges");
-        assert_eq!(
-            run(set_port(&f.state, SetOllamaPortRequest { port: 1 }))
-                .unwrap()
-                .port,
-            1
-        );
-        assert_eq!(
-            run(set_examples_per_category(
-                &f.state,
-                SetExamplesPerCategoryRequest { count: 1 },
-            ))
-            .unwrap()
-            .examples_per_category,
-            1
-        );
-        for (port, examples) in [("abc", "x"), ("0", "0"), ("65536", "21")] {
-            run(set_meta(&f.pool(), PORT_KEY, port)).unwrap();
-            run(set_meta(&f.pool(), EXAMPLES_KEY, examples)).unwrap();
-            run(set_meta(&f.pool(), AUTO_KEY, "garbage")).unwrap();
-            let loaded = run(settings(&f.state)).unwrap();
-            assert_eq!(
-                (
-                    loaded.port,
-                    loaded.auto_categorize,
-                    loaded.examples_per_category
-                ),
-                (11434, true, 5)
-            );
-        }
-    }
-
-    #[test]
-    fn every_setting_and_status_call_reports_a_missing_database() {
-        let state = missing_db();
-        let database = |result: Result<OllamaSettings, AppError>| {
-            assert!(matches!(result, Err(AppError::Database(_))));
-        };
-        database(run(settings(&state)));
-        database(run(set_port(&state, SetOllamaPortRequest { port: 11434 })));
-        database(run(set_base_model(
-            &state,
-            SetBaseModelRequest {
-                name: "phi4-mini".into(),
-            },
-        )));
-        database(run(set_auto_categorize(
-            &state,
-            SetAutoCategorizeRequest { enabled: true },
-        )));
-        database(run(set_examples_per_category(
-            &state,
-            SetExamplesPerCategoryRequest { count: 5 },
-        )));
-        database(run(set_allow_over_window(
-            &state,
-            SetAllowOverWindowRequest { enabled: true },
-        )));
-        assert!(matches!(run(status(&state)), Err(AppError::Database(_))));
-        assert!(matches!(
-            run(start_download(
-                &state,
-                StartModelDownloadRequest {
-                    name: "phi4-mini".into(),
-                },
-            )),
-            Err(AppError::Database(_))
-        ));
-        assert!(jobs::status(&state.jobs).running.is_none());
-    }
-
     /// The child re-runs only this test with proxy variables set, since changing the
     /// environment in-process races other tests' reads.
     #[test]
@@ -1293,7 +1359,7 @@ mod tests {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "ollama::tests::a_proxy_in_the_environment_is_never_used",
+                "ollama::adapter_tests::a_proxy_in_the_environment_is_never_used",
                 "--nocapture",
             ])
             .env("ZENI_PROXY_CHILD", "1")

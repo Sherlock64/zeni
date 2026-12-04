@@ -119,6 +119,9 @@ rules() {
   # One function resolves the account scope (#149).
   rule "account lookup outside the ledger (use ledger::account_scope)" 'MIN\(id\) FROM accounts' \
     'src-tauri/src/*.rs' ':!src-tauri/src/ledger.rs'
+  # The network is reached only through the two ports' adapters (#218).
+  rule "reqwest outside the network ports (use OllamaClient or ReleaseSource)" '\breqwest::' \
+    'src-tauri/src/*.rs' ':!src-tauri/src/ollama.rs' ':!src-tauri/src/updates.rs'
   raw_rows_in_tests
 }
 

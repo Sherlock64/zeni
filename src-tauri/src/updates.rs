@@ -635,6 +635,26 @@ mod tests {
     }
 
     #[test]
+    fn the_github_adapter_returns_a_redirect_without_following_it() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/latest", listener.local_addr().unwrap());
+        // Answers one request only, so a followed redirect would fail the fetch.
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nContent-Length: 5\r\n\
+                  Connection: close\r\n\r\nmoved",
+            );
+        });
+        let request =
+            reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&url).unwrap());
+        assert_eq!(run(GitHub.fetch(request)), Ok((302, "moved".into())));
+    }
+
+    #[test]
     fn commands_need_an_open_database() {
         let state = missing_db();
         let github = release("v99.0.0");
