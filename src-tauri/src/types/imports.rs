@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -312,6 +314,49 @@ pub struct ParsedStatement {
     pub not_posted: u32,
     /// `NotChecked` for OFX/QFX.
     pub file_balance_check: FileBalanceCheck,
+}
+
+/// What the import plan reads about the account's stored rows (Rust only).
+pub struct ExistingRows {
+    /// Every stored FITID.
+    pub fitids: HashSet<String>,
+    /// Date, amount and description of stored rows dated within the statement's dates.
+    pub keys: HashSet<(String, Cents, String)>,
+    /// Stored rows near the statement's dates: cross-format suspect candidates.
+    pub candidates: Vec<SuspectCandidate>,
+    /// The import the balance check compares with; `None` when there is none or the file has no balance.
+    pub prior_balance: Option<PriorBalance>,
+}
+
+/// A stored row and its import's file, for the cross-format suspect rule (Rust only).
+#[derive(sqlx::FromRow)]
+pub struct SuspectCandidate {
+    pub id: i64,
+    pub posted_date: String,
+    pub amount_cents: Cents,
+    #[sqlx(rename = "raw_description")]
+    pub description: String,
+    pub file_name: String,
+    pub format: ImportFormat,
+}
+
+/// The latest earlier import with a ledger balance as of the statement's date or earlier (Rust only).
+pub struct PriorBalance {
+    pub ledger_balance_cents: Cents,
+    pub as_of: String,
+    /// Stored amounts dated after `as_of`, up to the statement's as-of date.
+    pub amounts: Vec<Cents>,
+}
+
+/// The import plan for a commit: which rows to store and the balance check (Rust only).
+#[derive(Debug, PartialEq, Eq)]
+pub struct RowPlan {
+    /// Indexes of the statement's rows to store.
+    pub new_rows: Vec<u32>,
+    pub duplicates: u32,
+    pub review_skipped: u32,
+    pub balance_check: BalanceCheck,
+    pub expected_balance_cents: Option<Cents>,
 }
 
 /// One `STMTTRN` or CSV row (Rust only).
