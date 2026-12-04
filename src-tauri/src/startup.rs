@@ -7,6 +7,7 @@ use sqlx::SqlitePool;
 
 use crate::types::{
     AppError, AppState, ContinueStartupRequest, Database, Startup, StartupProblem, StartupStatus,
+    SystemClock,
 };
 use crate::{backup, db, version};
 
@@ -104,11 +105,14 @@ async fn blocked_by_newer_data(
 
 /// Takes the `pre-update` backup; a failure blocks startup with its reason.
 async fn back_up_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), StartupProblem> {
-    backup::pre_update(pool, path).await.map_err(|error| {
-        StartupProblem::Blocked(StartupStatus::BackupFailed {
-            reason: error.to_string(),
-        })
-    })?;
+    // Runs before the `AppState` exists, so it names the system clock itself.
+    backup::pre_update(pool, path, &SystemClock)
+        .await
+        .map_err(|error| {
+            StartupProblem::Blocked(StartupStatus::BackupFailed {
+                reason: error.to_string(),
+            })
+        })?;
     Ok(())
 }
 
@@ -494,6 +498,7 @@ mod tests {
             backup: Default::default(),
             pending_import: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(SystemClock),
         };
         let startup = Startup::default();
         assert_eq!(current(&startup), StartupStatus::Ready);
@@ -523,6 +528,7 @@ mod tests {
             backup: Default::default(),
             pending_import: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(SystemClock),
         };
         let startup = Startup::default();
         *startup.0.lock().unwrap() = Some(StartupStatus::BackupFailed {

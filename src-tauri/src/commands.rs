@@ -596,7 +596,7 @@ mod tests {
     use sqlx::SqlitePool;
 
     use super::*;
-    use crate::types::Database;
+    use crate::types::{Database, SystemClock};
 
     fn app_info_for(state: &AppState) -> Result<AppInfo, AppError> {
         let version = env!("CARGO_PKG_VERSION").to_string();
@@ -612,6 +612,7 @@ mod tests {
             backup: Default::default(),
             pending_import: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(SystemClock),
         };
         let info = app_info_for(&state).unwrap();
         assert_eq!(
@@ -634,6 +635,7 @@ mod tests {
             backup: Default::default(),
             pending_import: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(SystemClock),
         };
         let error = serde_json::to_value(app_info_for(&state).unwrap_err()).unwrap();
         assert_eq!(
@@ -658,6 +660,7 @@ mod tests {
             backup: Default::default(),
             pending_import: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(SystemClock),
         };
         assert!(matches!(app_info_for(&state), Err(AppError::Database(_))));
     }

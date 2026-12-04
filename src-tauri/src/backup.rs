@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
 
+use crate::clock::Clock;
 use crate::db::{meta, set_meta};
 use crate::types::{
     AppError, AppState, BackupFile, BackupKind, BackupSettings, Database, RestoreBackupRequest,
@@ -152,9 +153,14 @@ fn place(temp: &Path, target: &Path) -> std::io::Result<bool> {
 }
 
 /// Writes a consistent copy of the database to `folder` and returns its path.
-async fn write(pool: &SqlitePool, folder: &Path, kind: BackupKind) -> Result<PathBuf, AppError> {
+async fn write(
+    pool: &SqlitePool,
+    folder: &Path,
+    kind: BackupKind,
+    clock: &dyn Clock,
+) -> Result<PathBuf, AppError> {
     let temp = temp_path(folder);
-    let result = write_via(pool, folder, kind, &temp).await;
+    let result = write_via(pool, folder, kind, clock, &temp).await;
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
@@ -168,6 +174,7 @@ async fn write_via(
     pool: &SqlitePool,
     folder: &Path,
     kind: BackupKind,
+    clock: &dyn Clock,
     temp: &Path,
 ) -> Result<PathBuf, AppError> {
     let temp_name = temp
@@ -185,10 +192,7 @@ async fn write_via(
         .await?;
     fs::set_permissions(temp, Permissions::from_mode(0o600))?;
     for attempt in 0..2 {
-        let stamp: String =
-            sqlx::query_scalar("SELECT strftime('%Y%m%d-%H%M%S','now','localtime')")
-                .fetch_one(pool)
-                .await?;
+        let stamp = clock.now().format("%Y%m%d-%H%M%S");
         let target = folder.join(format!("zeni-{stamp}-{}.db", kind_name(kind)));
         if place(temp, &target)? {
             return Ok(target);
@@ -327,7 +331,7 @@ pub async fn set_retention(
 pub async fn back_up_now(state: &AppState) -> Result<BackupFile, AppError> {
     let (pool, db_path) = unlocked(state)?;
     let folder = ready_folder(&pool, &db_path).await?;
-    let path = write(&pool, &folder, BackupKind::Manual).await?;
+    let path = write(&pool, &folder, BackupKind::Manual, &*state.clock).await?;
     describe(&pool, &path).await
 }
 
@@ -365,22 +369,24 @@ pub async fn daily_backup(state: &AppState) {
 
 async fn run_daily(state: &AppState) -> Result<(), AppError> {
     let (pool, db_path) = db::current(state)?;
-    let today: String = sqlx::query_scalar("SELECT date('now','localtime')")
-        .fetch_one(&pool)
-        .await?;
+    let today = state.clock.today();
     if meta(&pool, "last_daily_backup").await?.as_deref() == Some(today.as_str()) {
         return Ok(());
     }
     let folder = ready_folder(&pool, &db_path).await?;
-    write(&pool, &folder, BackupKind::Daily).await?;
+    write(&pool, &folder, BackupKind::Daily, &*state.clock).await?;
     prune(&folder, keep_automatic(&pool).await?)?;
     set_meta(&pool, "last_daily_backup", &today).await
 }
 
 /// The backup startup takes before migrating data from an older Zeni. Never pruned.
-pub async fn pre_update(pool: &SqlitePool, db_path: &Path) -> Result<PathBuf, AppError> {
+pub async fn pre_update(
+    pool: &SqlitePool,
+    db_path: &Path,
+    clock: &dyn Clock,
+) -> Result<PathBuf, AppError> {
     let folder = ready_folder(pool, db_path).await?;
-    write(pool, &folder, BackupKind::PreUpdate).await
+    write(pool, &folder, BackupKind::PreUpdate, clock).await
 }
 
 /// The backup `imports::revert` takes first. A prune failure afterwards doesn't stop the revert.
@@ -388,7 +394,7 @@ pub async fn before_revert(state: &AppState) -> Result<(), AppError> {
     let (pool, db_path) = db::current(state)?;
     let folder = async {
         let folder = ready_folder(&pool, &db_path).await?;
-        write(&pool, &folder, BackupKind::PreRevert).await?;
+        write(&pool, &folder, BackupKind::PreRevert, &*state.clock).await?;
         Ok::<_, AppError>(folder)
     }
     .await
@@ -633,7 +639,7 @@ pub async fn restore(state: &AppState, request: RestoreBackupRequest) -> Result<
     jobs::stop_and_wait(&state.jobs).await;
     let safety = async {
         let folder = ready_folder(&pool, &db_path).await?;
-        write(&pool, &folder, BackupKind::Safety).await
+        write(&pool, &folder, BackupKind::Safety, &*state.clock).await
     }
     .await
     .map_err(backup_error("Couldn't make a safety copy"))
@@ -669,8 +675,10 @@ mod tests {
     use super::*;
     use crate::accounts::sample_account;
     use crate::startup;
-    use crate::testkit::{PASSWORD, TestDb, missing_db, run};
-    use crate::types::{JobKind, JobOutcome, SecurityStatus, SetupRequest, UnlockRequest};
+    use crate::testkit::{FixedClock, PASSWORD, TestDb, missing_db, run};
+    use crate::types::{
+        JobKind, JobOutcome, SecurityStatus, SetupRequest, SystemClock, UnlockRequest,
+    };
 
     const OTHER_PASSWORD: &str = "a different long password";
 
@@ -816,7 +824,7 @@ mod tests {
         let f = fixture("pre-update");
         f.setup(PASSWORD, "Checking");
         let (pool, db_path) = db::current(&f.state).unwrap();
-        let path = run(pre_update(&pool, &db_path)).unwrap();
+        let path = run(pre_update(&pool, &db_path, &SystemClock)).unwrap();
         assert_eq!(path.parent(), Some(f.folder().as_path()));
         assert_eq!(mode(&path), 0o600);
         run(validate(&path)).unwrap();
@@ -1049,12 +1057,30 @@ mod tests {
     }
 
     #[test]
+    fn the_daily_backup_follows_the_clock() {
+        let mut f = fixture("daily-clock");
+        let names = |f: &Fixture| -> Vec<String> {
+            let names = backup_names(&f.folder()).unwrap();
+            names.into_iter().map(|(name, _)| name).collect()
+        };
+        f.0.state.clock = Box::new(FixedClock::at("2026-01-01 09:00:00"));
+        run(daily_backup(&f.state));
+        assert_eq!(names(&f), ["zeni-20260101-090000-daily.db"]);
+        f.0.state.clock = Box::new(FixedClock::at("2026-01-01 23:59:59"));
+        run(daily_backup(&f.state));
+        assert_eq!(names(&f).len(), 1, "same day");
+        f.0.state.clock = Box::new(FixedClock::at("2026-01-02 00:00:00"));
+        run(daily_backup(&f.state));
+        assert_eq!(names(&f)[0], "zeni-20260102-000000-daily.db");
+        assert_eq!(f.meta("last_daily_backup").as_deref(), Some("2026-01-02"));
+    }
+
+    #[test]
     fn the_daily_backup_runs_once_a_day_and_warns_on_failure() {
         // No setup or unlock needed.
         let f = fixture("daily");
         run(daily_backup(&f.state));
-        let today: String =
-            run(sqlx::query_scalar("SELECT date('now','localtime')").fetch_one(&f.pool())).unwrap();
+        let today = f.state.clock.today();
         assert_eq!(f.meta("last_daily_backup"), Some(today));
         assert_eq!(f.backups().len(), 1);
         assert_eq!(f.backups()[0].1, BackupKind::Daily);

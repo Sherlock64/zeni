@@ -28,6 +28,7 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | Tests build raw rows with the test kit, so a new column is one edit | policy: no `INSERT INTO raw_transactions` in test code (a file's `#[cfg(test)]` block onward, or `import_acceptance_tests.rs`) outside `testkit.rs`, `db.rs` and `imports::imports_schema_protects_raw_rows` | none |
 | Transactions are read through the ledger, whose one function decides the account scope | policy: no `MIN(id) FROM accounts` in `src-tauri/src/` outside `ledger.rs` | none |
 | The network is reached only through the two ports (GitHub release check, Ollama on 127.0.0.1) | policy: no `reqwest::` in `src-tauri/src/` outside `ollama.rs` and `updates.rs` | none |
+| "Today" and "now" are read only through the clock port (`clock.rs`), so tests can fix them | policy: no `'now'` string literal in `src-tauri/src/` | none |
 | Database folder 0700, files 0600 | tests in `db.rs` | none |
 | Verification never touches real data: debug build only, throwaway data folder, never the real database or the non-dev keyring item | `scripts/verify/preflight.sh` refuses a real data folder, a non-debug binary or a missing tool; `run.ts` fails if the real database's hash changed; self-test `scripts/verify/preflight.test.sh` (run by `integration`) | none |
 

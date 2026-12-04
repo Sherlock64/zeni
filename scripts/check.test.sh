@@ -270,6 +270,10 @@ echo 'use reqwest::Client;' >src-tauri/src/review.rs
 run fast; expect 1 "POLICY FAIL: reqwest outside the network ports (use OllamaClient or ReleaseSource) src-tauri/src/review.rs:1" "reqwest outside the network ports"
 reset
 
+echo "const Q: &str = \"SELECT date('now','localtime')\";" >src-tauri/src/review.rs
+run fast; expect 1 "POLICY FAIL: SQL reads the clock (use the Clock port) src-tauri/src/review.rs:1" "SQL reading the clock"
+reset
+
 mkdir -p scripts
 printf '#!/bin/sh\nexit 1\n' >scripts/check.test.sh
 printf '#!/bin/sh\nexit 0\n' >scripts/release-check.test.sh
