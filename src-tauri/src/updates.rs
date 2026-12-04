@@ -453,13 +453,13 @@ mod tests {
         db.state.clock = Box::new(FixedClock::at("2026-01-01 23:59:59"));
         let stored = UpdateCheck {
             date: DAY.into(),
-            result: UpdateResult::UpToDate,
+            // No real check can produce this, so any request would replace it.
+            result: failed("stored"),
         };
         store_last(&db.state, &stored);
-        // The public entry point: a request would replace the stored result.
+        // The public entry point, so the date comes from the clock.
         run(launch_check(&db.state));
-        assert_eq!(result_of(&db.state), UpdateResult::UpToDate);
-        assert_eq!(db.state.clock.today(), DAY);
+        assert_eq!(result_of(&db.state), failed("stored"));
     }
 
     #[test]
