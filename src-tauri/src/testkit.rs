@@ -6,17 +6,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use chrono::NaiveDateTime;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 use crate::accounts::sample_account;
+use crate::clock::Clock;
 use crate::keyring::Keyring;
 use crate::ollama::{OllamaClient, not_running};
 use crate::types::{
     AppError, AppState, Cents, DataKey, ImportStep, InstalledModel, JobCtx, KeyringLoad,
-    LockReason, SetupRequest,
+    LockReason, SetupRequest, SystemClock,
 };
 use crate::{db, imports, security};
 
@@ -171,6 +173,22 @@ impl TestDb {
     }
 }
 
+/// A clock stopped at one moment.
+pub struct FixedClock(NaiveDateTime);
+
+impl FixedClock {
+    /// `at` is "YYYY-MM-DD HH:MM:SS", local.
+    pub fn at(at: &str) -> Self {
+        Self(NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S").unwrap())
+    }
+}
+
+impl Clock for FixedClock {
+    fn now(&self) -> NaiveDateTime {
+        self.0
+    }
+}
+
 /// The `AppState` a launch builds over `dir`, before setup or unlock.
 pub fn open(dir: &Path) -> AppState {
     AppState {
@@ -179,6 +197,7 @@ pub fn open(dir: &Path) -> AppState {
         backup: Default::default(),
         pending_import: Default::default(),
         jobs: Default::default(),
+        clock: Box::new(SystemClock),
     }
 }
 
@@ -190,6 +209,7 @@ pub fn missing_db() -> AppState {
         backup: Default::default(),
         pending_import: Default::default(),
         jobs: Default::default(),
+        clock: Box::new(SystemClock),
     }
 }
 

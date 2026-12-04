@@ -59,14 +59,6 @@ async fn last(pool: &SqlitePool) -> Result<Option<UpdateCheck>, AppError> {
         .and_then(|json| serde_json::from_str(&json).ok()))
 }
 
-/// Today's local date, `YYYY-MM-DD`; read only by the public entry points.
-async fn today(state: &AppState) -> Result<String, AppError> {
-    let (pool, _) = db::current(state)?;
-    Ok(sqlx::query_scalar("SELECT date('now','localtime')")
-        .fetch_one(&pool)
-        .await?)
-}
-
 async fn load(pool: &SqlitePool, path: &Path) -> Result<UpdateStatus, AppError> {
     let last = last(pool).await?;
     let dismissed = meta(pool, DISMISSED_KEY).await?;
@@ -98,7 +90,7 @@ pub async fn status(state: &AppState) -> Result<UpdateStatus, AppError> {
 
 /// Always checks once, setting on or off; keeps any dismissal.
 pub async fn check_now(state: &AppState) -> Result<UpdateStatus, AppError> {
-    check_with(state, &today(state).await?, &GitHub).await
+    check_with(state, &state.clock.today(), &GitHub).await
 }
 
 /// Hides the banner for its current version.
@@ -122,10 +114,7 @@ pub async fn set_enabled(
 
 /// The launch check: once a day when checks are on; failures are stored, not returned.
 pub async fn launch_check(state: &AppState) {
-    // A database error here leaves the check for the next launch; nothing to show.
-    if let Ok(date) = today(state).await {
-        launch_with(state, &date, &GitHub).await
-    }
+    launch_with(state, &state.clock.today(), &GitHub).await
 }
 
 /// Where the latest release comes from.
@@ -267,7 +256,7 @@ fn outcome(answer: Result<(u16, String), String>, app_version: &str) -> UpdateRe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{TestDb, missing_db, open, run};
+    use crate::testkit::{FixedClock, TestDb, missing_db, open, run};
     use crate::version::APP_VERSION;
 
     fn fixture(name: &str) -> TestDb {
@@ -456,6 +445,21 @@ mod tests {
                 ("accept".into(), "application/vnd.github+json".into()),
             ]
         );
+    }
+
+    #[test]
+    fn the_launch_check_skips_the_clocks_day_already_checked() {
+        let mut db = fixture("clock");
+        db.state.clock = Box::new(FixedClock::at("2026-01-01 23:59:59"));
+        let stored = UpdateCheck {
+            date: DAY.into(),
+            result: UpdateResult::UpToDate,
+        };
+        store_last(&db.state, &stored);
+        // The public entry point: a request would replace the stored result.
+        run(launch_check(&db.state));
+        assert_eq!(result_of(&db.state), UpdateResult::UpToDate);
+        assert_eq!(db.state.clock.today(), DAY);
     }
 
     #[test]

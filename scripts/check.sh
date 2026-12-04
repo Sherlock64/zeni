@@ -122,6 +122,8 @@ rules() {
   # The network is reached only through the two ports' adapters (#218).
   rule "reqwest outside the network ports (use OllamaClient or ReleaseSource)" '\breqwest::' \
     'src-tauri/src/*.rs' ':!src-tauri/src/ollama.rs' ':!src-tauri/src/updates.rs'
+  # "Today" and "now" come from the Clock port, so tests can fix them (#217).
+  rule "SQL reads the clock (use the Clock port)" "'[Nn][Oo][Ww]'" 'src-tauri/src/*.rs'
   raw_rows_in_tests
 }
 

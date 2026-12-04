@@ -76,6 +76,6 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Plan**: a pure decision result computed from loaded data with no I/O, which a **shell** applies; table-tested with no database (#150).
 - **Import plan**: `imports::plan_suspects` (cross-format suspects, at preview) and `imports::plan_rows` (new rows, duplicates, review skips and the balance check, inside the commit transaction), from the statement and the account's stored rows (`ExistingRows`) (#150).
 - **Shell**: the thin I/O code around a plan: it loads the plan's inputs, applies the result and keeps the transaction, error texts and order; for imports, `import_or_review` and `import_statement` (#150).
-- **Port**: a trait in front of something outside the app, with a fake for tests: `Keyring`, `Categorizer`, `OllamaClient` (`ollama.rs`) and `ReleaseSource` (`updates.rs`) (#218).
+- **Port**: a trait in front of something outside the app, with a fake for tests: `Keyring`, `Categorizer`, `OllamaClient` (`ollama.rs`), `ReleaseSource` (`updates.rs`) (#218) and `Clock` (`clock.rs`: the local date and time; `testkit::FixedClock` in tests) (#217).
 - **Fake backend**: `src/lib/fake-backend.ts`, the one in-memory stand-in for the Rust commands that UI tests and snapshots share. It starts from the snapshot fixtures and keeps state, so a write shows up in the next read; `src/test-setup.ts` installs a fresh one for every UI test (#220).
 

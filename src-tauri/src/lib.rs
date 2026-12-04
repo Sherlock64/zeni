@@ -3,6 +3,7 @@ mod backup;
 mod builds;
 mod categories;
 mod categorize;
+mod clock;
 mod commands;
 mod crypto;
 mod csv_import;
@@ -33,7 +34,7 @@ mod version;
 
 use tauri::Manager;
 
-use types::{AppState, Startup, StartupProblem};
+use types::{AppState, Startup, StartupProblem, SystemClock};
 
 pub fn run() {
     tauri::Builder::default()
@@ -60,6 +61,7 @@ pub fn run() {
                 backup: Default::default(),
                 pending_import: Default::default(),
                 jobs: Default::default(),
+                clock: Box::new(SystemClock),
             });
             app.manage(Startup(std::sync::Mutex::new(blocked)));
             if ready {

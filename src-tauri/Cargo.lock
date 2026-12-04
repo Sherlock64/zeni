@@ -6360,6 +6360,7 @@ version = "7.2.1"
 dependencies = [
  "aes-gcm",
  "argon2",
+ "chrono",
  "csv",
  "oo7",
  "regex",

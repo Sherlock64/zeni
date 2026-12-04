@@ -141,6 +141,7 @@ mod tests {
             pending_import: Default::default(),
             backup: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(crate::types::SystemClock),
         }
     }
 
@@ -152,6 +153,7 @@ mod tests {
             pending_import: Default::default(),
             backup: Default::default(),
             jobs: Default::default(),
+            clock: Box::new(crate::types::SystemClock),
         };
         assert!(matches!(run(notes(&state)), Err(AppError::Database(_))));
         assert!(matches!(
