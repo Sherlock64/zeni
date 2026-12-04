@@ -9,7 +9,8 @@ import { rowLabel } from "@/components/review-row";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listCategories, markReviewed, reviewGroups, setTransactionCategory, setTransactionsCategory } from "@/lib/commands";
+import { markReviewed, reviewGroups, setTransactionCategory, setTransactionsCategory } from "@/lib/commands";
+import { categoriesQuery } from "@/lib/queries";
 import { CATEGORIES_KEY, invalidate, REVIEW_GROUPS_KEY } from "@/lib/query-keys";
 import type { Category } from "@/types/bindings/Category";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
@@ -30,7 +31,7 @@ export function ReviewPage() {
   const queryClient = useQueryClient();
   const groups = useQuery({ queryKey: REVIEW_GROUPS_KEY, queryFn: reviewGroups });
   // Loaded up front, so a row's select has its options the moment it is swapped in.
-  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: listCategories });
+  const categories = useQuery(categoriesQuery);
   const [categoriesRetriedError, setCategoriesRetriedError] = useState<CommandError | null>(null);
   const categoriesError = categories.error ?? categoriesRetriedError;
   const [rendered, setRendered] = useState(BATCH);

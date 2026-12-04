@@ -3,13 +3,14 @@ import { useId } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { ollamaSettings, setAutoCategorize } from "@/lib/commands";
+import { setAutoCategorize } from "@/lib/commands";
+import { ollamaSettingsQuery } from "@/lib/queries";
 import { OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
 
 export function AutoCategorizeSwitch() {
   const queryClient = useQueryClient();
   const id = useId();
-  const settings = useQuery({ queryKey: OLLAMA_SETTINGS_KEY, queryFn: ollamaSettings });
+  const settings = useQuery(ollamaSettingsQuery);
   const save = useMutation({
     mutationFn: setAutoCategorize,
     onSuccess: (saved) => queryClient.setQueryData(OLLAMA_SETTINGS_KEY, saved),

@@ -5,10 +5,9 @@ import { CategorySelect } from "@/components/category-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { listCategories } from "@/lib/commands";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { CATEGORIES_KEY } from "@/lib/query-keys";
+import { categoriesQuery } from "@/lib/queries";
 import type { Transaction } from "@/types/bindings/Transaction";
 import type { ReviewCategoryCellProps, ReviewRowProps } from "@/types/ui";
 import { cn } from "cn";
@@ -25,7 +24,7 @@ function RowCategory({ row, onChange }: ReviewCategoryCellProps) {
   const name = `Category for ${rowLabel(row)}`;
   // Swaps only once the options are cached, so the button keeps focus meanwhile; a failed load shows above the groups.
   const activate = () =>
-    void queryClient.ensureQueryData({ queryKey: CATEGORIES_KEY, queryFn: listCategories }).then(
+    void queryClient.ensureQueryData(categoriesQuery).then(
       () => setActive(true),
       () => {},
     );

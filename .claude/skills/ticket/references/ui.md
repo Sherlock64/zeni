@@ -12,7 +12,8 @@ For changes in `src/` pages, components, hooks or styles.
 - Backend only through `src/lib/commands.ts`, never `invoke`. `useQuery` reads, `useMutation` writes.
 - Query keys in `src/lib/query-keys.ts` (leaf = command name); row-derived views under `["ledger", ...]`.
 - After a write: `invalidate(queryClient, change)` only, never `invalidateQueries`.
-- A query used by two components becomes a hook in `src/hooks/`.
+- A query read in two components has one `queryOptions` object in `src/lib/queries.ts`, and every reader uses it.
+- Write a hook in `src/hooks/` only where it hides real logic (polling, several queries, derived state), not to wrap one `useQuery`. Never copy query data into state with an effect.
 - Busy mutation: `aria-disabled` on the button and guard the handler; not `disabled`.
 - A mutation carrying a secret sets `gcTime: 0`.
 - Money only through `formatCents`.

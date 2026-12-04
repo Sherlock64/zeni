@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listCategories } from "@/lib/commands";
-import { CATEGORIES_KEY } from "@/lib/query-keys";
+import { categoriesQuery } from "@/lib/queries";
 import type { CategorySelectProps } from "@/types/ui";
 
 // Radix Select values are strings and can't be empty, so no category and all categories get their own tokens.
@@ -11,7 +10,7 @@ const UNCATEGORIZED = "uncategorized";
 const ALL = "all";
 
 export function CategorySelect({ value, onChange, allLabel, uncategorizedLabel, excludeId, id, disabled, defaultOpen, ...aria }: CategorySelectProps) {
-  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: listCategories });
+  const categories = useQuery(categoriesQuery);
 
   // Silent: the page around it announces its own loading, and a second status region would compete with it.
   if (categories.isPending) return <Skeleton aria-hidden="true" className="h-9 w-full" />;

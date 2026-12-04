@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJobStatus } from "@/hooks/use-job-status";
-import { listCategories, reorderCategories } from "@/lib/commands";
+import { reorderCategories } from "@/lib/commands";
+import { categoriesQuery } from "@/lib/queries";
 import { CATEGORIES_KEY, invalidate } from "@/lib/query-keys";
 import type { Category } from "@/types/bindings/Category";
 import type { JobKind } from "@/types/bindings/JobKind";
@@ -91,7 +92,7 @@ function CategoryRow({ category, position, total, locked, lockId, onEdit, onDele
 export function CategoriesPage() {
   const queryClient = useQueryClient();
   const lockId = useId();
-  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: listCategories });
+  const categories = useQuery(categoriesQuery);
   // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = categories.error ?? retriedError;
