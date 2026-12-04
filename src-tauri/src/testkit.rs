@@ -333,6 +333,10 @@ pub struct FakeOllama {
     pub create_error: Option<&'static str>,
     /// `create` waits for one `notify_one`.
     pub hold_create: Option<Arc<Notify>>,
+    /// `pull` runs until its job is cancelled.
+    pub hold_pull: bool,
+    /// What `pull` fails with.
+    pub pull_error: Option<&'static str>,
     pub requests: Arc<Mutex<Vec<(String, Value)>>>,
     /// The port `connect` was given.
     pub port: u16,
@@ -411,9 +415,16 @@ impl OllamaClient for FakeOllama {
         self.record("DELETE /api/delete", json!({ "model": name }))
     }
 
-    async fn pull(&self, name: &str, _: &JobCtx) -> Result<bool, AppError> {
+    async fn pull(&self, name: &str, ctx: &JobCtx) -> Result<bool, AppError> {
         self.record("POST /api/pull", json!({ "model": name }))?;
-        Ok(true)
+        if self.hold_pull {
+            ctx.until_cancelled().await;
+            return Ok(false);
+        }
+        match self.pull_error {
+            Some(error) => Err(AppError::Ollama(format!("Ollama said: {error}"))),
+            None => Ok(true),
+        }
     }
 }
 

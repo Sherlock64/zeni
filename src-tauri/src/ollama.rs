@@ -897,6 +897,47 @@ mod tests {
         assert_eq!(f.active_builds(), 0);
     }
 
+    #[test]
+    fn a_running_download_refuses_a_second_job_and_cancels_without_an_error() {
+        let f = fixture("download-fake-cancel");
+        let ollama = FakeOllama {
+            hold_pull: true,
+            ..FakeOllama::default()
+        };
+        let request = || StartModelDownloadRequest {
+            name: "phi4-mini".into(),
+        };
+        run(start_download_with(&f.state, request(), ollama.connect())).unwrap();
+        let busy = run(start_download_with(&f.state, request(), ollama.connect()));
+        assert!(matches!(busy, Err(AppError::Busy(_))));
+
+        jobs::cancel(&f.state.jobs);
+        run(jobs::wait(&f.state.jobs));
+        let last = jobs::status(&f.state.jobs).last.unwrap();
+        assert_eq!((last.cancelled, last.error), (true, None));
+        assert_eq!(run(settings(&f.state)).unwrap().base_model, None);
+    }
+
+    #[test]
+    fn a_failed_download_reports_the_error_and_keeps_the_base_model() {
+        let f = fixture("download-fake-error");
+        let ollama = FakeOllama {
+            pull_error: Some("file does not exist"),
+            ..FakeOllama::default()
+        };
+        let request = StartModelDownloadRequest {
+            name: "phi4-mini".into(),
+        };
+        run(start_download_with(&f.state, request, ollama.connect())).unwrap();
+        run(jobs::wait(&f.state.jobs));
+        let last = jobs::status(&f.state.jobs).last.unwrap();
+        assert_eq!(
+            last.error.as_deref(),
+            Some("Ollama said: file does not exist")
+        );
+        assert_eq!(run(settings(&f.state)).unwrap().base_model, None);
+    }
+
     fn installed_two() -> FakeOllama {
         FakeOllama {
             installed: vec![("phi4-mini:latest", 2491876774), ("llama3:8b", 7)],
