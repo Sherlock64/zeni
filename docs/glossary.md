@@ -73,5 +73,8 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Test kit**: `testkit.rs`, the test-only module every Rust test builds its data with: `TestDb` (a temp database, its `AppState` and a fake keyring), the raw-row builder and the fixture import (#148).
 - **Ledger**: `ledger.rs`, the one module that reads `raw_transactions` with `effective_categories`: rows, totals and count under one `LedgerFilter` (types in `types/ledger.rs`). Its functions take a connection, so a caller's transaction can use them (#149).
 - **Account scope**: which accounts a ledger read covers (`AccountScope`); today always the checking account, the lowest account id, resolved only in `ledger::account_scope` (#149).
+- **Plan**: a pure decision result computed from loaded data with no I/O, which a **shell** applies; table-tested with no database (#150).
+- **Import plan**: `imports::plan_suspects` (cross-format suspects, at preview) and `imports::plan_rows` (new rows, duplicates, review skips and the balance check, inside the commit transaction), from the statement and the account's stored rows (`ExistingRows`) (#150).
+- **Shell**: the thin I/O code around a plan: it loads the plan's inputs, applies the result and keeps the transaction, error texts and order; for imports, `import_or_review` and `import_statement` (#150).
 - **Fake backend**: `src/lib/fake-backend.ts`, the one in-memory stand-in for the Rust commands that UI tests and snapshots share. It starts from the snapshot fixtures and keeps state, so a write shows up in the next read; `src/test-setup.ts` installs a fresh one for every UI test (#220).
 

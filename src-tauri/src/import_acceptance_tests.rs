@@ -623,26 +623,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
     assert_eq!(db.raw_rows(), before);
 }
 
-/// V3.1 AC3: without a mapped ID column, rows dedupe on date + amount + description.
-#[test]
-fn csv_reimport_without_an_id_column_adds_nothing() {
-    let db = database("csv-no-id");
-    let mapping = CsvMapping {
-        transaction_id: None,
-        ..bank_mapping()
-    };
-    let first = db.import_mapped("checking-bank.csv", "Bank without ID", mapping);
-    assert_eq!((first.added, first.duplicates), (6, 0));
-    let again = db.import_ok("checking-bank.csv");
-    assert_eq!((again.added, again.duplicates), (0, 6));
-    let reimport = db.import_ok("checking-bank-reimport.csv");
-    assert_eq!((reimport.added, reimport.duplicates), (3, 2));
-    assert_eq!(
-        db.scalar("SELECT COUNT(*) FROM raw_transactions WHERE fitid IS NOT NULL"),
-        0
-    );
-}
-
 /// V3.1 AC5: a CSV overlapping an OFX import goes to review; "Yes" rows aren't stored, "No" rows are,
 /// and Cancel stores nothing.
 #[test]
@@ -767,44 +747,6 @@ fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
     review(db.step("checking-overlap-ofx.csv").unwrap());
     let kept = db.commit(vec![]).unwrap();
     assert_eq!((kept.added, kept.review_skipped), (5, 0));
-}
-
-/// V3.1 AC5: the review applies the other way too, an OFX after a CSV.
-#[test]
-fn ofx_after_an_overlapping_csv_is_reviewed() {
-    let db = database("ofx-after-csv");
-    let csv = db.import_mapped("checking-overlap-ofx.csv", "Overlap", overlap_mapping());
-    assert_eq!(csv.added, 5);
-    let review = review(db.step("checking-xml.ofx").unwrap());
-    assert_eq!(review.format, ImportFormat::Ofx);
-    let pairs: Vec<_> = review
-        .pairs
-        .iter()
-        .map(|pair| {
-            assert_eq!(pair.existing_file_name, "checking-overlap-ofx.csv");
-            assert_eq!(pair.existing_format, ImportFormat::Csv);
-            (
-                pair.row_index,
-                pair.new_row.description.as_str(),
-                pair.existing.description.as_str(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        pairs,
-        [
-            (0, "FRESH MARKET", "Fresh Market"),
-            (1, "WATER & SEWER DEPT", "Water and Sewer"),
-            (2, "CHECK 1002", "Check 1002"),
-        ]
-    );
-    let summary = db.commit(vec![1]).unwrap();
-    assert_eq!(
-        (summary.added, summary.duplicates, summary.review_skipped),
-        (7, 0, 1)
-    );
-    assert_eq!(summary.format, ImportFormat::Ofx);
-    assert_eq!(summary.file_balance_check, FileBalanceCheck::NotChecked);
 }
 
 /// V3.1 AC6: a broken running balance flags the import and still feeds the V3 check.

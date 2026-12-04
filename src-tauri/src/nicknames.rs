@@ -65,7 +65,8 @@ fn match_rows(rules: &[Rule], rows: &[(i64, String, Option<String>)]) -> Vec<(i6
         .collect()
 }
 
-fn days_from_iso(date: &str) -> Option<i64> {
+/// Days since 1970-01-01 of a "YYYY-MM-DD" date; `None` if it isn't one.
+pub fn days_from_iso(date: &str) -> Option<i64> {
     let mut parts = date.split('-').map(|p| p.parse::<i64>().ok());
     let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
     if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
