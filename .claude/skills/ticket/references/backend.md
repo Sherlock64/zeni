@@ -8,6 +8,7 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 - `pub` only if another module calls it.
 - Read transactions with their effective categories only through the ledger (`ledger.rs`: `rows`, `totals`, `count` under one `LedgerFilter`); the account a read or import covers comes only from `ledger::account_scope`. Single-row category lookups stay in their modules.
 - Keep decisions pure: a plan function takes loaded rows and returns what to do, with no database; a thin shell loads the rows, applies the plan and owns the transaction and errors (`imports::plan_rows`, `plan_suspects`). Table-test the plan; the shell keeps a smoke test.
+- Reach the network only through the ports `OllamaClient` (`ollama.rs`) and `ReleaseSource` (`updates.rs`); behaviour tests use their fakes, only adapter tests open a socket.
 - Domain types go in `types/<domain>.rs`, re-exported from `types/mod.rs`.
 - App version lives only in `src-tauri/Cargo.toml` (and `package.json`); `tauri.conf.json` has none.
 - New or changed command, request, response or `AppError` → `/add-command`.

@@ -3,16 +3,20 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
+use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 use crate::accounts::sample_account;
 use crate::keyring::Keyring;
+use crate::ollama::{OllamaClient, not_running};
 use crate::types::{
-    AppError, AppState, Cents, DataKey, ImportStep, KeyringLoad, LockReason, SetupRequest,
+    AppError, AppState, Cents, DataKey, ImportStep, InstalledModel, JobCtx, KeyringLoad,
+    LockReason, SetupRequest,
 };
 use crate::{db, imports, security};
 
@@ -312,6 +316,115 @@ async fn default_import(pool: &SqlitePool, account_id: i64) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap(),
+    }
+}
+
+/// The stand-in for Ollama: no sockets. Records each model call as the `(method path, body)` the
+/// real client sends. Set the fields, then hand `connect()` to the function under test.
+#[derive(Clone, Default)]
+pub struct FakeOllama {
+    /// Every call fails as if nothing listened on the port.
+    pub down: bool,
+    pub installed: Vec<(&'static str, u64)>,
+    pub window: u32,
+    /// The chat reply; `None` fails the chat.
+    pub chat: Option<&'static str>,
+    /// What `create` fails with.
+    pub create_error: Option<&'static str>,
+    /// `create` waits for one `notify_one`.
+    pub hold_create: Option<Arc<Notify>>,
+    /// `pull` runs until its job is cancelled.
+    pub hold_pull: bool,
+    /// What `pull` fails with.
+    pub pull_error: Option<&'static str>,
+    pub requests: Arc<Mutex<Vec<(String, Value)>>>,
+    /// The port `connect` was given.
+    pub port: u16,
+}
+
+impl FakeOllama {
+    pub fn connect(&self) -> impl Fn(u16) -> FakeOllama + '_ {
+        |port| FakeOllama {
+            port,
+            ..self.clone()
+        }
+    }
+
+    fn reachable(&self) -> Result<(), AppError> {
+        match self.down {
+            true => Err(not_running(self.port)),
+            false => Ok(()),
+        }
+    }
+
+    fn record(&self, target: &str, body: Value) -> Result<(), AppError> {
+        self.reachable()?;
+        self.requests.lock().unwrap().push((target.into(), body));
+        Ok(())
+    }
+}
+
+impl OllamaClient for FakeOllama {
+    async fn version(&self) -> Result<String, AppError> {
+        self.reachable().map(|()| "0.12.0".into())
+    }
+
+    async fn installed(&self) -> Result<Vec<InstalledModel>, AppError> {
+        self.reachable()?;
+        Ok(self
+            .installed
+            .iter()
+            .map(|&(name, size_bytes)| InstalledModel {
+                name: name.into(),
+                size_bytes,
+            })
+            .collect())
+    }
+
+    async fn context_window(&self, model: &str) -> Result<u32, AppError> {
+        self.record("POST /api/show", json!({ "model": model }))?;
+        Ok(self.window)
+    }
+
+    async fn chat(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        schema: Value,
+    ) -> Result<String, AppError> {
+        let body = json!({ "model": model, "system": system, "user": user, "format": schema });
+        self.record("POST /api/chat", body)?;
+        self.chat
+            .map(str::to_string)
+            .ok_or_else(|| AppError::Ollama("Ollama said: not found".into()))
+    }
+
+    async fn create(&self, body: &Value, _: &JobCtx) -> Result<(), AppError> {
+        self.record("POST /api/create", body.clone())?;
+        if let Some(gate) = &self.hold_create {
+            gate.notified().await;
+        }
+        match self.create_error {
+            Some(error) => Err(AppError::Ollama(format!("Ollama said: {error}"))),
+            None => Ok(()),
+        }
+    }
+
+    async fn delete_model(&self, name: &str) -> Result<(), AppError> {
+        self.record("DELETE /api/delete", json!({ "model": name }))
+    }
+
+    async fn pull(&self, name: &str, ctx: &JobCtx) -> Result<bool, AppError> {
+        self.record("POST /api/pull", json!({ "model": name }))?;
+        if self.hold_pull {
+            ctx.until_cancelled().await;
+            return Ok(false);
+        }
+        match self.pull_error {
+            Some(error) => Err(AppError::Ollama(format!("Ollama said: {error}"))),
+            None => Ok(true),
+        }
     }
 }
 

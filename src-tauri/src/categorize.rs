@@ -5,7 +5,7 @@ use std::future::Future;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use crate::ollama;
+use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, CategorizeScope, CategoryFilter, CategoryKind, CommitImportRequest,
     ImportSummary, JobCtx, JobKind, JobOutcome, JobStatus, LedgerFilter, LedgerOrder, Ollama,
@@ -82,7 +82,7 @@ fn schema(categories: &[PromptCategory]) -> Value {
     })
 }
 
-impl Categorizer for OllamaCategorizer {
+impl<C: OllamaClient> Categorizer for OllamaCategorizer<C> {
     async fn categorize(
         &self,
         row: &PromptRow,
@@ -118,7 +118,11 @@ fn job(target: RunTarget) -> (JobKind, &'static str) {
 }
 
 /// The active build, else the base model; then checks Ollama answers.
-async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCategorizer, AppError> {
+async fn categorizer<C: OllamaClient>(
+    state: &AppState,
+    pool: &SqlitePool,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<OllamaCategorizer<C>, AppError> {
     let active: Option<(i64, String)> =
         sqlx::query_as("SELECT id, name FROM model_builds WHERE active = 1")
             .fetch_optional(pool)
@@ -133,7 +137,7 @@ async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCatego
                 .ok_or_else(|| AppError::Ollama(NO_MODEL.into()))?,
         ),
     };
-    let ollama = Ollama::from_settings(pool).await?;
+    let ollama = ollama::client(pool, connect).await?;
     ollama.version().await?;
     Ok(OllamaCategorizer {
         ollama,
@@ -142,10 +146,10 @@ async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCatego
     })
 }
 
-fn spawn(
+fn spawn<C: OllamaClient>(
     state: &AppState,
     pool: SqlitePool,
-    categorizer: OllamaCategorizer,
+    categorizer: OllamaCategorizer<C>,
     target: RunTarget,
 ) -> Result<JobStatus, AppError> {
     let (kind, label) = job(target);
@@ -159,8 +163,16 @@ pub async fn start(
     state: &AppState,
     request: StartCategorizeRequest,
 ) -> Result<JobStatus, AppError> {
+    start_with(state, request, Ollama::at).await
+}
+
+async fn start_with<C: OllamaClient>(
+    state: &AppState,
+    request: StartCategorizeRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<JobStatus, AppError> {
     let pool = security::pool(state)?;
-    let categorizer = categorizer(state, &pool).await?;
+    let categorizer = categorizer(state, &pool, connect).await?;
     let target = match request.scope {
         CategorizeScope::Uncategorized => RunTarget::Uncategorized,
         CategorizeScope::NotUserSet => RunTarget::NotUserSet,
@@ -311,7 +323,11 @@ async fn categorize_rows<C: Categorizer>(
 }
 
 /// Starts categorizing an import's new rows when auto is on; the notice when it can't start.
-pub async fn after_import(state: &AppState, import_id: i64) -> Option<String> {
+async fn after_import_with<C: OllamaClient>(
+    state: &AppState,
+    import_id: i64,
+    connect: impl FnOnce(u16) -> C,
+) -> Option<String> {
     let target = RunTarget::Import(import_id);
     // Unreachable after a commit: committing needs the database too.
     let pool = security::pool(state).ok()?;
@@ -320,7 +336,7 @@ pub async fn after_import(state: &AppState, import_id: i64) -> Option<String> {
         {
             return Ok(());
         }
-        let categorizer = categorizer(state, &pool).await?;
+        let categorizer = categorizer(state, &pool, connect).await?;
         spawn(state, pool.clone(), categorizer, target).map(|_| ())
     }
     .await;
@@ -344,21 +360,27 @@ pub async fn commit_import(
     state: &AppState,
     request: CommitImportRequest,
 ) -> Result<ImportSummary, AppError> {
+    commit_import_with(state, request, Ollama::at).await
+}
+
+async fn commit_import_with<C: OllamaClient>(
+    state: &AppState,
+    request: CommitImportRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<ImportSummary, AppError> {
     let mut summary = imports::commit_import(state, request).await?;
-    summary.categorize_notice = after_import(state, summary.import_id).await;
+    summary.categorize_notice = after_import_with(state, summary.import_id, connect).await;
     Ok(summary)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpListener;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::testkit::{TestDb, missing_db, run as block};
+    use crate::testkit::{FakeOllama, TestDb, missing_db, run as block};
     use crate::types::Cents;
     use crate::types::{
         FileBalanceCheck, ImportFormat, Jobs, ParsedStatement, ParsedTransaction, PendingImport,
@@ -435,78 +457,6 @@ mod tests {
         }
     }
 
-    /// A port nothing listens on.
-    fn closed_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    }
-
-    /// Answers every request with Ollama's version, so the reachability check passes.
-    fn version_stub() -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let _ = stream.read(&mut [0; 4096]);
-                let body = r#"{"version":"0.12.0"}"#;
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            }
-        });
-        port
-    }
-
-    /// Answers `/api/version` and answers every `/api/chat` with Groceries; records each chat body.
-    fn chat_stub() -> (u16, Arc<Mutex<Vec<Value>>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let bodies = Arc::new(Mutex::new(Vec::new()));
-        let seen = bodies.clone();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let (mut line, mut length) = (String::new(), 0);
-                reader.read_line(&mut line).unwrap();
-                let chat = line.starts_with("POST /api/chat");
-                loop {
-                    let mut header = String::new();
-                    reader.read_line(&mut header).unwrap();
-                    if header.trim().is_empty() {
-                        break;
-                    }
-                    if let Some((name, value)) = header.split_once(':')
-                        && name.eq_ignore_ascii_case("content-length")
-                    {
-                        length = value.trim().parse().unwrap();
-                    }
-                }
-                let mut body = vec![0; length];
-                reader.read_exact(&mut body).unwrap();
-                let reply = if chat {
-                    seen.lock()
-                        .unwrap()
-                        .push(serde_json::from_slice(&body).unwrap());
-                    json!({ "message": { "content": "{\"category\":\"Groceries\"}" } })
-                } else {
-                    json!({ "version": "0.12.0" })
-                }
-                .to_string();
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                    reply.len()
-                );
-            }
-        });
-        (port, bodies)
-    }
-
     impl Fixture {
         fn port(&self, port: u16) {
             block(ollama::set_port(
@@ -546,25 +496,18 @@ mod tests {
         }
 
         fn wait_until_idle(&self) -> JobStatus {
-            let deadline = Instant::now() + Duration::from_secs(10);
-            loop {
-                let status = jobs::status(&self.state.jobs);
-                if status.running.is_none() {
-                    return status;
-                }
-                assert!(Instant::now() < deadline, "the job never ended");
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            block(jobs::wait(&self.state.jobs));
+            jobs::status(&self.state.jobs)
         }
     }
 
     /// Rows 1-6 in import 1 and row 7 in import 2, all in the checking account, plus row 8 in a second
     /// account. Row 1 is set by user (Dining out), row 2 by nickname "Fresh Mart" (default Groceries), row 3
     /// by model (Dining out, reviewed), row 4 matches nickname "Corner Shop" (no default), rows 5-7 are bare.
-    /// Ollama points at a closed port, so nothing real is ever contacted.
+    /// Port 1, so a test that forgot the fake would never reach a real Ollama.
     fn fixture(name: &str) -> Fixture {
         let fixture = Fixture(TestDb::new(name));
-        fixture.port(closed_port());
+        fixture.port(1);
         fixture.account("Savings");
         fixture.exec(
             "INSERT INTO imports (account_id, file_name, format, balance_check)
@@ -957,19 +900,25 @@ mod tests {
     #[test]
     fn start_needs_a_model_a_running_ollama_and_no_other_job() {
         let fixture = fixture("start");
-        let try_start = |scope| block(start(&fixture.state, request(scope)));
-        match try_start(CategorizeScope::Uncategorized) {
+        let mut ollama = FakeOllama {
+            down: true,
+            ..FakeOllama::default()
+        };
+        let try_start = |scope, ollama: &FakeOllama| {
+            block(start_with(&fixture.state, request(scope), ollama.connect()))
+        };
+        match try_start(CategorizeScope::Uncategorized, &ollama) {
             Err(AppError::Ollama(message)) => assert_eq!(message, NO_MODEL),
             other => panic!("expected Ollama, got {other:?}"),
         }
         set_base_model(&fixture);
-        match try_start(CategorizeScope::NotUserSet) {
+        match try_start(CategorizeScope::NotUserSet, &ollama) {
             Err(AppError::Ollama(message)) => assert!(message.starts_with("Ollama isn't running")),
             other => panic!("expected Ollama, got {other:?}"),
         }
-        fixture.port(version_stub());
+        ollama.down = false;
         wait_forever(&fixture.state.jobs);
-        match try_start(CategorizeScope::Uncategorized) {
+        match try_start(CategorizeScope::Uncategorized, &ollama) {
             Err(AppError::Busy(message)) => {
                 assert_eq!(
                     message,
@@ -980,14 +929,21 @@ mod tests {
         }
         jobs::cancel(&fixture.state.jobs);
         fixture.wait_until_idle();
-        let status = try_start(CategorizeScope::NotUserSet).unwrap();
+        let status = try_start(CategorizeScope::NotUserSet, &ollama).unwrap();
         assert_eq!(status.running.unwrap().kind, JobKind::RecategorizeAll);
-        // The stub answers no chat, so the run stops after its retry.
+        // The fake answers no chat, so the run stops after its retry.
         let last = fixture.wait_until_idle().last.unwrap();
         assert_eq!(
             last.error.as_deref(),
             Some("Ollama stopped responding after 0 rows.")
         );
+    }
+
+    fn down() -> FakeOllama {
+        FakeOllama {
+            down: true,
+            ..FakeOllama::default()
+        }
     }
 
     /// Starts a job that runs until cancelled.
@@ -997,9 +953,7 @@ mod tests {
             JobKind::Download,
             "Download x".into(),
             |ctx| async move {
-                while !ctx.cancelled() {
-                    pause().await;
-                }
+                ctx.until_cancelled().await;
                 JobOutcome {
                     kind: JobKind::Download,
                     label: "Download x".into(),
@@ -1012,12 +966,6 @@ mod tests {
         .unwrap()
     }
 
-    async fn pause() {
-        tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5)))
-            .await
-            .unwrap();
-    }
-
     #[test]
     fn after_import_does_nothing_when_auto_is_off_or_nothing_is_uncategorized() {
         let fixture = fixture("after-nothing");
@@ -1027,26 +975,33 @@ mod tests {
             "INSERT INTO imports (account_id, file_name, format, balance_check)
              VALUES (1, 'empty.csv', 'csv', 'notChecked');",
         );
-        assert_eq!(block(after_import(&fixture.state, 3)), None);
+        assert_eq!(
+            block(after_import_with(&fixture.state, 3, down().connect())),
+            None
+        );
         fixture.exec("INSERT INTO app_meta (key, value) VALUES ('auto_categorize', '0');");
-        assert_eq!(block(after_import(&fixture.state, 2)), None);
+        assert_eq!(
+            block(after_import_with(&fixture.state, 2, down().connect())),
+            None
+        );
         assert!(jobs::status(&fixture.state.jobs).last.is_none());
     }
 
     #[test]
     fn after_import_returns_a_notice_when_the_run_cant_start() {
         let fixture = fixture("after-notice");
-        let notice = || block(after_import(&fixture.state, 2));
+        let notice_from =
+            |ollama: FakeOllama| block(after_import_with(&fixture.state, 2, ollama.connect()));
+        let notice = || notice_from(FakeOllama::default());
         assert_eq!(
             notice().as_deref(),
             Some("Imported. Categorizing didn't start: no model is picked in Settings.")
         );
         set_base_model(&fixture);
         assert_eq!(
-            notice().as_deref(),
+            notice_from(down()).as_deref(),
             Some("Imported. Categorizing didn't start: Ollama isn't running.")
         );
-        fixture.port(version_stub());
         wait_forever(&fixture.state.jobs);
         assert_eq!(
             notice().as_deref(),
@@ -1064,24 +1019,27 @@ mod tests {
     fn a_run_uses_the_active_build_else_the_base_model() {
         let fixture = fixture("model-choice");
         set_base_model(&fixture);
-        let (port, bodies) = chat_stub();
-        fixture.port(port);
+        let ollama = FakeOllama {
+            chat: Some("{\"category\":\"Groceries\"}"),
+            ..FakeOllama::default()
+        };
         fixture.exec(
             "INSERT INTO model_builds (id, name, base_model, example_count, active, sent)
              VALUES (7, 'zeni-7', 'phi4-mini', 3, 1, '{}');",
         );
         let models = || -> Vec<String> {
-            let mut bodies = bodies.lock().unwrap();
+            let mut bodies = ollama.requests.lock().unwrap();
             let models = bodies
                 .iter()
-                .map(|body| body["model"].as_str().unwrap().into())
+                .map(|(_, body)| body["model"].as_str().unwrap().into())
                 .collect();
             bodies.clear();
             models
         };
-        block(start(
+        block(start_with(
             &fixture.state,
             request(CategorizeScope::Uncategorized),
+            ollama.connect(),
         ))
         .unwrap();
         assert_eq!(summary(&fixture.wait_until_idle().last.unwrap()), (4, 0, 0));
@@ -1090,7 +1048,8 @@ mod tests {
             assert_eq!(row.2, Some(7));
         }
         fixture.exec("UPDATE model_builds SET active = 0;");
-        block(start(&fixture.state, request(CategorizeScope::NotUserSet))).unwrap();
+        let again = request(CategorizeScope::NotUserSet);
+        block(start_with(&fixture.state, again, ollama.connect())).unwrap();
         assert_eq!(summary(&fixture.wait_until_idle().last.unwrap()), (5, 0, 0));
         assert_eq!(models(), vec!["phi4-mini"; 5]);
         for row in fixture.model_rows() {
@@ -1127,7 +1086,7 @@ mod tests {
             block(start(&state, request(CategorizeScope::Uncategorized))),
             Err(AppError::Database(_))
         ));
-        assert_eq!(block(after_import(&state, 1)), None);
+        assert_eq!(block(after_import_with(&state, 1, down().connect())), None);
         assert!(jobs::status(&state.jobs).last.is_none());
     }
 
@@ -1135,7 +1094,7 @@ mod tests {
     fn after_import_returns_a_database_error_as_a_notice() {
         let fixture = fixture("after-db-error");
         fixture.exec("DROP VIEW effective_categories;");
-        let notice = block(after_import(&fixture.state, 2)).unwrap();
+        let notice = block(after_import_with(&fixture.state, 2, down().connect())).unwrap();
         assert!(
             notice.starts_with("Imported. Categorizing didn't start: ")
                 && notice.contains("effective_categories"),
@@ -1172,9 +1131,10 @@ mod tests {
                 suspect_rows: vec![],
             },
         });
-        let summary = block(commit_import(
+        let summary = block(commit_import_with(
             &fixture.state,
             CommitImportRequest { skip_rows: vec![] },
+            down().connect(),
         ))
         .unwrap();
         assert_eq!((summary.file_name.as_str(), summary.added), ("dec.ofx", 1));
@@ -1189,10 +1149,15 @@ mod tests {
         let fixture = fixture("commit-nothing");
         // A model and a reachable Ollama, so only the missing import keeps a run from starting.
         set_base_model(&fixture);
-        fixture.port(version_stub());
+        let ollama = FakeOllama::default();
         let commit = || CommitImportRequest { skip_rows: vec![] };
         let expected = block(imports::commit_import(&fixture.state, commit())).unwrap_err();
-        let error = block(commit_import(&fixture.state, commit())).unwrap_err();
+        let error = block(commit_import_with(
+            &fixture.state,
+            commit(),
+            ollama.connect(),
+        ))
+        .unwrap_err();
         assert!(matches!(error, AppError::NotFound(_)), "{error:?}");
         assert_eq!(error.to_string(), expected.to_string());
         let status = jobs::status(&fixture.state.jobs);

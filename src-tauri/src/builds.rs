@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::categorize::{system_prompt, user_prompt};
-use crate::ollama;
+use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, BuildPlan, BuildPreview, BuildRequest, JobKind, JobOutcome, JobStatus,
     LedgerFilter, LedgerOrder, ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
@@ -135,7 +135,11 @@ fn fit(candidates: &[(&str, u64)], window: u32, system: &str) -> Vec<usize> {
     chosen
 }
 
-async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<BuildPlan, AppError> {
+async fn build_plan<C: OllamaClient>(
+    pool: &SqlitePool,
+    settings: &OllamaSettings,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<BuildPlan, AppError> {
     let base = settings
         .base_model
         .clone()
@@ -152,7 +156,7 @@ async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<Buil
     .fetch_all(pool)
     .await?;
     let system = system_prompt(&categories);
-    let window = Ollama::from_settings(pool)
+    let window = ollama::client(pool, connect)
         .await?
         .context_window(&base)
         .await?;
@@ -177,8 +181,15 @@ async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<Buil
 
 /// The window and how many of the next build's examples fit it.
 pub async fn preview(state: &AppState) -> Result<BuildPreview, AppError> {
+    preview_with(state, Ollama::at).await
+}
+
+async fn preview_with<C: OllamaClient>(
+    state: &AppState,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<BuildPreview, AppError> {
     let pool = security::pool(state)?;
-    let plan = build_plan(&pool, &ollama::settings(state).await?).await?;
+    let plan = build_plan(&pool, &ollama::settings(state).await?, connect).await?;
     Ok(BuildPreview {
         window_tokens: plan.window,
         fit: plan.fit.len() as u32,
@@ -187,11 +198,12 @@ pub async fn preview(state: &AppState) -> Result<BuildPreview, AppError> {
 }
 
 /// The new build's id, label, example count and its `/api/create` body.
-async fn prepare(
+async fn prepare<C: OllamaClient>(
     pool: &SqlitePool,
     settings: &OllamaSettings,
+    connect: impl FnOnce(u16) -> C,
 ) -> Result<(i64, String, u32, Value), AppError> {
-    let plan = build_plan(pool, settings).await?;
+    let plan = build_plan(pool, settings, connect).await?;
     let used: Vec<&(String, String)> = if settings.allow_over_window {
         plan.candidates.iter().collect()
     } else {
@@ -240,10 +252,17 @@ async fn insert(pool: &SqlitePool, id: i64, count: u32, body: &Value) -> Result<
 
 /// Starts the `Build` job for a new `zeni-<id>` model.
 pub async fn start(state: &AppState) -> Result<JobStatus, AppError> {
+    start_with(state, Ollama::at).await
+}
+
+async fn start_with<C: OllamaClient>(
+    state: &AppState,
+    connect: impl Fn(u16) -> C,
+) -> Result<JobStatus, AppError> {
     let pool = security::pool(state)?;
     let settings = ollama::settings(state).await?;
-    let ollama = Ollama::from_settings(&pool).await?;
-    let (id, label, count, body) = prepare(&pool, &settings).await?;
+    let ollama = ollama::client(&pool, &connect).await?;
+    let (id, label, count, body) = prepare(&pool, &settings, &connect).await?;
     jobs::start(
         &state.jobs,
         JobKind::Build,
@@ -286,13 +305,21 @@ pub async fn activate(state: &AppState, request: BuildRequest) -> Result<(), App
 
 /// Deletes the build here and its model in Ollama.
 pub async fn delete(state: &AppState, request: BuildRequest) -> Result<(), AppError> {
+    delete_with(state, request, Ollama::at).await
+}
+
+async fn delete_with<C: OllamaClient>(
+    state: &AppState,
+    request: BuildRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<(), AppError> {
     let pool = security::pool(state)?;
     let name: String = sqlx::query_scalar("SELECT name FROM model_builds WHERE id = ?")
         .bind(request.id)
         .fetch_optional(&pool)
         .await?
         .ok_or_else(gone)?;
-    Ollama::from_settings(&pool)
+    ollama::client(&pool, connect)
         .await?
         .delete_model(&name)
         .await?;
@@ -305,95 +332,13 @@ pub async fn delete(state: &AppState, request: BuildRequest) -> Result<(), AppEr
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::{TcpListener, TcpStream};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
+    use std::sync::Arc;
+
+    use tokio::sync::Notify;
 
     use super::*;
-    use crate::testkit::{TestDb, missing_db, run};
+    use crate::testkit::{FakeOllama, TestDb, missing_db, run};
     use crate::types::Cents;
-    use crate::types::SetOllamaPortRequest;
-
-    type Requests = Arc<Mutex<Vec<(String, Value)>>>;
-
-    /// A tiny HTTP stub on 127.0.0.1 standing in for Ollama: `create` answers `create_status`,
-    /// `show` answers with `num_ctx`, `delete` answers 404. Records `(method path, body)`.
-    fn stub(create_status: u16) -> (u16, Requests) {
-        stub_window(create_status, 4096, None)
-    }
-
-    /// Holds `create` replies until the test sends on the gate's channel.
-    type Gate = Option<Arc<Mutex<std::sync::mpsc::Receiver<()>>>>;
-
-    fn stub_window(create_status: u16, num_ctx: u32, gate: Gate) -> (u16, Requests) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let requests: Requests = Default::default();
-        let seen = requests.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let (seen, gate) = (seen.clone(), gate.clone());
-                std::thread::spawn(move || {
-                    serve(stream.unwrap(), &seen, create_status, num_ctx, gate)
-                });
-            }
-        });
-        (port, requests)
-    }
-
-    fn serve(
-        mut stream: TcpStream,
-        seen: &Mutex<Vec<(String, Value)>>,
-        create_status: u16,
-        num_ctx: u32,
-        gate: Gate,
-    ) {
-        let mut reader = BufReader::new(stream.try_clone().unwrap());
-        let mut request_line = String::new();
-        reader.read_line(&mut request_line).unwrap();
-        let mut length = 0;
-        loop {
-            let mut header = String::new();
-            reader.read_line(&mut header).unwrap();
-            if header.trim().is_empty() {
-                break;
-            }
-            if let Some((name, value)) = header.split_once(':')
-                && name.eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse().unwrap();
-            }
-        }
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).unwrap();
-        let target = request_line
-            .split_whitespace()
-            .take(2)
-            .collect::<Vec<_>>()
-            .join(" ");
-        if target == "POST /api/create"
-            && let Some(gate) = &gate
-        {
-            gate.lock().unwrap().recv().unwrap();
-        }
-        let show = json!({ "parameters": format!("num_ctx {num_ctx}") }).to_string();
-        let (status, reply) = match (target.as_str(), create_status) {
-            ("POST /api/show", _) => (200, show.as_str()),
-            ("POST /api/create", 200) => (200, r#"{"status":"success"}"#),
-            ("POST /api/create", status) => (status, r#"{"error":"boom"}"#),
-            _ => (404, r#"{"error":"model not found"}"#),
-        };
-        seen.lock()
-            .unwrap()
-            .push((target, serde_json::from_slice(&body).unwrap_or(Value::Null)));
-        let _ = stream.write_all(
-            format!(
-                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{reply}\n"
-            )
-            .as_bytes(),
-        );
-    }
 
     /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
@@ -406,14 +351,6 @@ mod tests {
     }
 
     impl Fixture {
-        fn port(&self, port: u16) {
-            run(ollama::set_port(
-                &self.state,
-                SetOllamaPortRequest { port: port.into() },
-            ))
-            .unwrap();
-        }
-
         /// A reviewed row set by the user in `category`.
         fn reviewed(&self, id: i64, date: &str, description: &str, category: &str) {
             self.row()
@@ -442,15 +379,8 @@ mod tests {
         }
 
         fn wait_until_idle(&self) -> JobStatus {
-            let deadline = Instant::now() + Duration::from_secs(10);
-            loop {
-                let current = jobs::status(&self.state.jobs);
-                if current.running.is_none() {
-                    return current;
-                }
-                assert!(Instant::now() < deadline, "the job never ended");
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            run(jobs::wait(&self.state.jobs));
+            jobs::status(&self.state.jobs)
         }
 
         fn builds(&self) -> Vec<ModelBuild> {
@@ -465,6 +395,20 @@ mod tests {
              VALUES (1, 'a.ofx', 'ofx', 'notChecked')",
         );
         f
+    }
+
+    fn ollama(window: u32) -> FakeOllama {
+        FakeOllama {
+            window,
+            ..FakeOllama::default()
+        }
+    }
+
+    fn down() -> FakeOllama {
+        FakeOllama {
+            down: true,
+            ..FakeOllama::default()
+        }
     }
 
     fn error_json(error: AppError) -> Value {
@@ -621,24 +565,29 @@ mod tests {
     #[test]
     fn build_sends_create_and_stores_what_it_sent_after_success() {
         let f = fixture("build");
-        let (release, held) = std::sync::mpsc::channel();
-        let (port, requests) = stub_window(200, 4096, Some(Arc::new(Mutex::new(held))));
-        f.port(port);
+        let release = Arc::new(Notify::new());
+        let fake = FakeOllama {
+            hold_create: Some(release.clone()),
+            ..ollama(4096)
+        };
         f.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini')");
         f.exec("UPDATE categories SET description = '' WHERE name <> 'Groceries'");
         f.reviewed(1, "2026-10-01", "Fresh Mart", "Groceries");
         f.exec("INSERT INTO app_meta (key, value) VALUES ('build_examples', '1')");
         f.reviewed(2, "2026-10-02", "Corner Shop", "Groceries");
 
-        let started = run(start(&f.state)).unwrap();
+        let started = run(start_with(&f.state, fake.connect())).unwrap();
         assert_eq!(started.running.unwrap().label, "Build zeni-1");
         // One job at a time: the create reply is held until the second start is refused.
-        assert!(matches!(run(start(&f.state)), Err(AppError::Busy(_))));
-        release.send(()).unwrap();
+        assert!(matches!(
+            run(start_with(&f.state, fake.connect())),
+            Err(AppError::Busy(_))
+        ));
+        release.notify_one();
         let last = f.wait_until_idle().last.unwrap();
         assert_eq!(last.error, None);
 
-        let requests = requests.lock().unwrap().clone();
+        let requests = fake.requests.lock().unwrap().clone();
         assert_eq!(requests[0].0, "POST /api/show");
         let creates: Vec<_> = requests
             .into_iter()
@@ -766,20 +715,15 @@ mod tests {
             })
         );
         f.reviewed(1, "2026-10-01", "Fresh Mart", "Groceries");
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        f.port(port);
-        assert!(matches!(run(preview(&f.state)), Err(AppError::Ollama(_))));
+        assert!(matches!(
+            run(preview_with(&f.state, down().connect())),
+            Err(AppError::Ollama(_))
+        ));
     }
 
     /// Two categories of two reviewed rows, under a window too small for more than round 1.
     fn trimmed(name: &str) -> Fixture {
         let f = fixture(name);
-        let (port, _) = stub_window(200, 300, None);
-        f.port(port);
         f.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini')");
         f.reviewed(1, "2026-10-01", "Fresh Mart", "Groceries");
         f.reviewed(2, "2026-10-02", "Corner Shop", "Groceries");
@@ -791,12 +735,13 @@ mod tests {
     #[test]
     fn a_build_uses_the_examples_that_fit_and_stores_that_count() {
         let f = trimmed("trimmed");
-        let preview = run(preview(&f.state)).unwrap();
+        let fake = ollama(300);
+        let preview = run(preview_with(&f.state, fake.connect())).unwrap();
         assert_eq!(
             (preview.window_tokens, preview.fit, preview.total),
             (300, 2, 4)
         );
-        run(start(&f.state)).unwrap();
+        run(start_with(&f.state, fake.connect())).unwrap();
         assert_eq!(f.wait_until_idle().last.unwrap().error, None);
         let build = &f.builds()[0];
         assert_eq!(build.example_count, 2);
@@ -818,9 +763,10 @@ mod tests {
     fn the_override_uses_every_example_and_keeps_the_preview_fit() {
         let f = trimmed("override");
         f.exec("INSERT INTO app_meta (key, value) VALUES ('build_over_window', '1')");
-        let preview = run(preview(&f.state)).unwrap();
+        let fake = ollama(300);
+        let preview = run(preview_with(&f.state, fake.connect())).unwrap();
         assert_eq!((preview.fit, preview.total), (2, 4));
-        run(start(&f.state)).unwrap();
+        run(start_with(&f.state, fake.connect())).unwrap();
         assert_eq!(f.wait_until_idle().last.unwrap().error, None);
         assert_eq!(f.builds()[0].example_count, 4);
     }
@@ -828,11 +774,13 @@ mod tests {
     #[test]
     fn a_failed_build_leaves_no_row() {
         let f = fixture("failed");
-        let (port, _) = stub(500);
-        f.port(port);
+        let fake = FakeOllama {
+            create_error: Some("boom"),
+            ..ollama(4096)
+        };
         f.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini')");
         f.reviewed(1, "2026-10-01", "Fresh Mart", "Groceries");
-        run(start(&f.state)).unwrap();
+        run(start_with(&f.state, fake.connect())).unwrap();
         let last = f.wait_until_idle().last.unwrap();
         assert_eq!(last.error.as_deref(), Some("Ollama said: boom"));
         assert!(f.builds().is_empty());
@@ -873,22 +821,32 @@ mod tests {
     #[test]
     fn delete_removes_the_build_from_ollama_and_the_list() {
         let f = fixture("delete");
-        let (port, requests) = stub(200);
-        f.port(port);
+        let fake = ollama(4096);
         f.exec(
             "INSERT INTO model_builds (id, name, base_model, example_count, active, sent) \
              VALUES (3, 'zeni-3', 'phi4-mini', 1, 1, '{}')",
         );
         assert_eq!(
-            error_json(run(delete(&f.state, BuildRequest { id: 9 })).unwrap_err()),
+            error_json(
+                run(delete_with(
+                    &f.state,
+                    BuildRequest { id: 9 },
+                    fake.connect()
+                ))
+                .unwrap_err()
+            ),
             json!({ "kind": "NotFound", "message": "That build no longer exists." })
         );
-        assert!(requests.lock().unwrap().is_empty());
-        // `stub(200)` sets only the create status; it answers 404 to every delete, which delete accepts.
-        run(delete(&f.state, BuildRequest { id: 3 })).unwrap();
+        assert!(fake.requests.lock().unwrap().is_empty());
+        run(delete_with(
+            &f.state,
+            BuildRequest { id: 3 },
+            fake.connect(),
+        ))
+        .unwrap();
         assert!(f.builds().is_empty());
         assert_eq!(
-            requests.lock().unwrap()[0],
+            fake.requests.lock().unwrap()[0],
             (
                 "DELETE /api/delete".to_string(),
                 json!({ "model": "zeni-3" })
@@ -899,18 +857,16 @@ mod tests {
     #[test]
     fn delete_keeps_the_build_when_ollama_is_unreachable() {
         let f = fixture("delete-down");
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        f.port(port);
         f.exec(
             "INSERT INTO model_builds (id, name, base_model, example_count, sent) \
              VALUES (1, 'zeni-1', 'phi4-mini', 1, '{}')",
         );
         assert!(matches!(
-            run(delete(&f.state, BuildRequest { id: 1 })),
+            run(delete_with(
+                &f.state,
+                BuildRequest { id: 1 },
+                down().connect()
+            )),
             Err(AppError::Ollama(_))
         ));
         assert_eq!(f.builds().len(), 1);
