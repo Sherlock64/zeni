@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::categorize::{system_prompt, user_prompt};
-use crate::ollama;
+use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, BuildPlan, BuildPreview, BuildRequest, JobKind, JobOutcome, JobStatus,
     LedgerFilter, LedgerOrder, ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
@@ -135,7 +135,11 @@ fn fit(candidates: &[(&str, u64)], window: u32, system: &str) -> Vec<usize> {
     chosen
 }
 
-async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<BuildPlan, AppError> {
+async fn build_plan<C: OllamaClient>(
+    pool: &SqlitePool,
+    settings: &OllamaSettings,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<BuildPlan, AppError> {
     let base = settings
         .base_model
         .clone()
@@ -152,7 +156,7 @@ async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<Buil
     .fetch_all(pool)
     .await?;
     let system = system_prompt(&categories);
-    let window = Ollama::from_settings(pool)
+    let window = ollama::client(pool, connect)
         .await?
         .context_window(&base)
         .await?;
@@ -177,8 +181,15 @@ async fn build_plan(pool: &SqlitePool, settings: &OllamaSettings) -> Result<Buil
 
 /// The window and how many of the next build's examples fit it.
 pub async fn preview(state: &AppState) -> Result<BuildPreview, AppError> {
+    preview_with(state, Ollama::at).await
+}
+
+async fn preview_with<C: OllamaClient>(
+    state: &AppState,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<BuildPreview, AppError> {
     let pool = security::pool(state)?;
-    let plan = build_plan(&pool, &ollama::settings(state).await?).await?;
+    let plan = build_plan(&pool, &ollama::settings(state).await?, connect).await?;
     Ok(BuildPreview {
         window_tokens: plan.window,
         fit: plan.fit.len() as u32,
@@ -187,11 +198,12 @@ pub async fn preview(state: &AppState) -> Result<BuildPreview, AppError> {
 }
 
 /// The new build's id, label, example count and its `/api/create` body.
-async fn prepare(
+async fn prepare<C: OllamaClient>(
     pool: &SqlitePool,
     settings: &OllamaSettings,
+    connect: impl FnOnce(u16) -> C,
 ) -> Result<(i64, String, u32, Value), AppError> {
-    let plan = build_plan(pool, settings).await?;
+    let plan = build_plan(pool, settings, connect).await?;
     let used: Vec<&(String, String)> = if settings.allow_over_window {
         plan.candidates.iter().collect()
     } else {
@@ -240,10 +252,17 @@ async fn insert(pool: &SqlitePool, id: i64, count: u32, body: &Value) -> Result<
 
 /// Starts the `Build` job for a new `zeni-<id>` model.
 pub async fn start(state: &AppState) -> Result<JobStatus, AppError> {
+    start_with(state, Ollama::at).await
+}
+
+async fn start_with<C: OllamaClient>(
+    state: &AppState,
+    connect: impl Fn(u16) -> C,
+) -> Result<JobStatus, AppError> {
     let pool = security::pool(state)?;
     let settings = ollama::settings(state).await?;
-    let ollama = Ollama::from_settings(&pool).await?;
-    let (id, label, count, body) = prepare(&pool, &settings).await?;
+    let ollama = ollama::client(&pool, &connect).await?;
+    let (id, label, count, body) = prepare(&pool, &settings, &connect).await?;
     jobs::start(
         &state.jobs,
         JobKind::Build,
@@ -286,13 +305,21 @@ pub async fn activate(state: &AppState, request: BuildRequest) -> Result<(), App
 
 /// Deletes the build here and its model in Ollama.
 pub async fn delete(state: &AppState, request: BuildRequest) -> Result<(), AppError> {
+    delete_with(state, request, Ollama::at).await
+}
+
+async fn delete_with<C: OllamaClient>(
+    state: &AppState,
+    request: BuildRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<(), AppError> {
     let pool = security::pool(state)?;
     let name: String = sqlx::query_scalar("SELECT name FROM model_builds WHERE id = ?")
         .bind(request.id)
         .fetch_optional(&pool)
         .await?
         .ok_or_else(gone)?;
-    Ollama::from_settings(&pool)
+    ollama::client(&pool, connect)
         .await?
         .delete_model(&name)
         .await?;

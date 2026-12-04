@@ -1,5 +1,6 @@
 //! The daily update check against the latest GitHub release.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -97,7 +98,7 @@ pub async fn status(state: &AppState) -> Result<UpdateStatus, AppError> {
 
 /// Always checks once, setting on or off; keeps any dismissal.
 pub async fn check_now(state: &AppState) -> Result<UpdateStatus, AppError> {
-    check_with(state, &today(state).await?, github).await
+    check_with(state, &today(state).await?, &GitHub).await
 }
 
 /// Hides the banner for its current version.
@@ -123,11 +124,28 @@ pub async fn set_enabled(
 pub async fn launch_check(state: &AppState) {
     // A database error here leaves the check for the next launch; nothing to show.
     if let Ok(date) = today(state).await {
-        launch_with(state, &date, github).await
+        launch_with(state, &date, &GitHub).await
     }
 }
 
-/// The status code and body of one request, or why it never got an answer.
+/// Where the latest release comes from.
+pub trait ReleaseSource {
+    /// The status code and body of one request, or why it never got an answer.
+    fn fetch(
+        &self,
+        request: reqwest::Request,
+    ) -> impl Future<Output = Result<(u16, String), String>> + Send;
+}
+
+/// The real release source.
+struct GitHub;
+
+impl ReleaseSource for GitHub {
+    async fn fetch(&self, request: reqwest::Request) -> Result<(u16, String), String> {
+        github(request).await
+    }
+}
+
 async fn github(request: reqwest::Request) -> Result<(u16, String), String> {
     let reason = |error: reqwest::Error| error.without_url().to_string();
     let client = reqwest::Client::builder()
@@ -159,19 +177,15 @@ fn request() -> reqwest::Request {
     request
 }
 
-async fn launch_with(
-    state: &AppState,
-    today: &str,
-    fetch: impl AsyncFn(reqwest::Request) -> Result<(u16, String), String>,
-) {
+async fn launch_with(state: &AppState, today: &str, source: &impl ReleaseSource) {
     // A database error here leaves the check for the next launch; nothing to show.
-    let _ = try_launch(state, today, fetch).await;
+    let _ = try_launch(state, today, source).await;
 }
 
 async fn try_launch(
     state: &AppState,
     today: &str,
-    fetch: impl AsyncFn(reqwest::Request) -> Result<(u16, String), String>,
+    source: &impl ReleaseSource,
 ) -> Result<(), AppError> {
     let (pool, _) = db::current(state)?;
     if !enabled(&pool).await? {
@@ -184,18 +198,18 @@ async fn try_launch(
         .bind(DISMISSED_KEY)
         .execute(&pool)
         .await?;
-    check_with(state, today, fetch).await.map(drop)
+    check_with(state, today, source).await.map(drop)
 }
 
 async fn check_with(
     state: &AppState,
     today: &str,
-    fetch: impl AsyncFn(reqwest::Request) -> Result<(u16, String), String>,
+    source: &impl ReleaseSource,
 ) -> Result<UpdateStatus, AppError> {
     let (pool, path) = db::current(state)?;
     let result = {
         let _checking = Checking::start(path.clone());
-        outcome(fetch(request()).await, version::APP_VERSION)
+        outcome(source.fetch(request()).await, version::APP_VERSION)
     };
     let check = UpdateCheck {
         date: today.into(),
@@ -288,23 +302,25 @@ mod tests {
         .to_string()
     }
 
-    impl Fake {
+    impl ReleaseSource for Fake {
         async fn fetch(&self, request: reqwest::Request) -> Result<(u16, String), String> {
             self.requests.lock().unwrap().push(request);
             self.answer.clone()
         }
+    }
 
+    impl Fake {
         fn calls(&self) -> usize {
             self.requests.lock().unwrap().len()
         }
     }
 
     fn check(state: &AppState, fake: &Fake) -> UpdateStatus {
-        run(check_with(state, DAY, async |r| fake.fetch(r).await)).unwrap()
+        run(check_with(state, DAY, fake)).unwrap()
     }
 
     fn launch(state: &AppState, today: &str, fake: &Fake) {
-        run(launch_with(state, today, async |r| fake.fetch(r).await));
+        run(launch_with(state, today, fake));
     }
 
     fn store_last(state: &AppState, last: &UpdateCheck) {
@@ -591,13 +607,24 @@ mod tests {
             state, dir: _dir, ..
         } = fixture("checking");
         assert!(!run(status(&state)).unwrap().checking);
-        let during = Mutex::new(None);
-        let shown = run(check_with(&state, DAY, async |_| {
-            *during.lock().unwrap() = Some(status(&state).await.unwrap().checking);
-            Ok((200, body("v7.0.0")))
-        }))
-        .unwrap();
-        assert_eq!(*during.lock().unwrap(), Some(true));
+        /// Reads the status while the check is in flight.
+        struct Peek<'a> {
+            state: &'a AppState,
+            during: Mutex<Option<bool>>,
+        }
+        impl ReleaseSource for Peek<'_> {
+            async fn fetch(&self, _: reqwest::Request) -> Result<(u16, String), String> {
+                let checking = status(self.state).await.unwrap().checking;
+                *self.during.lock().unwrap() = Some(checking);
+                Ok((200, body("v7.0.0")))
+            }
+        }
+        let peek = Peek {
+            state: &state,
+            during: Mutex::new(None),
+        };
+        let shown = run(check_with(&state, DAY, &peek)).unwrap();
+        assert_eq!(*peek.during.lock().unwrap(), Some(true));
         assert!(!shown.checking);
         let TestDb {
             state: unrelated,
@@ -613,7 +640,7 @@ mod tests {
         let github = release("v99.0.0");
         assert!(matches!(run(status(&state)), Err(AppError::Database(_))));
         assert!(matches!(
-            run(check_with(&state, DAY, async |r| github.fetch(r).await)),
+            run(check_with(&state, DAY, &github)),
             Err(AppError::Database(_))
         ));
         assert!(matches!(run(dismiss(&state)), Err(AppError::Database(_))));

@@ -5,7 +5,7 @@ use std::future::Future;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use crate::ollama;
+use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, CategorizeScope, CategoryFilter, CategoryKind, CommitImportRequest,
     ImportSummary, JobCtx, JobKind, JobOutcome, JobStatus, LedgerFilter, LedgerOrder, Ollama,
@@ -82,7 +82,7 @@ fn schema(categories: &[PromptCategory]) -> Value {
     })
 }
 
-impl Categorizer for OllamaCategorizer {
+impl<C: OllamaClient> Categorizer for OllamaCategorizer<C> {
     async fn categorize(
         &self,
         row: &PromptRow,
@@ -118,7 +118,11 @@ fn job(target: RunTarget) -> (JobKind, &'static str) {
 }
 
 /// The active build, else the base model; then checks Ollama answers.
-async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCategorizer, AppError> {
+async fn categorizer<C: OllamaClient>(
+    state: &AppState,
+    pool: &SqlitePool,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<OllamaCategorizer<C>, AppError> {
     let active: Option<(i64, String)> =
         sqlx::query_as("SELECT id, name FROM model_builds WHERE active = 1")
             .fetch_optional(pool)
@@ -133,7 +137,7 @@ async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCatego
                 .ok_or_else(|| AppError::Ollama(NO_MODEL.into()))?,
         ),
     };
-    let ollama = Ollama::from_settings(pool).await?;
+    let ollama = ollama::client(pool, connect).await?;
     ollama.version().await?;
     Ok(OllamaCategorizer {
         ollama,
@@ -142,10 +146,10 @@ async fn categorizer(state: &AppState, pool: &SqlitePool) -> Result<OllamaCatego
     })
 }
 
-fn spawn(
+fn spawn<C: OllamaClient>(
     state: &AppState,
     pool: SqlitePool,
-    categorizer: OllamaCategorizer,
+    categorizer: OllamaCategorizer<C>,
     target: RunTarget,
 ) -> Result<JobStatus, AppError> {
     let (kind, label) = job(target);
@@ -159,8 +163,16 @@ pub async fn start(
     state: &AppState,
     request: StartCategorizeRequest,
 ) -> Result<JobStatus, AppError> {
+    start_with(state, request, Ollama::at).await
+}
+
+async fn start_with<C: OllamaClient>(
+    state: &AppState,
+    request: StartCategorizeRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<JobStatus, AppError> {
     let pool = security::pool(state)?;
-    let categorizer = categorizer(state, &pool).await?;
+    let categorizer = categorizer(state, &pool, connect).await?;
     let target = match request.scope {
         CategorizeScope::Uncategorized => RunTarget::Uncategorized,
         CategorizeScope::NotUserSet => RunTarget::NotUserSet,
@@ -310,8 +322,17 @@ async fn categorize_rows<C: Categorizer>(
     Ok((Some(summary), error))
 }
 
+#[cfg(test)]
+async fn after_import(state: &AppState, import_id: i64) -> Option<String> {
+    after_import_with(state, import_id, Ollama::at).await
+}
+
 /// Starts categorizing an import's new rows when auto is on; the notice when it can't start.
-pub async fn after_import(state: &AppState, import_id: i64) -> Option<String> {
+async fn after_import_with<C: OllamaClient>(
+    state: &AppState,
+    import_id: i64,
+    connect: impl FnOnce(u16) -> C,
+) -> Option<String> {
     let target = RunTarget::Import(import_id);
     // Unreachable after a commit: committing needs the database too.
     let pool = security::pool(state).ok()?;
@@ -320,7 +341,7 @@ pub async fn after_import(state: &AppState, import_id: i64) -> Option<String> {
         {
             return Ok(());
         }
-        let categorizer = categorizer(state, &pool).await?;
+        let categorizer = categorizer(state, &pool, connect).await?;
         spawn(state, pool.clone(), categorizer, target).map(|_| ())
     }
     .await;
@@ -344,8 +365,16 @@ pub async fn commit_import(
     state: &AppState,
     request: CommitImportRequest,
 ) -> Result<ImportSummary, AppError> {
+    commit_import_with(state, request, Ollama::at).await
+}
+
+async fn commit_import_with<C: OllamaClient>(
+    state: &AppState,
+    request: CommitImportRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<ImportSummary, AppError> {
     let mut summary = imports::commit_import(state, request).await?;
-    summary.categorize_notice = after_import(state, summary.import_id).await;
+    summary.categorize_notice = after_import_with(state, summary.import_id, connect).await;
     Ok(summary)
 }
 

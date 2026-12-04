@@ -72,8 +72,8 @@ pub struct MarkReviewedRequest {
 }
 
 /// The real categorizer: the active build, or the base model.
-pub struct OllamaCategorizer {
-    pub ollama: Ollama,
+pub struct OllamaCategorizer<C = Ollama> {
+    pub ollama: C,
     pub model: String,
     pub build_id: Option<i64>,
 }

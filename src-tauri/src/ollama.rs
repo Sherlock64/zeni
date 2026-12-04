@@ -1,6 +1,7 @@
 //! Ollama settings, status, model download and the HTTP client the categorize and build jobs use.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -113,8 +114,16 @@ pub async fn set_base_model(
     state: &AppState,
     request: SetBaseModelRequest,
 ) -> Result<OllamaSettings, AppError> {
+    set_base_model_with(state, request, Ollama::at).await
+}
+
+async fn set_base_model_with<C: OllamaClient>(
+    state: &AppState,
+    request: SetBaseModelRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<OllamaSettings, AppError> {
     let pool = security::pool(state)?;
-    let installed = Ollama::from_settings(&pool).await?.installed().await?;
+    let installed = client(&pool, connect).await?.installed().await?;
     let model = installed
         .into_iter()
         .find(|model| same_model(&model.name, request.name.trim()))
@@ -160,7 +169,14 @@ pub async fn set_examples_per_category(
 
 /// Never fails for an unreachable Ollama: that is `reachable: false`.
 pub async fn status(state: &AppState) -> Result<OllamaStatus, AppError> {
-    let ollama = Ollama::from_settings(&security::pool(state)?).await?;
+    status_with(state, Ollama::at).await
+}
+
+async fn status_with<C: OllamaClient>(
+    state: &AppState,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<OllamaStatus, AppError> {
+    let ollama = client(&security::pool(state)?, connect).await?;
     let (version, installed) = match ollama.version().await {
         Ok(version) => (Some(version), ollama.installed().await?),
         Err(_) => (None, Vec::new()),
@@ -187,11 +203,19 @@ pub async fn start_download(
     state: &AppState,
     request: StartModelDownloadRequest,
 ) -> Result<JobStatus, AppError> {
+    start_download_with(state, request, Ollama::at).await
+}
+
+async fn start_download_with<C: OllamaClient>(
+    state: &AppState,
+    request: StartModelDownloadRequest,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<JobStatus, AppError> {
     if !RECOMMENDED.iter().any(|(name, ..)| *name == request.name) {
         return Err(AppError::Validation("Pick a recommended model.".into()));
     }
     let pool = security::pool(state)?;
-    let ollama = Ollama::from_settings(&pool).await?;
+    let ollama = client(&pool, connect).await?;
     let label = format!("Download {}", request.name);
     jobs::start(
         &state.jobs,
@@ -214,12 +238,44 @@ pub async fn start_download(
     )
 }
 
+/// The local Ollama's API; `Ollama` is the real one, tests use a fake.
+pub trait OllamaClient: Send + Sync + 'static {
+    fn version(&self) -> impl Future<Output = Result<String, AppError>> + Send;
+    fn installed(&self) -> impl Future<Output = Result<Vec<InstalledModel>, AppError>> + Send;
+    /// The model's context window in tokens.
+    fn context_window(&self, model: &str) -> impl Future<Output = Result<u32, AppError>> + Send;
+    /// One unstreamed chat answered in the shape of `schema`; returns the message content.
+    fn chat(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        schema: Value,
+    ) -> impl Future<Output = Result<String, AppError>> + Send;
+    /// Creates a model, returning when Ollama reports success or the job is cancelled.
+    fn create(
+        &self,
+        body: &Value,
+        ctx: &JobCtx,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// A model that is already gone is ok.
+    fn delete_model(&self, name: &str) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// Downloads a model; `false` when cancelled before it completed.
+    fn pull(&self, name: &str, ctx: &JobCtx)
+    -> impl Future<Output = Result<bool, AppError>> + Send;
+}
+
+/// The client for the `ollama_port` setting, made by `connect` (`Ollama::at` outside tests).
+pub(crate) async fn client<C: OllamaClient>(
+    pool: &SqlitePool,
+    connect: impl FnOnce(u16) -> C,
+) -> Result<C, AppError> {
+    Ok(connect(load_settings(pool).await?.port))
+}
+
 impl Ollama {
-    /// From the `ollama_port` setting.
-    pub(crate) async fn from_settings(pool: &SqlitePool) -> Result<Ollama, AppError> {
-        Ok(Ollama {
-            port: load_settings(pool).await?.port,
-        })
+    pub(crate) fn at(port: u16) -> Ollama {
+        Ollama { port }
     }
 
     fn url(&self, path: &str) -> String {
@@ -292,88 +348,6 @@ impl Ollama {
         self.json(self.check(response).await?).await
     }
 
-    pub(crate) async fn version(&self) -> Result<String, AppError> {
-        let body = self.get("/api/version").await?;
-        Ok(body["version"].as_str().unwrap_or_default().to_string())
-    }
-
-    pub(crate) async fn installed(&self) -> Result<Vec<InstalledModel>, AppError> {
-        let body = self.get("/api/tags").await?;
-        Ok(body["models"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|model| {
-                Some(InstalledModel {
-                    name: model["name"].as_str()?.to_string(),
-                    size_bytes: model["size"].as_u64().unwrap_or(0),
-                })
-            })
-            .collect())
-    }
-
-    /// The model's `num_ctx` parameter from `/api/show`, else Ollama's default 4096.
-    pub(crate) async fn context_window(&self, model: &str) -> Result<u32, AppError> {
-        let response = self
-            .client(Some(Duration::from_secs(10)))?
-            .post(self.url("/api/show"))
-            .json(&json!({ "model": model }))
-            .send()
-            .await
-            .map_err(|error| self.error(error))?;
-        let body = self.json(self.check(response).await?).await?;
-        Ok(body["parameters"]
-            .as_str()
-            .unwrap_or_default()
-            .lines()
-            .find_map(
-                |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
-                    ["num_ctx", value] => value.parse().ok().filter(|n| *n > 0),
-                    _ => None,
-                },
-            )
-            .unwrap_or(DEFAULT_WINDOW))
-    }
-
-    /// `/api/chat` with `format = schema`; returns the message content.
-    pub(crate) async fn chat(
-        &self,
-        model: &str,
-        system: &str,
-        user: &str,
-        schema: Value,
-    ) -> Result<String, AppError> {
-        let body = json!({
-            "model": model,
-            "messages": [
-                { "role": "system", "content": system },
-                { "role": "user", "content": user },
-            ],
-            "stream": false,
-            "format": schema,
-            "options": { "temperature": 0 },
-        });
-        let response = self
-            .client(Some(CHAT_WAIT))?
-            .post(self.url("/api/chat"))
-            .json(&body)
-            .send()
-            .await
-            // An unstreamed reply arrives whole once the answer is done, so a hang ends here.
-            .map_err(|error| {
-                if error.is_timeout() {
-                    AppError::Ollama(CHAT_TIMEOUT.into())
-                } else {
-                    self.error(error)
-                }
-            })?;
-        let reply = self.json(self.check(response).await?).await?;
-        reply["message"]["content"]
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| AppError::Ollama("Ollama said: no message in its reply.".into()))
-    }
-
     /// Posts `body` and reads the NDJSON reply line by line until `{"status": "success"}`.
     /// `Ok(false)` when cancelled first; an `{"error": ...}` line is an error.
     async fn stream(
@@ -433,15 +407,99 @@ impl Ollama {
             "Ollama said: it stopped before finishing.".into(),
         ))
     }
+}
+
+impl OllamaClient for Ollama {
+    async fn version(&self) -> Result<String, AppError> {
+        let body = self.get("/api/version").await?;
+        Ok(body["version"].as_str().unwrap_or_default().to_string())
+    }
+
+    async fn installed(&self) -> Result<Vec<InstalledModel>, AppError> {
+        let body = self.get("/api/tags").await?;
+        Ok(body["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|model| {
+                Some(InstalledModel {
+                    name: model["name"].as_str()?.to_string(),
+                    size_bytes: model["size"].as_u64().unwrap_or(0),
+                })
+            })
+            .collect())
+    }
+
+    /// The model's `num_ctx` parameter from `/api/show`, else Ollama's default 4096.
+    async fn context_window(&self, model: &str) -> Result<u32, AppError> {
+        let response = self
+            .client(Some(Duration::from_secs(10)))?
+            .post(self.url("/api/show"))
+            .json(&json!({ "model": model }))
+            .send()
+            .await
+            .map_err(|error| self.error(error))?;
+        let body = self.json(self.check(response).await?).await?;
+        Ok(body["parameters"]
+            .as_str()
+            .unwrap_or_default()
+            .lines()
+            .find_map(
+                |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["num_ctx", value] => value.parse().ok().filter(|n| *n > 0),
+                    _ => None,
+                },
+            )
+            .unwrap_or(DEFAULT_WINDOW))
+    }
+
+    /// `/api/chat` with `format = schema`; returns the message content.
+    async fn chat(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        schema: Value,
+    ) -> Result<String, AppError> {
+        let body = json!({
+            "model": model,
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": user },
+            ],
+            "stream": false,
+            "format": schema,
+            "options": { "temperature": 0 },
+        });
+        let response = self
+            .client(Some(CHAT_WAIT))?
+            .post(self.url("/api/chat"))
+            .json(&body)
+            .send()
+            .await
+            // An unstreamed reply arrives whole once the answer is done, so a hang ends here.
+            .map_err(|error| {
+                if error.is_timeout() {
+                    AppError::Ollama(CHAT_TIMEOUT.into())
+                } else {
+                    self.error(error)
+                }
+            })?;
+        let reply = self.json(self.check(response).await?).await?;
+        reply["message"]["content"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| AppError::Ollama("Ollama said: no message in its reply.".into()))
+    }
 
     /// Streamed `/api/create`.
-    pub(crate) async fn create(&self, body: &Value, ctx: &JobCtx) -> Result<(), AppError> {
+    async fn create(&self, body: &Value, ctx: &JobCtx) -> Result<(), AppError> {
         self.stream("/api/create", body, ctx, |_| {}).await?;
         Ok(())
     }
 
     /// `/api/delete`; a 404 is ok.
-    pub(crate) async fn delete_model(&self, name: &str) -> Result<(), AppError> {
+    async fn delete_model(&self, name: &str) -> Result<(), AppError> {
         let response = self
             .client(Some(Duration::from_secs(30)))?
             .delete(self.url("/api/delete"))
@@ -457,7 +515,7 @@ impl Ollama {
     }
 
     /// Streamed `/api/pull`; `false` when cancelled before it completed.
-    pub(crate) async fn pull(&self, name: &str, ctx: &JobCtx) -> Result<bool, AppError> {
+    async fn pull(&self, name: &str, ctx: &JobCtx) -> Result<bool, AppError> {
         // Each layer reports its own completed/total; the job shows their sums.
         let mut layers: HashMap<String, (u64, u64)> = HashMap::new();
         self.stream(
