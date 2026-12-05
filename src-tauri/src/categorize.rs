@@ -736,6 +736,16 @@ mod tests {
     }
 
     #[test]
+    fn a_row_answered_off_the_list_twice_is_counted_and_left_uncategorized() {
+        let fixture = fixture("couldnt");
+        let fake = FakeCategorizer::new(|_| Ok("Snacks".into()));
+        let outcome = fixture.run(&fake, RunTarget::Import(2), &ctx());
+        assert_eq!(fake.sent(), vec![7, 7]);
+        assert_eq!(summary(&outcome), (0, 1, 0));
+        assert!(fixture.model_rows().iter().all(|row| row.0 != 7));
+    }
+
+    #[test]
     fn ollama_failing_twice_stops_the_run_and_keeps_finished_rows() {
         let fixture = fixture("stopped");
         let fake = FakeCategorizer::new(|row| match row.id {
