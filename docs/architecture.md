@@ -14,7 +14,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `crypto.rs` (AES-256-GCM, Argon2id, recovery codes)
 - `keyring.rs` (Secret Service via oo7; `Keyring` trait, faked in tests)
 - `security.rs` (setup, unlock, recover, reset, session key)
-- `accounts.rs` (validation, encrypted insert, list, reveal)
+- `accounts.rs` (validation, encrypted insert, list, reveal, delete with its pre-delete backup)
 - `money.rs` (`parse_amount`, the one amount parser; `Cents` in `types/money.rs`; guide: `.claude/skills/ticket/references/backend.md`)
 - `ledger.rs` (every transaction read, one filter and account scope; guide: `.claude/skills/ticket/references/backend.md`)
 - `testkit.rs` (shared Rust test kit: database, keyring, raw rows)
@@ -24,7 +24,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `csv_layouts.rs` (saved CSV layouts: mapping validation, CRUD)
 - `imports.rs` (two-step import: preview holds the parsed file in `AppState.pending_import`, then commit or cancel; dedupe, cross-format suspects, balance check, revert)
 - `transactions.rs` (paged list query)
-- `backup.rs` (`VACUUM INTO` backups, retention, daily and pre-revert backups, validated restore with a safety copy, undo restore)
+- `backup.rs` (`VACUUM INTO` backups, retention, daily, pre-revert and pre-delete backups, validated restore with a safety copy, undo restore)
 - `nicknames.rs` (matching engine, rule CRUD, stale setting; `match_import` is called by import commit)
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
 - `overlay.rs` (set a row's category and note, or many rows' category with `set_many`; reads the `effective_categories` view)
@@ -215,7 +215,7 @@ sequenceDiagram
   participant BE as backup.rs
   participant DB as SQLite
   participant BK as Backup folder
-  User->>UI: Back up now (also daily and before a revert)
+  User->>UI: Back up now (also daily, before a revert and before an account delete)
   UI->>BE: back_up_now
   BE->>BK: VACUUM INTO a timestamped copy, apply retention
   User->>UI: Restore a backup

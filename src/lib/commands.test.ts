@@ -1,4 +1,4 @@
-import { appInfo } from "@/lib/commands";
+import { accountDeleteCounts, appInfo, deleteAccount } from "@/lib/commands";
 import { backend } from "@/test-setup";
 
 test("resolves with the command's response", async () => {
@@ -33,4 +33,17 @@ test("uses an Error's message, and a fallback when the rejection can't be encode
 
   backend.fail("app_info", undefined);
   await expect(appInfo()).rejects.toEqual({ kind: "Invoke", message: "Unknown error" });
+});
+
+test("account delete commands send their request", async () => {
+  const seen: unknown[] = [];
+  const record = (command: string) => backend.on(command, (request: unknown) => (seen.push([command, request]), null));
+  record("account_delete_counts");
+  record("delete_account");
+  await accountDeleteCounts({ accountId: 7 });
+  await deleteAccount({ accountId: 7 });
+  expect(seen).toEqual([
+    ["account_delete_counts", { accountId: 7 }],
+    ["delete_account", { accountId: 7 }],
+  ]);
 });

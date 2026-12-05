@@ -1,11 +1,12 @@
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::crypto::{self, ACCOUNT_NUMBER_AAD, ROUTING_NUMBER_AAD};
-use crate::security;
 use crate::types::{
-    Account, AccountDeleteCounts, AccountKind, AccountNumbers, AppError, AppState, DataKey,
-    DeleteAccountRequest, NewAccount, RevealAccountNumbersRequest, UpdateAccountRequest,
+    Account, AccountDeleteCounts, AccountKind, AccountNumbers, AccountScope, AppError, AppState,
+    DataKey, DeleteAccountRequest, LedgerFilter, NewAccount, RevealAccountNumbersRequest,
+    UpdateAccountRequest,
 };
+use crate::{backup, ledger, security};
 
 const MAX_TEXT_CHARS: usize = 100;
 
@@ -141,22 +142,83 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
     .execute(&pool)
     .await?;
     if updated.rows_affected() == 0 {
-        return Err(AppError::NotFound("That account doesn't exist.".into()));
+        return Err(no_account());
     }
     Ok(account)
 }
 
 /// How many imports and transactions deleting the account would remove.
 pub async fn delete_counts(
-    _state: &AppState,
-    _request: DeleteAccountRequest,
+    state: &AppState,
+    request: DeleteAccountRequest,
 ) -> Result<AccountDeleteCounts, AppError> {
-    todo!()
+    let mut conn = security::pool(state)?.acquire().await?;
+    let import_count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: u32" FROM imports WHERE account_id = ?"#,
+        request.account_id,
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let filter = LedgerFilter {
+        scope: AccountScope::One(request.account_id),
+        ..LedgerFilter::default()
+    };
+    Ok(AccountDeleteCounts {
+        import_count,
+        transaction_count: ledger::count(&mut conn, &filter).await?,
+    })
+}
+
+fn last_account() -> AppError {
+    AppError::Validation("You can't delete your only account.".into())
+}
+
+fn no_account() -> AppError {
+    AppError::NotFound("That account doesn't exist.".into())
 }
 
 /// Takes a pre-delete backup, then deletes the account with its imports and transactions.
-pub async fn delete(_state: &AppState, _request: DeleteAccountRequest) -> Result<(), AppError> {
-    todo!()
+pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(), AppError> {
+    let id = request.account_id;
+    // Checked before the backup, so a refused delete writes none.
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "total!: u32", COUNT(CASE WHEN id = ? THEN 1 END) AS "found!: u32"
+           FROM accounts"#,
+        id,
+    )
+    .fetch_one(&security::pool(state)?)
+    .await?;
+    if row.found == 0 {
+        return Err(no_account());
+    }
+    if row.total == 1 {
+        return Err(last_account());
+    }
+    backup::before_delete(state).await?;
+    let mut tx = security::pool(state)?.begin().await?;
+    // raw_transactions.account_id doesn't cascade; their overlays and matches cascade from them.
+    sqlx::query!("DELETE FROM raw_transactions WHERE account_id = ?", id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!("DELETE FROM imports WHERE account_id = ?", id)
+        .execute(&mut *tx)
+        .await?;
+    let deleted = sqlx::query!("DELETE FROM accounts WHERE id = ?", id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if deleted == 0 {
+        return Err(no_account());
+    }
+    // Checked again after the writes took the lock: another delete may have run during the backup.
+    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!: u32" FROM accounts"#)
+        .fetch_one(&mut *tx)
+        .await?;
+    if left == 0 {
+        return Err(last_account());
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Decrypts one account's numbers. Needs the data key in memory.
@@ -171,8 +233,7 @@ pub async fn reveal(
             .bind(request.account_id)
             .fetch_optional(pool)
             .await?;
-    let (account_number, routing_number) =
-        row.ok_or_else(|| AppError::NotFound("That account doesn't exist.".into()))?;
+    let (account_number, routing_number) = row.ok_or_else(no_account)?;
     Ok(AccountNumbers {
         account_number: decrypt_text(&key, ACCOUNT_NUMBER_AAD, &account_number)?,
         routing_number: decrypt_text(&key, ROUTING_NUMBER_AAD, &routing_number)?,

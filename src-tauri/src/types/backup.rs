@@ -22,6 +22,7 @@ pub enum BackupKind {
     Manual,
     Daily,
     PreRevert,
+    PreDelete,
     Safety,
     /// Taken at startup before migrating data from an older Zeni; never pruned.
     PreUpdate,

@@ -19,6 +19,7 @@ Each backup is one file named `zeni-YYYYMMDD-HHMMSS-<kind>.db`, stamped with you
 | `manual` | Manual | You click **Back up now**. |
 | `daily` | Daily | Zeni starts for the first time on a day. |
 | `pre-revert` | Before revert | You revert an import, just before Zeni deletes it. |
+| `pre-delete` | Before account delete | You delete an account, just before Zeni deletes it and its imports and transactions. |
 | `pre-update` | Before update | A newer Zeni starts on older data, just before it migrates. Never deleted ([install.md](install.md#update)). |
 | `safety` | Safety copy | You restore a backup, just before Zeni replaces your data. |
 
@@ -28,10 +29,11 @@ Zeni lists only files in the backup folder that follow this naming pattern. It i
 
 - **Daily:** the first time Zeni starts on a given day, it writes a daily backup, even before you unlock. Later starts that day write nothing.
 - **Before revert:** reverting an import writes a backup first. If that backup fails, Zeni reverts nothing and shows why. To get a reverted import back, restore its before-revert backup.
+- **Before account delete:** deleting an account writes a backup first. If that backup fails, Zeni deletes nothing and shows why. The backup is the only way back: to get the account, its imports and its transactions back, restore its before-account-delete backup. Deleting an account can't be undone any other way.
 
 ## How many backups Zeni keeps
 
-Daily and before-revert backups are automatic. Zeni keeps the newest 14 of them together and deletes older ones. Manual backups and safety copies are never deleted; remove them yourself when you no longer need them.
+Daily, before-revert and before-account-delete backups are automatic. Zeni keeps the newest 14 of them together and deletes older ones. Manual backups, safety copies and before-update backups are never deleted; remove them yourself when you no longer need them.
 
 To change the number, enter a value from 1 to 365 in **Automatic backups to keep** and click **Save**. Zeni deletes extra automatic backups right away.
 
@@ -77,5 +79,5 @@ This happens, for example, when the folder is on a USB drive that isn't plugged 
 
 - **Back up now** shows an error. Plug in the drive or choose another folder, then try again.
 - **Daily backup:** Settings > Backups shows "Today's automatic backup didn't work" with the reason. Zeni keeps working and tries again the next time it starts. You can also click **Back up now**.
-- **Revert** and **restore** stop and change nothing, because they need their backup or safety copy first.
+- **Revert**, **delete account** and **restore** stop and change nothing, because they need their backup or safety copy first.
 - The list of backups shows an error with **Try again**.

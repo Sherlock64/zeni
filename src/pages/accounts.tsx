@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { EyeIcon, EyeOffIcon, LandmarkIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { EyeIcon, EyeOffIcon, LandmarkIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { AccountDeleteDialog } from "@/components/account-delete-dialog";
 import { AccountDialog, accountKindLabels } from "@/components/account-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Page } from "@/components/page";
@@ -19,6 +20,20 @@ export function AccountsPage() {
   const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: listAccounts });
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<{ open: boolean; editing: Account | null }>({ open: false, editing: null });
+  const [deleting, setDeleting] = useState<{ open: boolean; account: Account | null }>({ open: false, account: null });
+  // The Delete button that opened the confirm dialog, to return focus to.
+  const opener = useRef<HTMLElement | null>(null);
+
+  function confirmDelete(account: Account, button: HTMLElement) {
+    opener.current = button;
+    setDeleting({ open: true, account });
+  }
+
+  function returnFocus(event: Event) {
+    event.preventDefault();
+    // After a delete the button is gone with its card.
+    (opener.current?.isConnected ? opener.current : listHeading.current)?.focus();
+  }
 
   // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
@@ -52,6 +67,15 @@ export function AccountsPage() {
         open={dialog.open}
         onOpenChange={(open) => setDialog({ ...dialog, open })}
       />
+      {deleting.account && (
+        <AccountDeleteDialog
+          key={deleting.account.id}
+          account={deleting.account}
+          open={deleting.open}
+          onOpenChange={(open) => setDeleting({ ...deleting, open })}
+          onCloseAutoFocus={returnFocus}
+        />
+      )}
       {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
         {status()}
@@ -98,6 +122,8 @@ export function AccountsPage() {
                     key={account.id}
                     account={account}
                     onEdit={(editing) => setDialog({ open: true, editing })}
+                    onDelete={confirmDelete}
+                    onlyAccount={accounts.data.length === 1}
                   />
                 ))}
               </section>
@@ -121,7 +147,8 @@ function SecretValue({ value }: SecretValueProps) {
   );
 }
 
-function AccountCard({ account, onEdit }: AccountCardProps) {
+function AccountCard({ account, onEdit, onDelete, onlyAccount }: AccountCardProps) {
+  const reasonId = useId();
   // The numbers live only in this mutation's state: never in the query cache, gone on Hide or unmount.
   const reveal = useMutation({ mutationFn: revealAccountNumbers, gcTime: 0 });
   const numbers = reveal.data;
@@ -168,7 +195,22 @@ function AccountCard({ account, onEdit }: AccountCardProps) {
             <PencilIcon aria-hidden="true" />
             Edit
           </Button>
+          <Button
+            variant="outline"
+            onClick={(event) => !onlyAccount && onDelete(account, event.currentTarget)}
+            aria-label={`Delete ${account.name}`}
+            aria-disabled={onlyAccount}
+            aria-describedby={onlyAccount ? reasonId : undefined}
+          >
+            <Trash2Icon aria-hidden="true" />
+            Delete
+          </Button>
         </div>
+        {onlyAccount && (
+          <p id={reasonId} className="text-sm text-muted-foreground">
+            You can't delete your only account.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
