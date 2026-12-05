@@ -5,9 +5,9 @@
 //! repeat one FROM and WHERE block (`query!` takes one literal): change all three together.
 //! Every filter is a nullable bind: `?n IS NULL` turns it off.
 
-use sqlx::SqliteConnection;
 #[cfg(test)]
 use sqlx::Sqlite;
+use sqlx::SqliteConnection;
 
 use crate::types::{
     AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter, LedgerGroup,
@@ -22,11 +22,11 @@ pub async fn account_scope(
 ) -> Result<Option<i64>, AppError> {
     match scope {
         // The checking account is the first one added.
-        AccountScope::Default => Ok(
-            sqlx::query_scalar!(r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#)
-                .fetch_one(conn)
-                .await?,
-        ),
+        AccountScope::Default => Ok(sqlx::query_scalar!(
+            r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#
+        )
+        .fetch_one(conn)
+        .await?),
     }
 }
 
