@@ -9,16 +9,17 @@ use crate::types::{
     BuildRequest, Category, CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping,
     CsvPreviewRow, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
     DeleteNicknameRuleRequest, ImportRecord, ImportStep, ImportSummary, JobStatus,
-    MarkReviewedRequest, ModelBuild, NewCategory, Nickname, NicknameSettings, OllamaSettings,
-    OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes, ReorderCategoriesRequest,
-    RestoreBackupRequest, RevealAccountNumbersRequest, RevertImportRequest, ReviewGroup, RuleInput,
-    SaveCsvLayoutRequest, SaveNicknameRuleRequest, SecurityStatus, SetAllowOverWindowRequest,
-    SetAutoCategorizeRequest, SetBackupRetentionRequest, SetBaseModelRequest,
-    SetExamplesPerCategoryRequest, SetOllamaPortRequest, SetTransactionCategoryRequest,
-    SetTransactionsCategoryRequest, SetUpdateChecksRequest, SetupRequest, SetupResponse,
-    SpendingQuery, SpendingSummary, StartCategorizeRequest, StartModelDownloadRequest, Startup,
-    StartupStatus, TransactionPage, TransactionQuery, UnlockRequest, UpdateCategoryRequest,
-    UpdateCsvLayoutRequest, UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
+    MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname, NicknameSettings,
+    OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
+    ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
+    RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
+    SecurityStatus, SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
+    SetBaseModelRequest, SetExamplesPerCategoryRequest, SetOllamaPortRequest,
+    SetTransactionCategoryRequest, SetTransactionsCategoryRequest, SetUpdateChecksRequest,
+    SetupRequest, SetupResponse, SpendingQuery, SpendingSummary, StartCategorizeRequest,
+    StartModelDownloadRequest, Startup, StartupStatus, TransactionPage, TransactionQuery,
+    UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest,
+    UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
     accounts, backup, builds, categories, categorize, csv_layouts, db, imports, jobs, nicknames,
@@ -103,6 +104,22 @@ pub async fn regenerate_recovery_codes(
 #[tauri::command]
 pub async fn list_accounts(state: State<'_, AppState>) -> Result<Vec<Account>, AppError> {
     accounts::list(&state).await
+}
+
+#[tauri::command]
+pub async fn add_account(
+    state: State<'_, AppState>,
+    request: NewAccount,
+) -> Result<Account, AppError> {
+    accounts::add(&state, request).await
+}
+
+#[tauri::command]
+pub async fn update_account(
+    state: State<'_, AppState>,
+    request: UpdateAccountRequest,
+) -> Result<Account, AppError> {
+    accounts::update(&state, request).await
 }
 
 #[tauri::command]

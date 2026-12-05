@@ -33,6 +33,8 @@ import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
 import type { ReorderCategoriesRequest } from "@/types/bindings/ReorderCategoriesRequest";
 import type { RestoreBackupRequest } from "@/types/bindings/RestoreBackupRequest";
 import type { RevealAccountNumbersRequest } from "@/types/bindings/RevealAccountNumbersRequest";
+import type { NewAccount } from "@/types/bindings/NewAccount";
+import type { UpdateAccountRequest } from "@/types/bindings/UpdateAccountRequest";
 import type { RevertImportRequest } from "@/types/bindings/RevertImportRequest";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RuleInput } from "@/types/bindings/RuleInput";
@@ -110,6 +112,8 @@ export const regenerateRecoveryCodes = (request: UnlockRequest) =>
 export const listAccounts = () => call<Account[]>("list_accounts");
 export const revealAccountNumbers = (request: RevealAccountNumbersRequest) =>
   call<AccountNumbers>("reveal_account_numbers", { request });
+export const addAccount = (request: NewAccount) => call<Account>("add_account", { request });
+export const updateAccount = (request: UpdateAccountRequest) => call<Account>("update_account", { request });
 // Rust opens the file picker; null means the user cancelled it.
 export const importFile = () => call<ImportStep | null>("import_file");
 export const previewCsvMapping = (request: CsvMapping) =>

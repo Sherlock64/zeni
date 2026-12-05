@@ -6,7 +6,12 @@ Schema detail for backend work. The rules (location, permissions, migrations, im
 
 - `key_wraps` holds the data key wrapped by the master password (one `password` row, enforced by a unique index) and by each unused recovery code (`recovery` rows). Each row stores its own salt and Argon2id parameters.
 - `app_meta.data_key_id` names the matching keyring item.
-- `accounts.account_number` and `routing_number` are `nonce || ciphertext` BLOBs.
+- `accounts.account_number` and `routing_number` are `nonce || ciphertext` BLOBs. They are required and can't be edited.
+
+## Accounts
+
+- `accounts.kind` is `checking` or `savings` (a `CHECK`); accounts made before 0007 are `checking`.
+- `accounts.owner` stays `NOT NULL`: no owner is stored as `''`.
 
 ## Imports
 

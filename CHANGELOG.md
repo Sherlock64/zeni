@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add more checking and savings accounts from the Accounts page, and edit an account's name, type, owner and bank. Owner is now optional, and the page groups accounts by type (#292).
 - The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
 
 ## 8.0.0

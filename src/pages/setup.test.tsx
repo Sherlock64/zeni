@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useSecurityStatus } from "@/hooks/use-security-status";
-import { routingNumberValid, SetupPage } from "@/pages/setup";
+import { routingNumberValid } from "@/lib/validation";
+import { SetupPage } from "@/pages/setup";
 import { backend, never, renderWithClient } from "@/test-setup";
 import type { Account } from "@/types/bindings/Account";
 
@@ -74,7 +75,7 @@ test("saves the account, shows the recovery codes, and leaves setup only on cont
   const heading = await screen.findByRole("heading", { name: "Save your recovery codes" });
   expect(document.activeElement).toBe(heading);
   const [account] = backend.get("list_accounts") as Account[];
-  expect(account).toEqual({ id: 1, name: "Checking", owner: "sam", bankName: "Example Bank" });
+  expect(account).toEqual({ id: 1, name: "Checking", kind: "checking", owner: "sam", bankName: "Example Bank" });
   expect(await backend.handle("reveal_account_numbers", { request: { accountId: 1 } })).toEqual({
     accountNumber: "000123456789",
     routingNumber: "011000015",

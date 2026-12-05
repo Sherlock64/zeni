@@ -5,6 +5,8 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 ## Data
 
 - **Account**: a bank account the user adds; its account and routing numbers are encrypted (`accounts.rs`).
+- **Account type**: checking or savings (`AccountKind`, column `accounts.kind`); the Accounts page groups accounts by it.
+- **Owner**: an optional label on an account that only groups accounts; blank means no owner.
 - **Import**: one imported OFX, QFX or CSV file, one `imports` row, kept also when every row was a duplicate (`imports.rs`).
 - **Raw transaction**: one imported row in `raw_transactions`, never modified; deleted only by reverting its import.
 - **Revert**: hard-deletes an import and its raw transactions, after a pre-revert backup.
@@ -73,7 +75,7 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Amount style**: which file format's rules `money::parse_amount` applies to amount text: `Ofx` (`+`, `.` or `,` decimal mark, up to 2 fraction digits) or `Csv` (`$`, `.` with up to 5 fraction digits that must be whole cents).
 - **Test kit**: `testkit.rs`, the test-only module every Rust test builds its data with: `TestDb` (a temp database, its `AppState` and a fake keyring), the raw-row builder and the fixture import (#148).
 - **Ledger**: `ledger.rs`, the one module that reads `raw_transactions` with `effective_categories`: rows, totals and count under one `LedgerFilter` (types in `types/ledger.rs`). Its functions take a connection, so a caller's transaction can use them (#149).
-- **Account scope**: which accounts a ledger read covers (`AccountScope`); today always the checking account, the lowest account id, resolved only in `ledger::account_scope` (#149).
+- **Account scope**: which accounts a ledger read covers (`AccountScope`); today always the first account, the lowest account id, resolved only in `ledger::account_scope` (#149).
 - **Plan**: a pure decision result computed from loaded data with no I/O, which a **shell** applies; table-tested with no database (#150).
 - **Import plan**: `imports::plan_suspects` (cross-format suspects, at preview) and `imports::plan_rows` (new rows, duplicates, review skips and the balance check, inside the commit transaction), from the statement and the account's stored rows (`ExistingRows`) (#150).
 - **Shell**: the thin I/O code around a plan: it loads the plan's inputs, applies the result and keeps the transaction, error texts and order; for imports, `import_or_review` and `import_statement` (#150).
