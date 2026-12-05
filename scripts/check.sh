@@ -54,6 +54,11 @@ policy() {
     echo "POLICY FAIL: applied migration changed $f"; ok=1
   done < <(git diff -z --no-renames --name-only --diff-filter=DMT "$base" -- src-tauri/migrations/)
 
+  # 1b. Migration numbers are unique: git merges two 0007_*.sql files cleanly and sqlx accepts both, then startup fails.
+  while IFS= read -r f; do
+    echo "POLICY FAIL: duplicate migration number $f (renumber yours one past the highest)"; ok=1
+  done < <(find src-tauri/migrations -maxdepth 1 -name '*.sql' -printf '%f\n' 2>/dev/null | grep -o '^[0-9]*' | sort | uniq -d)
+
   # 2. Dependency lines added or removed vs base; task mode only notes them (integration gates them).
   if [[ ${ZENI_DEPS_APPROVED:-} != 1 ]]; then
     for f in src-tauri/Cargo.toml package.json; do

@@ -2,6 +2,71 @@
 
 How Zeni's parts fit together, at a glance. Security details: [security.md](security.md). Schema: [database.md](database.md).
 
+## Code map
+
+Where each part lives. Rules for working in an area: `.claude/skills/ticket/references/`.
+
+### Rust backend (`src-tauri/src/`)
+
+- `commands.rs` (thin Tauri wrappers)
+- `db.rs` (also the shared `app_meta` read/write helpers)
+- `types/` (one file per domain, re-exported from `types/mod.rs`)
+- `crypto.rs` (AES-256-GCM, Argon2id, recovery codes)
+- `keyring.rs` (Secret Service via oo7; `Keyring` trait, faked in tests)
+- `security.rs` (setup, unlock, recover, reset, session key)
+- `accounts.rs` (validation, encrypted insert, list, reveal)
+- `money.rs` (`parse_amount`, the one amount parser; `Cents` in `types/money.rs`; guide: `.claude/skills/ticket/references/backend.md`)
+- `ledger.rs` (every transaction read, one filter and account scope; guide: `.claude/skills/ticket/references/backend.md`)
+- `testkit.rs` (shared Rust test kit: database, keyring, raw rows)
+- `clock.rs` (`Clock` port, the only system date and time read)
+- `ofx.rs` (hand-written OFX 1.x SGML / 2.x XML parser)
+- `csv_import.rs` (pure CSV header, mapping preview and parse, running-balance check)
+- `csv_layouts.rs` (saved CSV layouts: mapping validation, CRUD)
+- `imports.rs` (two-step import: preview holds the parsed file in `AppState.pending_import`, then commit or cancel; dedupe, cross-format suspects, balance check, revert)
+- `transactions.rs` (paged list query)
+- `backup.rs` (`VACUUM INTO` backups, retention, daily and pre-revert backups, validated restore with a safety copy, undo restore)
+- `nicknames.rs` (matching engine, rule CRUD, stale setting; `match_import` is called by import commit)
+- `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
+- `overlay.rs` (set a row's category and note, or many rows' category with `set_many`; reads the `effective_categories` view)
+- `ollama.rs` (`OllamaClient` port; client for Ollama on `127.0.0.1` only; settings, status, download)
+- `jobs.rs` (the single Ollama job slot polled through `job_status`; a cancel signal stops the in-flight Ollama request at once; restore awaits it)
+- `categorize.rs` (`Categorizer` trait, categorize run, `after_import`; guarded model write)
+- `review.rs` (unreviewed model groups)
+- `builds.rs` (model builds, trimmed to the Ollama context window)
+- `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
+- `import_acceptance_tests.rs` (V3 acceptance tests over the fixtures)
+- `version.rs` (`APP_VERSION`, semver parse)
+- `startup.rs` (runs before the UI, holds the continue-startup logic the commands call: compares last run version with the app version, takes the `pre-update` backup, then migrates; blocks on a failed backup or newer data)
+- `updates.rs` (`ReleaseSource` port; daily update check: one `GET` to GitHub Releases, the only call outside the machine; Ollama on `127.0.0.1` is the only other network call)
+- `release_notes.rs` (parses the built-in `CHANGELOG.md`)
+
+### React UI (`src/`)
+
+- `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
+- `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`
+- `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
+- `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
+- `pages/unlock.tsx` offers Undo restore after a restore
+- `pages/nicknames.tsx` is the Nicknames page
+- `components/rename-dialog.tsx` (right-click Rename it on Transactions) and the Nicknames card in Settings use `components/nickname-rule-fields.tsx`
+- `pages/categories.tsx` (list, drag reorder with `category-form.tsx`, `category-delete-dialog.tsx`), `pages/review.tsx` (with `components/review-group-section.tsx` and `review-row.tsx`), `components/categorize-dialog.tsx` and `category-select.tsx` (set a category and note), `categorize-actions.tsx` and `categorize-banner.tsx` (Categorize now, Recategorize all, job banner on Transactions), `ollama-card.tsx` (Settings; with `model-builds-section.tsx` and `auto-categorize-switch.tsx`), `hooks/use-job-status.ts` (polls `job_status`), `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
+- `pages/startup-problem.tsx` (backup failed, newer data; `hooks/use-startup-status.ts`), `components/update-banner.tsx` (`hooks/use-update-status.ts`), `components/about-card.tsx` (Settings > About: version, update check) and `release-notes-dialog.tsx`
+- `lib/money.ts` formats integer cents
+
+### Everything else
+
+- `src-tauri/migrations/`: SQL migrations
+- `src-tauri/deb/postrm`: `.deb` post-remove script; on purge it only prints where the data is. `src-tauri/icons/zeni-icon.svg`: the app icon source (the `-alt-` SVGs are unused backups); regenerate PNGs with `pnpm tauri icon`
+- `.github/workflows/`: `ci.yml` (workflow `CI`: `scripts/check.sh integration` plus `pnpm tauri build`, on pushes to `main` too so its cargo cache holds the release build; a `light` pull request, per `scripts/check.sh scope`, runs only the script, board, worktree, run log and tally self-tests), `intake.yml` (workflow `Intake`: adds `state:intake` to a newly opened issue with no `state:` label), `door.yml` (workflow `Door`: exactly one `door:` label per PR) and `release.yml` (on a `v*.*.*` tag: `scripts/release-check.sh`, build the `.deb`, `gh release create`); first-party `actions/*` only
+- `CHANGELOG.md`: `## Unreleased` on top (each PR adds its `- ` bullet there), then one `## <version>` heading per version, newest first; the Release station renames `## Unreleased` to the version. The release notes and the in-app What's new dialog read it and skip `## Unreleased`
+- `src-tauri/tests/fixtures/`: fake OFX/QFX/CSV files; their README lists the expected import results
+- `samples/`: three consecutive fake months (OFX, QFX, CSV) for manual testing in a dev build; never use real exports
+- `src/types/`: UI types (`command.ts`, `ui.ts`, `router.ts`); `src/types/bindings/` is generated by ts-rs and committed
+- `src/components/ui/`: shadcn components; they import `cn` from the `cn` package
+- `scripts/`: dev scripts; `seed-dev.sh` (fake 1,200-row OFX) and `verify/` (`run.ts` driver, `preflight.sh`, used by the `verify-zeni` skill); `release-check.sh` (release gate: tag matches the app version and `CHANGELOG.md` has its section; self-test `release-check.test.sh`); `check.sh` is the verification gate (`check.test.sh` self-tests it; what it enforces: `CONSTRAINTS.md`); `snapshot.html` + `src/snapshot.ts` are the dev-only mocked-IPC entry for snapshots (not in the release build)
+- `plans/`: `ROADMAP.md` is used to plan major new features of the application. Ideas rather than strict rules.
+- `docs/`: user guides (`verify.md` covers driving the real app with tauri-driver; `install.md` covers install, update, uninstall and required checks; `categories.md` covers Ollama, review and builds; `text-size.md`); `architecture.md` (component and flow diagrams), `glossary.md` (domain terms), `database.md` (schema detail), `adr/` (architecture decisions; when to write one: `adr/README.md`)
+
 ## Components and data
 
 ```mermaid

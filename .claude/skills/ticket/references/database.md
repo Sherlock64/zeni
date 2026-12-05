@@ -10,7 +10,7 @@ For changes in `src-tauri/migrations/` or any SQL. Schema detail: `docs/database
 - `AppState.db` is a `RwLock` a restore swaps; `security::pool` returns a clone. Never hold the lock across an `await`.
 
 ## New migration
-- `src-tauri/migrations/NNNN_<snake_name>.sql`, one past the highest number. `sqlx::migrate!` embeds them; `build.rs` already reruns on change.
+- `src-tauri/migrations/NNNN_<snake_name>.sql`, one past the highest number on `origin/main`. Another ticket may take the same number first: on every rebase, check and renumber yours (`git mv`, then `cargo sqlx prepare`). Git and sqlx both accept two `0007_*.sql` files; `check.sh` fails on it. `sqlx::migrate!` embeds them; `build.rs` already reruns on change.
 - Then run `cargo sqlx prepare` in `src-tauri/` against a scratch database the migrations built, and commit `.sqlx/`; `check.sh` fails on a stale cache (`sqlx_check` there shows the commands).
 - Add a test for its schema or data behaviour. The migration-count test needs no update.
 - A raw-data table gets no update path in code and a `BEFORE UPDATE` abort trigger, like `raw_transactions_no_update` in `0003_imports.sql`.

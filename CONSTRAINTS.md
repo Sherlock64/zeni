@@ -7,6 +7,7 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | Rule | Enforced by | Override |
 |---|---|---|
 | Applied migrations are never edited | policy: any file under `src-tauri/migrations/` at base that is modified, deleted or renamed | none |
+| Migration numbers are unique | policy: two files under `src-tauri/migrations/` with the same number prefix | none |
 | No dependency added or removed without asking | policy: an added or removed dependency line in `src-tauri/Cargo.toml` or `package.json` (noted in `task`, failed in `fast` and `integration`) | `ZENI_DEPS_APPROVED=1` |
 | No new lint or test suppressions | policy: an added `#[allow(`, `#![allow(`, `#[ignore` in Rust, or `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `.skip(`, `.only(`, `it.todo(` in `src/` (`src/components/ui/`, `src/types/bindings/` exempt) | `ZENI_SUPPRESSIONS_APPROVED=1` |
 | Money is integer cents, never floats | policy: no `f32`/`f64` in `src-tauri/src/` (a non-money float marks its line `// float-ok: <why>`); judgment (Standards) for UI arithmetic and `formatCents` | the marker |
