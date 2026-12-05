@@ -17,6 +17,7 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | UI tests answer commands from the one fake backend (`src/lib/fake-backend.ts`) and assert what the user sees | policy: no `vi.mock("@/lib/commands"` in `src/` | none |
 | UI tests poll inside act(...) | policy: no `vi.waitFor(` in `src/` (use RTL `waitFor`) | none |
 | UI queries go stale only through `invalidate(change)` in `src/lib/query-keys.ts` | policy: no `invalidateQueries(` in `src/` outside `src/lib/` | none |
+| `query!` SQL matches the schema the migrations build; the build needs no database | `cargo sqlx prepare --check` (`fast`, before clippy and tests) against a throwaway database built from `src-tauri/migrations/`; the committed `src-tauri/.sqlx/` cache builds offline | none |
 | Formatted, lint-clean, type-checks | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `pnpm exec tsc` | none |
 | Tests pass | `cargo test`, `pnpm test` (filtered in `task`, full in `integration`); `integration` also runs CI's script self-tests, `scripts/check.test.sh` and `scripts/release-check.test.sh` | none |
 | ts-rs bindings are committed and fresh | `integration`: `cargo test` must not change `src/types/bindings/` | none |

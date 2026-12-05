@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Internal: the ledger's SQL is checked at compile time against the database schema; nothing changes in the app (#219).
 - Internal: import decisions (duplicates, suspected duplicates, balance check) are a pure plan the database code applies; nothing changes in the app (#150).
 - Internal: queries read in more than one component share one set of options, and the Nicknames and Transactions pages keep their data logic in a hook each; nothing changes in the app (#221).
 - Internal: the update check and the Ollama client sit behind two traits, so their tests run against fakes; nothing changes in the app (#218).

@@ -156,10 +156,20 @@ suppressions() {
   untracked "${spec[@]}" | xargs -0 -r grep -lF "${pats[@]}" --
 }
 
+# The committed .sqlx cache must match every query! against a fresh database built from the migrations.
+sqlx_check() (
+  cd src-tauri || exit 1
+  dir=$(mktemp -d) || exit 1
+  trap 'rm -rf "$dir"' EXIT
+  export DATABASE_URL="sqlite://$dir/sqlx.db"
+  cargo sqlx database create && cargo sqlx migrate run >/dev/null && cargo sqlx prepare --check
+)
+
 fast() {
   step policy policy
   step "pnpm exec tsc" pnpm exec tsc
   step "cargo fmt --check" bash -c 'cd src-tauri && cargo fmt --check'
+  step "cargo sqlx prepare --check" sqlx_check
   step "cargo clippy --locked --all-targets -- -D warnings" bash -c 'cd src-tauri && cargo clippy --locked --all-targets -- -D warnings'
   local board=(tools/factory-board/*.check.js)
   [[ -e ${board[0]} ]] && step "factory board self-checks" node --test "${board[@]}"

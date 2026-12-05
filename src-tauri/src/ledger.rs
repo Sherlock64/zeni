@@ -1,23 +1,19 @@
 //! The ledger: every read of transactions with their effective categories (rows, totals, count),
 //! under one filter and one account scope.
+//!
+//! Each read is fixed SQL checked at compile time against `.sqlx`. `rows`, `count` and `totals`
+//! repeat one FROM and WHERE block (`query!` takes one literal): change all three together.
+//! Every filter is a nullable bind: `?n IS NULL` turns it off.
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
+#[cfg(test)]
+use sqlx::Sqlite;
+use sqlx::SqliteConnection;
 
 use crate::types::{
-    AccountScope, AppError, CategoryFilter, LedgerFilter, LedgerGroup, LedgerOrder, LedgerPage,
-    LedgerRow, LedgerTotal, PromptRow, SetByFilter, SortDirection, Transaction, TransactionSort,
+    AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter, LedgerGroup,
+    LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, PromptRow, SetBy, SetByFilter, SortDirection,
+    Transaction, TransactionSort,
 };
-
-/// Each raw row plus its view row (one per raw row) and category name.
-const FROM: &str = " FROM raw_transactions r \
-     JOIN effective_categories e ON e.raw_transaction_id = r.id \
-     LEFT JOIN categories c ON c.id = e.category_id";
-
-/// The columns `ledger_row` reads, over `FROM`.
-const COLUMNS: &str = "SELECT r.id, r.import_id, r.posted_date, r.amount_cents, r.raw_description, \
-     r.memo, r.transaction_type, r.running_balance_cents, r.bank_category, e.nickname, \
-     e.category_id, c.name AS category, e.set_by, e.reviewed, e.note";
 
 /// The account `scope` covers; `None` before the first account is added.
 pub async fn account_scope(
@@ -26,9 +22,71 @@ pub async fn account_scope(
 ) -> Result<Option<i64>, AppError> {
     match scope {
         // The checking account is the first one added.
-        AccountScope::Default => Ok(sqlx::query_scalar("SELECT MIN(id) FROM accounts")
-            .fetch_one(conn)
-            .await?),
+        AccountScope::Default => Ok(sqlx::query_scalar!(
+            r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#
+        )
+        .fetch_one(conn)
+        .await?),
+    }
+}
+
+/// The filter as bind values, in the `?1`-`?8` order every ledger query uses.
+struct Binds {
+    /// `None` before the first account: `r.account_id = NULL` matches no row.
+    account: Option<i64>,
+    from: Option<String>,
+    to: Option<String>,
+    category_id: Option<i64>,
+    uncategorized: bool,
+    /// `'model'` or `'modelOrUnset'`.
+    set_by: Option<&'static str>,
+    reviewed: Option<bool>,
+    import_id: Option<i64>,
+    /// A LIKE pattern matching the search text literally.
+    search: Option<String>,
+}
+
+async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Binds, AppError> {
+    let (category_id, uncategorized) = match filter.category {
+        Some(CategoryFilter::Id(id)) => (Some(id), false),
+        Some(CategoryFilter::Uncategorized) => (None, true),
+        None => (None, false),
+    };
+    Ok(Binds {
+        account: account_scope(conn, filter.scope).await?,
+        from: filter.from.clone(),
+        to: filter.to.clone(),
+        category_id,
+        uncategorized,
+        set_by: filter.set_by.map(|set_by| match set_by {
+            SetByFilter::Model => "model",
+            SetByFilter::ModelOrUnset => "modelOrUnset",
+        }),
+        reviewed: filter.reviewed,
+        import_id: filter.import_id,
+        search: filter.search.as_ref().map(|search| {
+            let escaped = search
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            format!("%{escaped}%")
+        }),
+    })
+}
+
+/// The `?11` value that picks the ORDER BY terms in `rows`.
+fn order_key(order: LedgerOrder) -> &'static str {
+    use SortDirection::{Asc, Desc};
+    use TransactionSort::{Amount, Date, Description};
+    match order {
+        LedgerOrder::Id => "id",
+        LedgerOrder::CategoryNewestFirst => "category",
+        LedgerOrder::Sort(Date, Asc) => "dateAsc",
+        LedgerOrder::Sort(Date, Desc) => "dateDesc",
+        LedgerOrder::Sort(Amount, Asc) => "amountAsc",
+        LedgerOrder::Sort(Amount, Desc) => "amountDesc",
+        LedgerOrder::Sort(Description, Asc) => "descriptionAsc",
+        LedgerOrder::Sort(Description, Desc) => "descriptionDesc",
     }
 }
 
@@ -39,58 +97,120 @@ pub async fn rows(
     order: LedgerOrder,
     page: Option<LedgerPage>,
 ) -> Result<Vec<LedgerRow>, AppError> {
-    let account = account_scope(conn, filter.scope).await?;
-    let mut select = QueryBuilder::<Sqlite>::new(COLUMNS);
-    select.push(FROM);
-    push_filter(&mut select, filter, account);
-    match order {
-        LedgerOrder::Id => {
-            select.push(" ORDER BY r.id");
-        }
-        LedgerOrder::CategoryNewestFirst => {
-            select.push(" ORDER BY c.sort_order, c.id, r.posted_date DESC, r.id DESC");
-        }
-        LedgerOrder::Sort(sort, direction) => {
-            let column = match sort {
-                TransactionSort::Date => "r.posted_date",
-                TransactionSort::Amount => "r.amount_cents",
-                TransactionSort::Description => {
-                    "COALESCE(e.nickname, r.raw_description) COLLATE NOCASE"
-                }
-            };
-            let direction = match direction {
-                SortDirection::Asc => "ASC",
-                SortDirection::Desc => "DESC",
-            };
-            // Both are fixed strings from the enums above, never user text.
-            select.push(format_args!(
-                " ORDER BY {column} {direction}, r.id {direction}"
-            ));
-        }
-    }
-    if let Some(page) = page {
-        select.push(" LIMIT ").push_bind(i64::from(page.size));
-        // u32 * u32 always fits in i64.
-        select
-            .push(" OFFSET ")
-            .push_bind(i64::from(page.number) * i64::from(page.size));
-    }
-    Ok(select
-        .build()
-        .fetch_all(conn)
-        .await?
-        .iter()
-        .map(ledger_row)
+    let b = binds(conn, filter).await?;
+    // u32 * u32 always fits in i64. No page reads every row: i64::MAX is SQLite's largest LIMIT.
+    let (limit, offset) = page.map_or((i64::MAX, 0), |page| {
+        (
+            i64::from(page.size),
+            i64::from(page.number) * i64::from(page.size),
+        )
+    });
+    // Inactive CASE terms are NULL for every row, so only the chosen order's terms sort.
+    // LIKE is case-insensitive for ASCII only (SQLite without ICU).
+    let rows = sqlx::query!(
+        r#"SELECT r.id, r.import_id, r.posted_date, r.amount_cents AS "amount_cents: Cents",
+             r.raw_description, r.memo, r.transaction_type,
+             r.running_balance_cents AS "running_balance_cents: Cents", r.bank_category,
+             e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
+             c.name AS "category?: String", e.set_by AS "set_by?: SetBy",
+             e.reviewed AS "reviewed!: bool", e.note AS "note?: String"
+           FROM raw_transactions r
+           JOIN effective_categories e ON e.raw_transaction_id = r.id
+           LEFT JOIN categories c ON c.id = e.category_id
+           WHERE r.account_id = ?1
+             AND (?2 IS NULL OR r.posted_date >= ?2)
+             AND (?3 IS NULL OR r.posted_date <= ?3)
+             AND (?4 IS NULL OR e.category_id = ?4)
+             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
+             AND (?7 IS NULL OR e.reviewed = ?7)
+             AND (?8 IS NULL OR r.import_id = ?8)
+             AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+           ORDER BY
+             CASE WHEN ?10 = 'category' THEN c.sort_order END,
+             CASE WHEN ?10 = 'category' THEN c.id END,
+             CASE WHEN ?10 IN ('category', 'dateDesc') THEN r.posted_date END DESC,
+             CASE WHEN ?10 = 'dateAsc' THEN r.posted_date END,
+             CASE WHEN ?10 = 'amountAsc' THEN r.amount_cents END,
+             CASE WHEN ?10 = 'amountDesc' THEN r.amount_cents END DESC,
+             CASE WHEN ?10 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END
+               COLLATE NOCASE,
+             CASE WHEN ?10 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END
+               COLLATE NOCASE DESC,
+             CASE WHEN ?10 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END
+               DESC,
+             r.id
+           LIMIT ?11 OFFSET ?12"#,
+        b.account,
+        b.from,
+        b.to,
+        b.category_id,
+        b.uncategorized,
+        b.set_by,
+        b.reviewed,
+        b.import_id,
+        b.search,
+        order_key(order),
+        limit,
+        offset,
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| LedgerRow {
+            transaction: Transaction {
+                id: row.id,
+                import_id: row.import_id,
+                posted_date: row.posted_date,
+                amount_cents: row.amount_cents,
+                description: row.raw_description,
+                memo: row.memo,
+                transaction_type: row.transaction_type,
+                running_balance_cents: row.running_balance_cents,
+                nickname: row.nickname,
+                category_id: row.category_id,
+                category: row.category,
+                set_by: row.set_by,
+                reviewed: row.reviewed,
+                note: row.note,
+            },
+            bank_category: row.bank_category,
+        })
         .collect())
 }
 
 /// How many rows `filter` takes.
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {
-    let account = account_scope(conn, filter.scope).await?;
-    let mut count = QueryBuilder::<Sqlite>::new("SELECT COUNT(*)");
-    count.push(FROM);
-    push_filter(&mut count, filter, account);
-    Ok(count.build_query_scalar().fetch_one(conn).await?)
+    let b = binds(conn, filter).await?;
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: u32"
+           FROM raw_transactions r
+           JOIN effective_categories e ON e.raw_transaction_id = r.id
+           LEFT JOIN categories c ON c.id = e.category_id
+           WHERE r.account_id = ?1
+             AND (?2 IS NULL OR r.posted_date >= ?2)
+             AND (?3 IS NULL OR r.posted_date <= ?3)
+             AND (?4 IS NULL OR e.category_id = ?4)
+             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
+             AND (?7 IS NULL OR e.reviewed = ?7)
+             AND (?8 IS NULL OR r.import_id = ?8)
+             AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')"#,
+        b.account,
+        b.from,
+        b.to,
+        b.category_id,
+        b.uncategorized,
+        b.set_by,
+        b.reviewed,
+        b.import_id,
+        b.search,
+    )
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Row count and summed amount of the rows `filter` takes, per `group`.
@@ -99,30 +219,42 @@ pub async fn totals(
     filter: &LedgerFilter,
     group: LedgerGroup,
 ) -> Result<Vec<LedgerTotal>, AppError> {
-    let account = account_scope(conn, filter.scope).await?;
-    let mut select = QueryBuilder::<Sqlite>::new(
-        "SELECT c.id AS id, c.name AS name, c.kind AS kind, \
-         COUNT(*) AS count, SUM(r.amount_cents) AS total",
-    );
-    select.push(FROM);
-    push_filter(&mut select, filter, account);
+    let b = binds(conn, filter).await?;
     match group {
         // A NULL category id is the uncategorized group; kind is read live from categories.
-        LedgerGroup::Category => select.push(" GROUP BY c.id ORDER BY c.sort_order"),
-    };
-    Ok(select
-        .build()
+        LedgerGroup::Category => Ok(sqlx::query_as!(
+            LedgerTotal,
+            r#"SELECT c.id AS "category_id?: i64", c.name AS "name?: String",
+                 c.kind AS "kind?: CategoryKind", COUNT(*) AS "count!: u32",
+                 SUM(r.amount_cents) AS "total!: Cents"
+               FROM raw_transactions r
+               JOIN effective_categories e ON e.raw_transaction_id = r.id
+               LEFT JOIN categories c ON c.id = e.category_id
+               WHERE r.account_id = ?1
+                 AND (?2 IS NULL OR r.posted_date >= ?2)
+                 AND (?3 IS NULL OR r.posted_date <= ?3)
+                 AND (?4 IS NULL OR e.category_id = ?4)
+                 AND (NOT ?5 OR e.category_id IS NULL)
+                 AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
+                 AND (?7 IS NULL OR e.reviewed = ?7)
+                 AND (?8 IS NULL OR r.import_id = ?8)
+                 AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
+                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+               GROUP BY c.id
+               ORDER BY c.sort_order"#,
+            b.account,
+            b.from,
+            b.to,
+            b.category_id,
+            b.uncategorized,
+            b.set_by,
+            b.reviewed,
+            b.import_id,
+            b.search,
+        )
         .fetch_all(conn)
-        .await?
-        .iter()
-        .map(|row| LedgerTotal {
-            category_id: row.get("id"),
-            name: row.get("name"),
-            kind: row.get("kind"),
-            count: row.get("count"),
-            total: row.get("total"),
-        })
-        .collect())
+        .await?),
+    }
 }
 
 /// The row as the model sees it.
@@ -135,89 +267,6 @@ pub fn prompt_row(row: LedgerRow) -> PromptRow {
         memo: t.memo,
         amount_cents: t.amount_cents,
         bank_category: row.bank_category,
-    }
-}
-
-/// The WHERE clause over `FROM`: the resolved account plus `filter`.
-fn push_filter(builder: &mut QueryBuilder<Sqlite>, filter: &LedgerFilter, account: Option<i64>) {
-    // No account yet binds NULL, which matches no row.
-    builder.push(" WHERE r.account_id = ").push_bind(account);
-    if let Some(from) = &filter.from {
-        builder
-            .push(" AND r.posted_date >= ")
-            .push_bind(from.clone());
-    }
-    if let Some(to) = &filter.to {
-        builder.push(" AND r.posted_date <= ").push_bind(to.clone());
-    }
-    match filter.category {
-        Some(CategoryFilter::Id(id)) => {
-            builder.push(" AND e.category_id = ").push_bind(id);
-        }
-        Some(CategoryFilter::Uncategorized) => {
-            builder.push(" AND e.category_id IS NULL");
-        }
-        None => {}
-    }
-    match filter.set_by {
-        Some(SetByFilter::Model) => {
-            builder.push(" AND e.set_by = 'model'");
-        }
-        Some(SetByFilter::ModelOrUnset) => {
-            builder.push(" AND (e.set_by IS NULL OR e.set_by = 'model')");
-        }
-        None => {}
-    }
-    if let Some(reviewed) = filter.reviewed {
-        builder.push(" AND e.reviewed = ").push_bind(reviewed);
-    }
-    if let Some(import_id) = filter.import_id {
-        builder.push(" AND r.import_id = ").push_bind(import_id);
-    }
-    if let Some(search) = &filter.search {
-        let escaped = search
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        let pattern = format!("%{escaped}%");
-        // LIKE is case-insensitive for ASCII only (SQLite without ICU).
-        builder.push(" AND (");
-        for (i, column) in ["e.nickname", "r.raw_description", "r.memo", "e.note"]
-            .into_iter()
-            .enumerate()
-        {
-            if i > 0 {
-                builder.push(" OR ");
-            }
-            builder
-                .push(column)
-                .push(" LIKE ")
-                .push_bind(pattern.clone())
-                .push(" ESCAPE '\\'");
-        }
-        builder.push(")");
-    }
-}
-
-fn ledger_row(row: &SqliteRow) -> LedgerRow {
-    LedgerRow {
-        transaction: Transaction {
-            id: row.get("id"),
-            import_id: row.get("import_id"),
-            posted_date: row.get("posted_date"),
-            amount_cents: row.get("amount_cents"),
-            description: row.get("raw_description"),
-            memo: row.get("memo"),
-            transaction_type: row.get("transaction_type"),
-            running_balance_cents: row.get("running_balance_cents"),
-            nickname: row.get("nickname"),
-            category_id: row.get("category_id"),
-            category: row.get("category"),
-            set_by: row.get("set_by"),
-            reviewed: row.get("reviewed"),
-            note: row.get("note"),
-        },
-        bank_category: row.get("bank_category"),
     }
 }
 

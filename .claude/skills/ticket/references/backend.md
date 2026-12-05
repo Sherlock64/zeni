@@ -20,7 +20,8 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 ## Security
 - `crypto.rs` is the only place that encrypts, decrypts or runs Argon2id. Encrypt only account and routing numbers.
 - Secrets in `Zeroizing` buffers, like `DataKey`. Types holding them don't derive `Debug`.
-- Bind every SQL value (`.bind()`, `QueryBuilder::push_bind`). No `format!` SQL except a fixed identifier from an enum (sort column in `transactions.rs`).
+- New SQL uses `sqlx::query!`/`query_as!`/`query_scalar!` (checked at compile time against `src-tauri/.sqlx`), unless it truly can't be fixed text; optional filters are nullable binds (`?n IS NULL OR ...`), a chosen sort is `CASE` terms (`ledger.rs`). Changed or new `query!` → `cargo sqlx prepare` in `src-tauri/` (with `DATABASE_URL` pointing at a migrated scratch database) and commit `.sqlx/`. Other modules move to `query!` when touched.
+- Bind every SQL value (`query!` arguments, `.bind()`, `QueryBuilder::push_bind`). No `format!` SQL.
 - `capabilities/default.json` permissions stay `[]`; the file picker runs Rust-side (`app.dialog()`). Keep the CSP minimal.
 - New data dirs via `db::create_private_dir` (0700); user-data files 0600.
 - `keyring.rs` holds the `Keyring` trait; tests use `FakeKeyring` in `security.rs`.

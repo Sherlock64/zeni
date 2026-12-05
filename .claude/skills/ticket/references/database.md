@@ -11,6 +11,7 @@ For changes in `src-tauri/migrations/` or any SQL. Schema detail: `docs/database
 
 ## New migration
 - `src-tauri/migrations/NNNN_<snake_name>.sql`, one past the highest number. `sqlx::migrate!` embeds them; `build.rs` already reruns on change.
+- Then run `cargo sqlx prepare` in `src-tauri/` against a scratch database the migrations built, and commit `.sqlx/`; `check.sh` fails on a stale cache (`sqlx_check` there shows the commands).
 - Add a test for its schema or data behaviour. The migration-count test needs no update.
 - A raw-data table gets no update path in code and a `BEFORE UPDATE` abort trigger, like `raw_transactions_no_update` in `0003_imports.sql`.
 - Adding `REFERENCES` to an existing table: grep every `DELETE`/`UPDATE` on it and test each; foreign keys are on.
