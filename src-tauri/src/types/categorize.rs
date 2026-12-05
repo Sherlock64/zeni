@@ -43,6 +43,19 @@ pub struct PromptRow {
     pub bank_category: Option<String>,
 }
 
+/// What a categorize run does after one Ollama reply (Rust only).
+#[derive(Debug, PartialEq, Eq)]
+pub enum CategorizeStep {
+    /// Store this category id.
+    Save(i64),
+    /// Ask again once.
+    Retry,
+    /// Count the row as couldn't categorize.
+    Couldnt,
+    /// Stop the run with this message.
+    Stop(String),
+}
+
 /// One category as the model sees it (Rust only).
 #[derive(Debug, sqlx::FromRow)]
 pub struct PromptCategory {
