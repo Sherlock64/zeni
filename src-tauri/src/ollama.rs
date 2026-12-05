@@ -1443,4 +1443,14 @@ mod adapter_tests {
             json!({ "kind": "Ollama", "message": "Ollama said: a reply too large to read." })
         );
     }
+
+    #[test]
+    fn a_body_of_exactly_the_limit_is_read() {
+        // `{"version":""}` and the newline the stub adds are 15 bytes.
+        let version = "x".repeat(MAX_BODY - 15);
+        let expected = version.clone();
+        let server = stub(move |_| reply(200, &[json!({ "version": version })]));
+        let ollama = Ollama { port: server.port };
+        assert_eq!(run(ollama.version()).unwrap(), expected);
+    }
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Internal: a final test audit (`docs/test-audit.md`) compares the test suites and mutation scores with the Foundations baseline, and new tests close the gaps it found; nothing changes in the app (#222).
 - Internal: the door label check no longer blocks a pull request opened with its label; nothing changes in the app (#284).
 - Internal: the ledger's SQL is checked at compile time against the database schema; nothing changes in the app (#219).
 - Internal: the rules after each Ollama reply in a categorize run (save, retry, couldn't categorize, stop) are pure functions the run loop applies; nothing changes in the app (#152).

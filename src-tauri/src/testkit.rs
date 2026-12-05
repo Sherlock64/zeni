@@ -34,6 +34,8 @@ pub fn proptest_config(cases: u32) -> proptest::test_runner::Config {
     proptest::test_runner::Config {
         cases,
         failure_persistence: None,
+        // A failing case stops shrinking after 10 s, so a broken property fails instead of hanging.
+        max_shrink_time: 10_000,
         ..Default::default()
     }
 }

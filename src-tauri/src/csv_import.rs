@@ -234,11 +234,10 @@ impl<'a> Records<'a> {
         let byte = to_usize(byte);
         let rest = self.text.get(byte..).unwrap_or_default();
         let start = byte + (rest.len() - rest.trim_start_matches(['\r', '\n']).len());
-        if start > self.counted {
-            let skipped = self.text.get(self.counted..start).unwrap_or_default();
-            self.line += skipped.matches('\n').count();
-            self.counted = start;
-        }
+        // Empty when `start` is at or before `counted`: nothing new to count.
+        let skipped = self.text.get(self.counted..start).unwrap_or_default();
+        self.line += skipped.matches('\n').count();
+        self.counted = self.counted.max(start);
         u32::try_from(self.line).unwrap_or(u32::MAX)
     }
 
@@ -365,17 +364,11 @@ impl Row<'_> {
                         problem: "are both empty.".into(),
                     });
                 }
-                // Parsed amounts never reach i64::MIN, so negating a negative one cannot fail.
+                // Parsed amounts never reach i64::MIN, so the absolute value cannot fail.
                 let magnitude = |column: u32, cell: &str| match cell {
                     "" => Ok(Cents::new(0)),
                     _ => cents(cell)
-                        .map(|a| {
-                            if a.get() < 0 {
-                                a.checked_neg().unwrap_or(a)
-                            } else {
-                                a
-                            }
-                        })
+                        .map(|a| a.get().checked_abs().map_or(a, Cents::new))
                         .map_err(|problem| self.error(column, cell, problem)),
                 };
                 let (out, into) = (
