@@ -523,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn examples_come_from_the_checking_account_only() {
+    fn examples_come_from_every_account() {
         let f = fixture("accounts");
         f.account("Savings");
         f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
@@ -538,9 +538,14 @@ mod tests {
             "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
              SELECT 2, id FROM categories WHERE name = 'Groceries'",
         );
+        let mut picked = f.picked(5);
+        picked.sort();
         assert_eq!(
-            f.picked(5),
-            [("Corner Shop".to_string(), "Groceries".to_string())]
+            picked,
+            [
+                ("Corner Shop".to_string(), "Groceries".to_string()),
+                ("Elsewhere".to_string(), "Groceries".to_string())
+            ]
         );
     }
 

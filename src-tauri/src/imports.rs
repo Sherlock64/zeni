@@ -10,11 +10,10 @@ use std::sync::{MutexGuard, PoisonError};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AccountScope, AppError, AppState, BalanceCheck, Cents, CommitImportRequest, CsvMapping,
-    CsvMappingNeeded, CsvPreviewRow, ExistingRows, ImportFormat, ImportRecord, ImportReview,
-    ImportStep, ImportSummary, ParsedStatement, ParsedTransaction, PendingImport, PendingStep,
-    PriorBalance, RevertImportRequest, ReviewRow, RowPlan, SaveCsvLayoutRequest,
-    SuspectedDuplicate,
+    AppError, AppState, BalanceCheck, Cents, CommitImportRequest, CsvMapping, CsvMappingNeeded,
+    CsvPreviewRow, ExistingRows, ImportFormat, ImportRecord, ImportReview, ImportStep,
+    ImportSummary, ParsedStatement, ParsedTransaction, PendingImport, PendingStep, PriorBalance,
+    RevertImportRequest, ReviewRow, RowPlan, SaveCsvLayoutRequest, SuspectedDuplicate,
 };
 use crate::{backup, csv_import, csv_layouts, ledger, nicknames, ofx, security};
 
@@ -257,9 +256,9 @@ async fn import_or_review(
     Ok(ImportStep::Review(review))
 }
 
-/// The checking account every import goes into: the ledger's account scope.
+/// The account every import goes into, from the ledger.
 async fn checking_account(conn: &mut SqliteConnection) -> Result<i64, AppError> {
-    ledger::account_scope(conn, AccountScope::Default)
+    ledger::import_account(conn)
         .await?
         .ok_or_else(|| AppError::NotFound("Add a checking account before importing.".into()))
 }

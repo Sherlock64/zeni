@@ -180,7 +180,7 @@ async fn start_with<C: OllamaClient>(
     spawn(state, pool, categorizer, target)
 }
 
-/// The rows `target` takes, in the checking account like the list.
+/// The rows `target` takes, in every account like the list.
 async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, AppError> {
     let mut filter = LedgerFilter::default();
     match target {
@@ -524,8 +524,8 @@ mod tests {
         }
     }
 
-    /// Rows 1-6 in import 1 and row 7 in import 2, all in the checking account, plus row 8 in a second
-    /// account. Row 1 is set by user (Dining out), row 2 by nickname "Fresh Mart" (default Groceries), row 3
+    /// Rows 1-6 in import 1 and row 7 in import 2, all in the first account; the second account is
+    /// empty. Row 1 is set by user (Dining out), row 2 by nickname "Fresh Mart" (default Groceries), row 3
     /// by model (Dining out, reviewed), row 4 matches nickname "Corner Shop" (no default), rows 5-7 are bare.
     /// Port 1, so a test that forgot the fake would never reach a real Ollama.
     fn fixture(name: &str) -> Fixture {
@@ -553,7 +553,6 @@ mod tests {
             (5, 1, 1, "2026-10-05", 250000, "Payroll", None, None),
             (6, 1, 1, "2026-10-06", -5, "Misc", None, None),
             (7, 2, 1, "2026-11-01", -700, "Gas", None, None),
-            (8, 1, 2, "2026-10-01", -800, "Elsewhere", None, None),
         ] {
             fixture
                 .row()
@@ -616,7 +615,7 @@ mod tests {
         let mut fake = FakeCategorizer::new(groceries);
         fake.build_id = Some(7);
         let outcome = fixture.run(&fake, RunTarget::Uncategorized, &ctx());
-        // Not 1 (user), 2 (nickname default), 3 (model) or 8 (other account).
+        // Not 1 (user), 2 (nickname default) or 3 (model).
         assert_eq!(fake.sent(), vec![4, 5, 6, 7]);
         assert_eq!(outcome.kind, JobKind::CategorizeNow);
         assert_eq!(outcome.label, "Categorize now");
@@ -652,6 +651,23 @@ mod tests {
         assert_eq!(outcome.kind, JobKind::AfterImport);
         assert_eq!(outcome.label, "Categorizing new rows");
         assert_eq!(summary(&outcome), (1, 0, 0));
+    }
+
+    #[test]
+    fn runs_take_rows_from_every_account() {
+        let fixture = fixture("accounts");
+        fixture
+            .row()
+            .id(8)
+            .account(2)
+            .date("2026-10-01")
+            .amount(Cents::new(-800))
+            .desc("Elsewhere")
+            .original("l")
+            .insert();
+        let fake = FakeCategorizer::new(groceries);
+        fixture.run(&fake, RunTarget::Uncategorized, &ctx());
+        assert_eq!(fake.sent(), vec![4, 5, 6, 7, 8]);
     }
 
     #[test]

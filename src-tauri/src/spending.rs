@@ -7,7 +7,7 @@ use crate::types::{
 };
 use crate::{ledger, security};
 
-/// Totals by effective category over the checking account's rows from `from` to `to`, both inclusive.
+/// Totals by effective category over every account's rows from `from` to `to`, both inclusive.
 pub async fn summary(state: &AppState, query: SpendingQuery) -> Result<SpendingSummary, AppError> {
     validate_range(Some(&query.from), Some(&query.to))?;
     let mut conn = security::pool(state)?.acquire().await?;
@@ -67,7 +67,7 @@ mod tests {
     }
 
     /// (account_id, posted_date, amount_cents, category name or uncategorized).
-    const ROWS: [(i64, &str, i64, Option<&str>); 10] = [
+    const ROWS: [(i64, &str, i64, Option<&str>); 9] = [
         (1, "2026-10-01", -5000, Some("Groceries")),
         (1, "2026-10-02", 1000, Some("Groceries")),
         (1, "2026-10-03", 300000, Some("Paycheck")),
@@ -78,8 +78,6 @@ mod tests {
         // Outside the range on both sides.
         (1, "2026-09-30", -8888, Some("Groceries")),
         (1, "2026-11-01", -9999, Some("Groceries")),
-        // Another account never counts.
-        (2, "2026-10-03", -12345, Some("Groceries")),
     ];
 
     fn fixture(name: &str) -> Fixture {
@@ -154,7 +152,7 @@ mod tests {
             (october.uncategorized_count, october.uncategorized_cents),
             (2, Cents::new(-1000))
         );
-        // In sort order, only categories with rows, the other account and November left out.
+        // In sort order, only categories with rows, November left out.
         let names: Vec<&str> = october.categories.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Groceries", "Paycheck", "Savings transfer"]);
     }

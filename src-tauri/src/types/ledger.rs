@@ -5,9 +5,15 @@ use super::{CategoryKind, Cents, SortDirection, Transaction, TransactionSort};
 /// Which accounts a ledger read covers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AccountScope {
-    /// The checking account: today, the lowest account id.
+    /// Every account.
     #[default]
-    Default,
+    All,
+    /// The account with this id.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Transactions account filter (#295) builds it")
+    )]
+    One(i64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

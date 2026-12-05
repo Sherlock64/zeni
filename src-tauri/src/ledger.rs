@@ -15,24 +15,18 @@ use crate::types::{
     Transaction, TransactionSort,
 };
 
-/// The account `scope` covers; `None` before the first account is added.
-pub async fn account_scope(
-    conn: &mut SqliteConnection,
-    scope: AccountScope,
-) -> Result<Option<i64>, AppError> {
-    match scope {
-        // The checking account is the first one added.
-        AccountScope::Default => Ok(sqlx::query_scalar!(
-            r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#
-        )
-        .fetch_one(conn)
-        .await?),
-    }
+/// The account every import goes into: the first one added; `None` before any.
+pub async fn import_account(conn: &mut SqliteConnection) -> Result<Option<i64>, AppError> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#)
+            .fetch_one(conn)
+            .await?,
+    )
 }
 
 /// The filter as bind values, in the `?1`-`?8` order every ledger query uses.
 struct Binds {
-    /// `None` before the first account: `r.account_id = NULL` matches no row.
+    /// `None` reads every account.
     account: Option<i64>,
     from: Option<String>,
     to: Option<String>,
@@ -46,14 +40,17 @@ struct Binds {
     search: Option<String>,
 }
 
-async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Binds, AppError> {
+fn binds(filter: &LedgerFilter) -> Binds {
     let (category_id, uncategorized) = match filter.category {
         Some(CategoryFilter::Id(id)) => (Some(id), false),
         Some(CategoryFilter::Uncategorized) => (None, true),
         None => (None, false),
     };
-    Ok(Binds {
-        account: account_scope(conn, filter.scope).await?,
+    Binds {
+        account: match filter.scope {
+            AccountScope::All => None,
+            AccountScope::One(id) => Some(id),
+        },
         from: filter.from.clone(),
         to: filter.to.clone(),
         category_id,
@@ -71,7 +68,7 @@ async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Bin
                 .replace('_', "\\_");
             format!("%{escaped}%")
         }),
-    })
+    }
 }
 
 /// The `?11` value that picks the ORDER BY terms in `rows`.
@@ -97,7 +94,7 @@ pub async fn rows(
     order: LedgerOrder,
     page: Option<LedgerPage>,
 ) -> Result<Vec<LedgerRow>, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     // u32 * u32 always fits in i64. No page reads every row: i64::MAX is SQLite's largest LIMIT.
     let (limit, offset) = page.map_or((i64::MAX, 0), |page| {
         (
@@ -117,7 +114,7 @@ pub async fn rows(
            FROM raw_transactions r
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
-           WHERE r.account_id = ?1
+           WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4)
@@ -183,13 +180,13 @@ pub async fn rows(
 
 /// How many rows `filter` takes.
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     Ok(sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!: u32"
            FROM raw_transactions r
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
-           WHERE r.account_id = ?1
+           WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4)
@@ -219,7 +216,7 @@ pub async fn totals(
     filter: &LedgerFilter,
     group: LedgerGroup,
 ) -> Result<Vec<LedgerTotal>, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     match group {
         // A NULL category id is the uncategorized group; kind is read live from categories.
         LedgerGroup::Category => Ok(sqlx::query_as!(
@@ -230,7 +227,7 @@ pub async fn totals(
                FROM raw_transactions r
                JOIN effective_categories e ON e.raw_transaction_id = r.id
                LEFT JOIN categories c ON c.id = e.category_id
-               WHERE r.account_id = ?1
+               WHERE (?1 IS NULL OR r.account_id = ?1)
                  AND (?2 IS NULL OR r.posted_date >= ?2)
                  AND (?3 IS NULL OR r.posted_date <= ?3)
                  AND (?4 IS NULL OR e.category_id = ?4)
@@ -280,11 +277,11 @@ mod tests {
 
     use crate::types::{CategoryKind, Cents, SetBy};
 
-    /// Rows 1-6 in the checking account (row 6 in its second import), row 7 in another account.
+    /// Rows 1-6 in the first account (row 6 in its second import); the second account is empty.
     /// Row 1: user Groceries (4) over a model answer, note, nickname "Morning Brew" (no default).
     /// Row 2: model Paycheck (19), unreviewed; its nickname is disabled.
     /// Row 3: nickname "Rent Co" default Housing (1) over a model answer; a note with no user category.
-    /// Row 4: model Dining out (5), reviewed. Rows 5 and 6: uncategorized. Row 7: user Groceries.
+    /// Row 4: model Dining out (5), reviewed. Rows 5 and 6: uncategorized.
     fn fixture(name: &str) -> TestDb {
         let f = TestDb::new(name);
         f.account("Savings");
@@ -321,13 +318,6 @@ mod tests {
             .amount(Cents::new(-2000))
             .desc("a\\b transfer")
             .insert();
-        f.row()
-            .id(7)
-            .account(2)
-            .date("2026-10-04")
-            .amount(Cents::new(-1))
-            .desc("Coffee elsewhere")
-            .insert();
         f.exec(
             "INSERT INTO nicknames (id, name, enabled, default_category_id) VALUES
              (1, 'Morning Brew', 1, NULL), (2, 'Hidden', 0, 19), (3, 'Rent Co', 1, 1);
@@ -338,8 +328,22 @@ mod tests {
              INSERT INTO transaction_categories
              (raw_transaction_id, user_category_id, model_category_id, model_reviewed, note) VALUES
              (1, 4, 5, 0, 'Birthday Treat'), (2, NULL, 19, 0, NULL), (3, NULL, 5, 0, 'shared 100%'),
-             (4, NULL, 5, 1, NULL), (7, 4, NULL, 0, NULL);",
+             (4, NULL, 5, 1, NULL);",
         );
+        f
+    }
+
+    /// The fixture plus row 7 in the second account, user Groceries.
+    fn two_accounts(name: &str) -> TestDb {
+        let f = fixture(name);
+        f.row()
+            .id(7)
+            .account(2)
+            .date("2026-10-04")
+            .amount(Cents::new(-1))
+            .desc("Coffee elsewhere")
+            .insert();
+        f.exec("INSERT INTO transaction_categories (raw_transaction_id, user_category_id) VALUES (7, 4)");
         f
     }
 
@@ -385,17 +389,14 @@ mod tests {
     }
 
     #[test]
-    fn account_scope_is_the_lowest_account_id() {
+    fn import_account_is_the_lowest_account_id() {
         let f = TestDb::empty("scope");
-        let scope = |f: &TestDb| {
-            with_conn(f, |mut conn| async move {
-                account_scope(&mut conn, AccountScope::Default).await
-            })
-        };
-        assert_eq!(scope(&f), None);
+        let first =
+            |f: &TestDb| with_conn(f, |mut conn| async move { import_account(&mut conn).await });
+        assert_eq!(first(&f), None);
         f.account("Checking");
         f.account("Savings");
-        assert_eq!(scope(&f), Some(1));
+        assert_eq!(first(&f), Some(1));
         // Before any account, every read is empty.
         let empty = TestDb::empty("scope-empty");
         assert!(ids(&empty, LedgerFilter::default()).is_empty());
@@ -403,10 +404,27 @@ mod tests {
     }
 
     #[test]
-    fn reads_only_the_checking_account() {
-        let f = fixture("accounts");
-        assert_eq!(ids(&f, LedgerFilter::default()), [1, 2, 3, 4, 5, 6]);
+    fn default_scope_reads_every_account() {
+        let f = two_accounts("accounts");
+        assert_eq!(ids(&f, LedgerFilter::default()), [1, 2, 3, 4, 5, 6, 7]);
         let groceries = all_totals(&f, LedgerFilter::default())
+            .into_iter()
+            .find(|t| t.category_id == Some(4))
+            .unwrap();
+        assert_eq!((groceries.count, groceries.total), (2, Cents::new(-451)));
+    }
+
+    #[test]
+    fn one_account_scope_reads_only_that_account() {
+        let f = two_accounts("one-account");
+        let one = |id| LedgerFilter {
+            scope: AccountScope::One(id),
+            ..LedgerFilter::default()
+        };
+        assert_eq!(ids(&f, one(1)), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(ids(&f, one(2)), [7]);
+        assert!(ids(&f, one(99)).is_empty());
+        let groceries = all_totals(&f, one(1))
             .into_iter()
             .find(|t| t.category_id == Some(4))
             .unwrap();

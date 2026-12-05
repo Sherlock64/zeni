@@ -9,7 +9,7 @@ use crate::{ledger, security};
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 200;
 
-/// One page of the checking account's raw transactions.
+/// One page of every account's raw transactions.
 pub async fn list(state: &AppState, query: TransactionQuery) -> Result<TransactionPage, AppError> {
     let filter = validate(&query)?;
     let mut conn = security::pool(state)?.acquire().await?;
@@ -140,13 +140,6 @@ mod tests {
                 .memo(memo)
                 .insert();
         }
-        // Another account's row never shows up.
-        f.row()
-            .account(2)
-            .date("2026-10-04")
-            .amount(Cents::new(-1))
-            .desc("Coffee elsewhere")
-            .insert();
         f
     }
 
@@ -220,6 +213,22 @@ mod tests {
         });
         assert_eq!(searched, (vec![4], 1));
         assert_eq!(ids(&f, |q| q.to = Some("2026-10-01".into())), (vec![1], 1));
+    }
+
+    #[test]
+    fn lists_every_account() {
+        let f = fixture("accounts");
+        f.row()
+            .id(7)
+            .account(2)
+            .date("2026-10-04")
+            .amount(Cents::new(-1))
+            .desc("Coffee elsewhere")
+            .insert();
+        assert_eq!(
+            ids(&f, |q| q.search = Some("coffee".into())),
+            (vec![1, 4, 7], 3)
+        );
     }
 
     #[test]
