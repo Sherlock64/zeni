@@ -2,27 +2,13 @@
 
 ## Unreleased
 
-- Internal: a final test audit (`docs/test-audit.md`) compares the test suites and mutation scores with the Foundations baseline, and new tests close the gaps it found; nothing changes in the app (#222).
-- Internal: the door label check no longer blocks a pull request opened with its label; nothing changes in the app (#284).
-- Internal: the ledger's SQL is checked at compile time against the database schema; nothing changes in the app (#219).
-- Internal: the rules after each Ollama reply in a categorize run (save, retry, couldn't categorize, stop) are pure functions the run loop applies; nothing changes in the app (#152).
-- Internal: import decisions (duplicates, suspected duplicates, balance check) are a pure plan the database code applies; nothing changes in the app (#150).
-- Internal: queries read in more than one component share one set of options, and the Nicknames and Transactions pages keep their data logic in a hook each; nothing changes in the app (#221).
-- Internal: the update check and the Ollama client sit behind two traits, so their tests run against fakes; nothing changes in the app (#218).
-- Internal: property tests with random inputs check amount parsing, ledger totals and the import plan; nothing changes in the app (#154).
-- Internal: backups and the update check read the date and time from one clock instead of the database; nothing changes in the app (#217).
-- Internal: transactions, spending, review, model builds and categorize runs read transactions through one ledger module; nothing changes in the app (#149).
-- Internal: nickname matching and the stale check are pure functions the database code calls; nothing changes in the app (#151).
-- Internal: UI tests and snapshots share one stateful fake backend, and UI tests check what the user sees instead of which command ran; nothing changes in the app (#220).
-- Internal: Rust tests build their databases and raw rows with one shared test kit; nothing changes in the app (#148).
-- Internal: CI builds the `.deb` on pushes to `main` too, so pull requests reuse its cached release dependencies instead of recompiling them; nothing changes in the app (#213).
-- Internal: the factory digest reports exact cost per model, per role and per merged ticket, in tokens and API dollars; nothing changes in the app (#249).
+## 8.0.0
+
 - A stopped categorize run now lists Ollama's error in its summary, after the counts, instead of a separate alert; "Settings" in the larger-than-window hint is a link (#196).
-- Internal: OFX and CSV amounts are now read by one shared parser into a checked money type; nothing changes in the app (#147).
-- The factory's verifier can now drive the real app on a throwaway database seeded with 1,200 fake transactions (`verify-zeni`, #132).
-- Internal: the verifier now runs the app on its own virtual display (Xvfb), so the desktop no longer asks to grant keyboard and mouse control during a run (#243).
-- Internal: the nickname dialog tests no longer print React act(...) warnings (#202).
-- Internal: the UI tests no longer print React act(...) warnings, and `scripts/check.sh` rejects `vi.waitFor` in them (#230).
+- Internal: the Foundations refactor rebuilds the code's structure (one money type, one ledger for reading transactions, pure import, nickname and categorize decisions, a clock and network ports, compile-time checked SQL, one fake backend for UI tests) with no other change in the app (#147-#154, #217-#222).
+- Internal: the test suites keep one owning test per behaviour, add property tests, and a final audit (`docs/test-audit.md`) compares them and their mutation scores with the Foundations baseline (#154, #220, #222).
+- Internal: the factory's verifier drives the real app on its own virtual display and a throwaway database seeded with 1,200 fake transactions (#132, #243).
+- Internal: CI caches release dependencies from pushes to `main`, the door label check accepts a pull request opened with its label, the factory digest reports cost per model, role and ticket, and UI tests no longer print React act(...) warnings (#202, #213, #230, #249, #284).
 
 ## 7.2.1
 
