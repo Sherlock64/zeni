@@ -100,6 +100,11 @@ git mv src-tauri/migrations/0001_a.sql src-tauri/migrations/0001_renamed.sql
 run fast; expect 1 "POLICY FAIL: applied migration changed src-tauri/migrations/0001_a.sql" "renamed migration"
 git reset -q --hard
 
+echo 'CREATE TABLE b (id INTEGER);' >src-tauri/migrations/0002_b.sql
+echo 'CREATE TABLE c (id INTEGER);' >src-tauri/migrations/0002_c.sql
+run fast; expect 1 "POLICY FAIL: duplicate migration number 0002" "two migrations with one number"
+reset
+
 rm src-tauri/migrations/0001_a.sql
 run fast; expect 1 "POLICY FAIL: applied migration changed" "deleted migration"
 reset

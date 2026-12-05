@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
+
 ## 8.0.0
 
 - A stopped categorize run now lists Ollama's error in its summary, after the counts, instead of a separate alert; "Settings" in the larger-than-window hint is a link (#196).

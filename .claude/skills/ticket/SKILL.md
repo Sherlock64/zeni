@@ -68,7 +68,7 @@ State lives on GitHub only: the issue, its labels, the PR, checkpoint comments.
 - At most 2 review rounds. Still blocked → `state:needs-human`.
 
 ## 7. PR
-- Rebase on `origin/main`. If `main` gained a migration with your number, `git mv` yours to one past the highest, rerun `cargo sqlx prepare` and commit `.sqlx/`. Git won't flag this: two `0007_*.sql` files merge cleanly and sqlx doesn't reject a duplicate version, so the app fails at startup instead. Do the same on every later rebase.
+- Rebase on `origin/main`. If `main` gained a migration with your number, `git mv` yours to one past the highest, rerun `cargo sqlx prepare` and commit `.sqlx/`. Git and sqlx both accept two `0007_*.sql` files (the app would fail at startup); `check.sh fast` fails on it. Do the same on every later rebase.
 - `.claude/skills/ticket/scripts/check.sh integration` green (not for a docs-only change).
 - Add a CHANGELOG `## Unreleased` bullet, except for `door:docs` (touching `CHANGELOG.md` makes CI run the full build).
 - Open the PR against `main`:
