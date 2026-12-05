@@ -45,6 +45,8 @@ import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransact
 import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
 import type { SetUpdateChecksRequest } from "@/types/bindings/SetUpdateChecksRequest";
 import type { RevealAccountNumbersRequest } from "@/types/bindings/RevealAccountNumbersRequest";
+import type { NewAccount } from "@/types/bindings/NewAccount";
+import type { UpdateAccountRequest } from "@/types/bindings/UpdateAccountRequest";
 import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
 import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
@@ -128,6 +130,19 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       numbers.set(id, { accountNumber, routingNumber });
       state.security_status = unlocked(response.keyringSaved);
       return response;
+    },
+    add_account: (request: NewAccount) => {
+      const { accountNumber, routingNumber, ...fields } = request;
+      const accounts = get<Account[]>("list_accounts");
+      const account: Account = { ...fields, id: nextId(accounts), name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
+      state.list_accounts = [...accounts, account];
+      numbers.set(account.id, { accountNumber, routingNumber });
+      return account;
+    },
+    update_account: ({ accountId, ...fields }: UpdateAccountRequest) => {
+      const account: Account = { id: accountId, ...fields, name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
+      state.list_accounts = get<Account[]>("list_accounts").map((a) => (a.id === accountId ? account : a));
+      return account;
     },
     reveal_account_numbers: (request: RevealAccountNumbersRequest) => numbers.get(request.accountId) ?? get("reveal_account_numbers"),
     unlock: (request: UnlockRequest) => {

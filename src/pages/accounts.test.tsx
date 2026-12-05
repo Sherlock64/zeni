@@ -3,11 +3,20 @@ import { AccountsPage } from "@/pages/accounts";
 import { backend, deferred, never, renderWithClient } from "@/test-setup";
 import type { Account } from "@/types/bindings/Account";
 
-const account = { id: 7, name: "Checking", owner: "Sam Rivera", bankName: "Example Bank" };
+const account: Account = { id: 7, name: "Checking", kind: "checking", owner: "Sam Rivera", bankName: "Example Bank" };
 const numbers = { accountNumber: "000123456789", routingNumber: "011000015" };
 
 beforeEach(() => backend.set("list_accounts", [account]).set("reveal_account_numbers", numbers));
 const renderPage = () => renderWithClient(<AccountsPage />);
+
+const cardOf = (name: string) =>
+  within(screen.getByRole("heading", { name }).closest("[data-slot=card]") as HTMLElement);
+const groupOf = (name: string) => within(screen.getByRole("region", { name }));
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const errorOf = (label: string) => {
+  const ids = screen.getByLabelText(label).getAttribute("aria-describedby")?.split(" ") ?? [];
+  return ids.map((id) => document.getElementById(id)?.textContent).join(" ");
+};
 
 const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
@@ -94,4 +103,88 @@ test("shows a load error, retries, then focuses the loaded list", async () => {
   retried.resolve([account]);
   expect(await screen.findByRole("heading", { name: "Checking" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your accounts" }));
+});
+
+test("adds an account, which shows under its type's group", async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  type("Account name", "Rainy day");
+  fireEvent.click(dialog.getByRole("radio", { name: "Savings" }));
+  type("Owner", "Alex");
+  type("Bank name", "Second Bank");
+  type("Account number", "9876 5432");
+  type("Routing number", "021000021");
+  fireEvent.click(dialog.getByRole("button", { name: "Save account" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(groupOf("Savings accounts").getByRole("heading", { name: "Rainy day" })).toBeTruthy();
+  expect(groupOf("Checking accounts").queryByRole("heading", { name: "Rainy day" })).toBeNull();
+  expect(cardOf("Rainy day").getByText("Alex")).toBeTruthy();
+  const [, added] = backend.get("list_accounts") as Account[];
+  expect(added).toMatchObject({ name: "Rainy day", kind: "savings", owner: "Alex", bankName: "Second Bank" });
+});
+
+test("edits name, type, owner and bank; the numbers aren't editable", async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Checking" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.queryByLabelText("Account number")).toBeNull();
+  expect(dialog.queryByLabelText("Routing number")).toBeNull();
+  expect((dialog.getByLabelText("Account name") as HTMLInputElement).value).toBe("Checking");
+  expect(dialog.getByRole("radio", { name: "Checking" }).getAttribute("aria-checked")).toBe("true");
+
+  type("Account name", "Rainy day");
+  fireEvent.click(dialog.getByRole("radio", { name: "Savings" }));
+  type("Owner", "Jo");
+  type("Bank name", "Third Bank");
+  fireEvent.click(dialog.getByRole("button", { name: "Save account" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(groupOf("Savings accounts").getByRole("heading", { name: "Rainy day" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Checking accounts" })).toBeNull();
+  expect(cardOf("Rainy day").getByText("Jo")).toBeTruthy();
+  expect(cardOf("Rainy day").getByText("Third Bank")).toBeTruthy();
+  expect(backend.get("list_accounts")).toEqual([
+    { id: 7, name: "Rainy day", kind: "savings", owner: "Jo", bankName: "Third Bank" },
+  ]);
+});
+
+test("a blank owner shows no owner label", async () => {
+  backend.set("list_accounts", [{ ...account, owner: "" }]);
+  renderPage();
+  await screen.findByRole("heading", { name: "Checking" });
+  expect(screen.queryByText("Owner", { selector: "dt" })).toBeNull();
+});
+
+test("each invalid field shows its own error, and a blank owner is fine", async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  type("Account name", " ");
+  type("Account number", "123");
+  type("Routing number", "011000016");
+  fireEvent.click(dialog.getByRole("button", { name: "Save account" }));
+
+  expect(errorOf("Account name")).toBe("Enter an account name.");
+  expect(errorOf("Bank name")).toBe("Enter the bank name.");
+  expect(errorOf("Account number")).toBe("Use 4 to 17 digits.");
+  expect(errorOf("Routing number")).toBe("Enter a valid 9-digit routing number.");
+  expect(errorOf("Owner")).toBe("");
+  expect(document.activeElement).toBe(screen.getByLabelText("Account name"));
+  expect(screen.getByRole("dialog").textContent).not.toContain("011000016");
+  expect(backend.get("list_accounts")).toHaveLength(1);
+});
+
+test("shows a save error in the dialog and keeps it open", async () => {
+  backend.fail("add_account", { kind: "Locked", message: "Zeni is locked." });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  type("Account name", "Rainy day");
+  type("Bank name", "Second Bank");
+  type("Account number", "98765432");
+  type("Routing number", "021000021");
+  fireEvent.click(screen.getByRole("button", { name: "Save account" }));
+  const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+  expect(within(alert).getByText("Couldn't save the account")).toBeTruthy();
 });

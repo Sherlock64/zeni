@@ -554,6 +554,15 @@ mod tests {
     }
 
     #[test]
+    fn setup_creates_a_checking_account() {
+        let f = fixture("setup-checking");
+        f.setup();
+        let accounts = f.accounts();
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].kind, crate::types::AccountKind::Checking);
+    }
+
+    #[test]
     fn setup_runs_once_and_survives_an_unreachable_keyring() {
         let f = fixture("setup-once");
         f.keyring.block(Some(LockReason::KeyringUnavailable));

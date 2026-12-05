@@ -70,6 +70,7 @@ export function SetupPage({ defaultOwner }: SetupPageProps) {
       masterPassword: form.masterPassword,
       account: {
         name: form.name,
+        kind: "checking",
         owner: form.owner,
         bankName: form.bankName,
         accountNumber: form.accountNumber,

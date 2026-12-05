@@ -536,6 +536,64 @@ mod tests {
     }
 
     #[test]
+    fn account_kind_migration_makes_existing_account_checking() {
+        let dir = temp_dir("migrate-0007");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("zeni.db");
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            // A V6 database with one account.
+            let mut v6 = sqlx::migrate!("./migrations");
+            v6.migrations = v6
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 6)
+                .cloned()
+                .collect();
+            let options = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            v6.run(&pool).await.unwrap();
+            sqlx::query(
+                "INSERT INTO accounts (id, name, owner, bank_name, account_number, routing_number, created_at) \
+                 VALUES (1, 'Bills', 'Sam', 'Bank', x'0102', x'0304', '2026-01-02 03:04:05')",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let pool = open(&path).await.unwrap();
+            let row: (i64, String, String, String, String, Vec<u8>, Vec<u8>, String) = sqlx::query_as(
+                "SELECT id, name, kind, owner, bank_name, account_number, routing_number, created_at FROM accounts",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                row,
+                (
+                    1,
+                    "Bills".into(),
+                    "checking".into(),
+                    "Sam".into(),
+                    "Bank".into(),
+                    vec![1, 2],
+                    vec![3, 4],
+                    "2026-01-02 03:04:05".into()
+                )
+            );
+            let bad = sqlx::query("UPDATE accounts SET kind = 'credit' WHERE id = 1")
+                .execute(&pool)
+                .await;
+            assert!(bad.is_err());
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn connect_describes_failure_with_path() {
         // A regular file where the data folder should be makes the folder impossible to create.
         let blocker = temp_dir("blocker");

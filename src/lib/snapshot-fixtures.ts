@@ -91,8 +91,8 @@ export const fixtures: Record<string, unknown> = {
   reset_security: null,
   regenerate_recovery_codes: { codes: [...recoveryCodes].reverse() },
   list_accounts: [
-    { id: 1, name: "Checking", owner: "Sam Rivera", bankName: "Example Community Bank" },
-    { id: 2, name: "Joint savings", owner: "Sam and Alex Rivera", bankName: "Sample Credit Union" },
+    { id: 1, name: "Checking", kind: "checking", owner: "Sam Rivera", bankName: "Example Community Bank" },
+    { id: 2, name: "Joint savings", kind: "savings", owner: "Sam and Alex Rivera", bankName: "Sample Credit Union" },
   ],
   reveal_account_numbers: { accountNumber: "000123456789", routingNumber: "011000015" },
   import_file: {
