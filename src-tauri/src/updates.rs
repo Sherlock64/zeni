@@ -639,6 +639,20 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_check_unmarks_only_its_own_database() {
+        let (a, b) = (
+            PathBuf::from("/guard-test/a.db"),
+            PathBuf::from("/guard-test/b.db"),
+        );
+        let first = Checking::start(a.clone());
+        let second = Checking::start(b.clone());
+        drop(first);
+        let marked = checking().clone();
+        drop(second);
+        assert!(!marked.contains(&a) && marked.contains(&b), "{marked:?}");
+    }
+
+    #[test]
     fn the_github_adapter_returns_a_redirect_without_following_it() {
         use std::io::{Read, Write};
 

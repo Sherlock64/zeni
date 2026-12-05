@@ -417,14 +417,14 @@ mod tests {
     fn outcome_maps_each_startup_problem() {
         let newer = StartupStatus::NewerData { version: None };
         let (db, blocked) = outcome(Err(StartupProblem::Blocked(newer.clone())));
-        assert_eq!(db.err(), Some(blocked_text(&newer)));
+        assert_eq!(db.err().as_deref(), Some("This data is from a newer Zeni."));
         assert_eq!(blocked, Some(newer));
 
         let failed = StartupStatus::BackupFailed {
             reason: "gone".into(),
         };
         let (db, blocked) = outcome(Err(StartupProblem::Blocked(failed.clone())));
-        assert_eq!(db.err(), Some(blocked_text(&failed)));
+        assert_eq!(db.err().as_deref(), Some("Backup before update failed: gone"));
         assert_eq!(blocked, Some(failed));
 
         let (db, blocked) = outcome(Err(StartupProblem::Failed("broken".into())));
