@@ -40,7 +40,7 @@ State lives on GitHub only: the issue, its labels, the PR, checkpoint comments.
 - More than ~15 files → say so in the plan and prefer batches via subagents. Unattended run → comment suggesting a split, label `state:needs-human`, stop.
 
 ## 3. Tests first
-- Write the test for each criterion before its code, from the plan's list. Test behaviour, not functions: one test per criterion's visible result, at the public interface of the deep module that owns it (a backend `pub fn` like `imports::commit_import` or a pure plan like `imports::plan_rows`, a page or shared component in the UI). No tests of helpers, wiring or internals; a shallow pass-through (a command wrapper, a one-line hook) gets none of its own.
+- Write the test for each criterion before its code, from the plan's list. Test at the deep module seam, not at the individual function level: one test per criterion's behaviour, through the module's public interface (a backend `pub fn` like `imports::commit_import`, a page or shared component in the UI).
 - Add only the stubs the tests need to compile (signatures, types, `todo!()`).
 - Run them (`check.sh task` with their filters): each must fail on its assertion or stub, not on a typo or setup error.
 - A criterion only the real app can show (verifier) or a docs criterion gets no test; name its evidence instead.

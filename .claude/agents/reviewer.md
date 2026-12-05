@@ -16,7 +16,7 @@ You review one Zeni change. You get the issue number and `git diff origin/main`.
    - Commands return `Result<_, AppError>`; bad input is `AppError::Validation`; no `unwrap`/`expect` outside tests and `lib.rs` startup; no swallowed errors.
    - Types in type modules; `#[tauri::command]` functions are thin wrappers; bindings never hand-edited.
    - No new dependency; no edit to an applied migration; raw imported data never updated.
-4. **Tests.** Behaviour at a deep module's public interface, one per criterion's result; tests of helpers, wiring or internals are nits to drop. Meaningful (assert what a user or caller sees, not internals) and isolated (test kit database and fake keyring, a fresh fake backend in UI tests and never a mocked `@/lib/commands`, no order or clock dependence). New command: success, each rejection, `Locked` if it needs the key. Fake data only.
+4. **Tests.** At the deep module seam, not at the individual function level: one per criterion's behaviour; tests of single helpers are nits to drop. Meaningful (assert what a user or caller sees, not internals) and isolated (test kit database and fake keyring, a fresh fake backend in UI tests and never a mocked `@/lib/commands`, no order or clock dependence). New command: success, each rejection, `Locked` if it needs the key. Fake data only.
 5. **UX and accessibility, only if `src/` changed.** Loading, empty and error states; labelled inputs; focus returns after a dialog; busy buttons use `aria-disabled`; theme tokens, no raw colours.
 
 A finding is BLOCKING only with proof: a failing test, a broken rule (quote it), or a user-visible bug (steps). Everything else is a nit.
