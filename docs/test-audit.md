@@ -9,7 +9,7 @@ Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md
 | `cargo test` (plus 98 ts-rs binding exports both times) | 317 | 326 | 8.5 s | 14.8 s, 15.7 s, 14.1 s of test run |
 | `pnpm test` (vitest) | 526 in 37 files | 528 in 39 files | 14.1 s | 12.7 s, 12.7 s, 12.7 s |
 
-The Rust test run is slower because the property tests (#154) run 256 cases each; the UI suite is slightly faster on the one fake backend (#220).
+The Rust test run grew by about 6 s, with the property tests (#154) the largest addition since the baseline (not profiled); the UI suite is about 1.4 s faster.
 
 ## Flake rate
 
