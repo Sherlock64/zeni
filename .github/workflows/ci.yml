@@ -93,6 +93,18 @@ jobs:
           key: cargo-v2-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: cargo-v2-${{ runner.os }}-${{ env.RUSTC_VERSION }}-
 
+      # check.sh runs `cargo sqlx prepare --check`. Its own cache, so a Cargo.lock change keeps it.
+      - id: sqlx-cache
+        uses: actions/cache@v6
+        if: steps.scope.outputs.scope == 'full'
+        with:
+          path: ~/.cargo/bin/cargo-sqlx
+          key: sqlx-cli-0.9-${{ runner.os }}-${{ env.RUSTC_VERSION }}
+
+      - name: Install sqlx-cli
+        if: steps.scope.outputs.scope == 'full' && steps.sqlx-cache.outputs.cache-hit != 'true'
+        run: cargo install sqlx-cli --version ~0.9 --no-default-features --features sqlite,rustls --locked
+
       - uses: actions/cache@v6
         if: steps.scope.outputs.scope == 'full'
         with:

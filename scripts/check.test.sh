@@ -39,6 +39,7 @@ expect() { # expect <exit code> <grep pattern or ""> <description>
 reset() { git checkout -q -- . && git clean -qfd; }
 
 run fast; expect 0 "CHECK policy: pass" "clean tree passes"
+grep -qF "CHECK cargo sqlx prepare --check: pass" <<<"$out" || { echo "FAIL: sqlx prepare label"; exit 1; }
 grep -qF "CHECK cargo clippy --locked --all-targets -- -D warnings: pass" <<<"$out" || { echo "FAIL: clippy label"; exit 1; }
 
 scope_is() { # scope_is <light|full> <description>
