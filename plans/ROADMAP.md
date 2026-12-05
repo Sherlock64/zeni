@@ -129,6 +129,7 @@ Epic #291 (checking and savings only).
 
 - Financial guide: an opt-in background crawler builds a local RAG library of articles (tags, description, URL) matched to the user's milestones. Needs a Settings switch, since it breaks "the update check is the only outside call"; a trusted-source allowlist; local Ollama embeddings; vector search would need a dependency such as `sqlite-vec`.
 - Credit card and loan accounts: card statement import, balances owed and total debt (left out of Accounts, #291).
+- No-accounts mode: a state Zeni enters on first use and after the last account is deleted, where no account exists yet. Today setup creates the first account and the last account can't be deleted (#294).
 - Teller bank connections.
 - Claude API advisor.
 - Jev categorizer, Unsloth fine-tuning.
