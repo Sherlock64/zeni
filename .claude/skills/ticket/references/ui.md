@@ -36,5 +36,5 @@ For changes in `src/` pages, components, hooks or styles.
 - The setup stubs `ResizeObserver`, `scrollIntoView` and pointer capture for Radix; open a `Select` with the keyboard (`ArrowDown` or `Enter`).
 
 ## Look at it
-- With `pnpm dev` running: `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Answers come from the fake backend, seeded from `src/lib/snapshot-fixtures.ts`; `?fail=<command>`, `?<list>=empty`, `?click=<text>` pick states.
+- With `pnpm dev` running (`ZENI_VITE_PORT` for a port other than 1420): `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Answers come from the fake backend, seeded from `src/lib/snapshot-fixtures.ts`; `?fail=<command>`, `?<list>=empty`, `?click=<text>` pick states.
 - Open each PNG and check layout, overflow and contrast. Also 800x600 for pages with a table.
