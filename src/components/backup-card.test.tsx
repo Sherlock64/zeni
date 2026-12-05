@@ -385,3 +385,15 @@ test("clears a restore's message when another action starts", async () => {
   await waitFor(() => expect(screen.queryByText("Backup restored")).toBeNull());
   expect(liveStatus().textContent).toBe("");
 });
+
+test("shows a backup taken before an account delete, and says pruning counts it", async () => {
+  backend.set("list_backups", [
+    { ...daily, fileName: "zeni-20261115-090012-pre-delete.db", path: "/data/backups/zeni-20261115-090012-pre-delete.db", kind: "preDelete" },
+  ]);
+  renderCard();
+  expect(await screen.findByRole("cell", { name: "Before account delete" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Restore the before-account-delete backup from Nov 15, 2026 at 09:00" })).toBeTruthy();
+  const input = await screen.findByLabelText("Automatic backups to keep");
+  const hint = (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
+  expect(hint).toMatch(/account.delete/i);
+});

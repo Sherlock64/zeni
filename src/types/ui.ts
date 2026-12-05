@@ -21,6 +21,7 @@ import type { CommandError } from "@/types/command";
 // A kind of data change; src/lib/query-keys.ts maps each to the queries it makes stale.
 export type QueryChange =
   | "accounts"
+  | "accountDelete"
   | "category"
   | "nickname"
   | "import"

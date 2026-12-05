@@ -94,6 +94,8 @@ export const fixtures: Record<string, unknown> = {
     { id: 1, name: "Checking", kind: "checking", owner: "Sam Rivera", bankName: "Example Community Bank" },
     { id: 2, name: "Joint savings", kind: "savings", owner: "Sam and Alex Rivera", bankName: "Sample Credit Union" },
   ],
+  account_delete_counts: { importCount: 2, transactionCount: 41 },
+  delete_account: null,
   reveal_account_numbers: { accountNumber: "000123456789", routingNumber: "011000015" },
   import_file: {
     step: "imported",

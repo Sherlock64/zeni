@@ -1031,6 +1031,7 @@ mod tests {
         let kept = [
             "zeni-20261113-090000-daily.db",
             "zeni-20261112-150000-pre-revert.db",
+            "zeni-20261112-120000-pre-delete.db",
             "zeni-20261112-090000-daily.db",
             "zeni-20261101-090000-manual.db",
             "zeni-20261102-090000-safety.db",
@@ -1038,13 +1039,14 @@ mod tests {
             "zeni-old.db",
         ];
         let pruned = [
+            "zeni-20261109-090000-pre-delete.db",
             "zeni-20261111-090000-daily.db",
             "zeni-20261110-090000-daily.db",
         ];
         for name in kept.iter().chain(&pruned) {
             fs::write(dir.join(name), b"").unwrap();
         }
-        prune(&dir, 3).unwrap();
+        prune(&dir, 4).unwrap();
         let mut left: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())

@@ -10,6 +10,7 @@ import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
 import type { Category } from "@/types/bindings/Category";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
+import type { DeleteAccountRequest } from "@/types/bindings/DeleteAccountRequest";
 import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryRequest";
 import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameRequest";
 import type { DeleteNicknameRuleRequest } from "@/types/bindings/DeleteNicknameRuleRequest";
@@ -143,6 +144,14 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const account: Account = { id: accountId, ...fields, name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
       state.list_accounts = get<Account[]>("list_accounts").map((a) => (a.id === accountId ? account : a));
       return account;
+    },
+    // Takes the account's imports with it; the last account is refused. Its counts are the fixture's.
+    delete_account: (request: DeleteAccountRequest) => {
+      const accounts = get<Account[]>("list_accounts");
+      if (accounts.length === 1) throw { kind: "Validation", message: "You can't delete your only account." };
+      state.list_accounts = accounts.filter((a) => a.id !== request.accountId);
+      state.list_imports = get<ImportRecord[]>("list_imports").filter((i) => i.accountId !== request.accountId);
+      return null;
     },
     reveal_account_numbers: (request: RevealAccountNumbersRequest) => numbers.get(request.accountId) ?? get("reveal_account_numbers"),
     unlock: (request: UnlockRequest) => {

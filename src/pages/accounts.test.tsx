@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AccountsPage } from "@/pages/accounts";
-import { backend, deferred, never, renderWithClient } from "@/test-setup";
+import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 import type { Account } from "@/types/bindings/Account";
 
 const account: Account = { id: 7, name: "Checking", kind: "checking", owner: "Sam Rivera", bankName: "Example Bank" };
@@ -187,4 +187,77 @@ test("shows a save error in the dialog and keeps it open", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save account" }));
   const alert = await within(screen.getByRole("dialog")).findByRole("alert");
   expect(within(alert).getByText("Couldn't save the account")).toBeTruthy();
+});
+
+const savings: Account = { ...account, id: 8, name: "Savings", kind: "savings" };
+
+async function openDelete(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `Delete ${name}` }));
+  return screen.findByRole("alertdialog");
+}
+const confirmIn = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: /^Delet/ });
+
+test("Delete asks first, naming the account, its import and transaction counts and the only way back", async () => {
+  backend.set("list_accounts", [account, savings]);
+  renderPage();
+  const dialog = await openDelete("Savings");
+  await waitFor(() => expect(dialog.textContent).toContain("41 transactions"));
+  expect(dialog.textContent).toContain("2 imports");
+  expect(dialog.textContent).toContain("Savings");
+  expect(dialog.textContent).toMatch(/only (by )?restoring a backup/i);
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
+});
+
+test("confirming deletes the account once and removes its card", async () => {
+  backend.set("list_accounts", [account, savings]);
+  const release = backend.hold("delete_account");
+  renderPage();
+  const dialog = await openDelete("Savings");
+  await waitFor(() => expect(dialog.textContent).toContain("41 transactions"));
+  const confirm = confirmIn(dialog);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(confirm.getAttribute("aria-disabled")).toBe("true"));
+  fireEvent.click(confirm);
+  release();
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Savings" })).toBeNull());
+  expect(screen.getByRole("heading", { name: "Checking" })).toBeTruthy();
+  expect(backend.get("list_accounts")).toEqual([account]);
+});
+
+test("a failed delete keeps the dialog open with the error, and the account stays", async () => {
+  const message = "Couldn't back up before deleting the account, so nothing was deleted: the folder isn't writable.";
+  backend.set("list_accounts", [account, savings]).fail("delete_account", { kind: "Backup", message });
+  renderPage();
+  const dialog = await openDelete("Savings");
+  await waitFor(() => expect(dialog.textContent).toContain("41 transactions"));
+  fireEvent.click(confirmIn(dialog));
+
+  const alert = await within(dialog).findByRole("alert");
+  expect(within(alert).getByText(message)).toBeTruthy();
+  expect(screen.getByRole("alertdialog")).toBe(dialog);
+  expect(backend.get("list_accounts")).toEqual([account, savings]);
+});
+
+test("cancelling the delete keeps the account", async () => {
+  backend.set("list_accounts", [account, savings]);
+  renderPage();
+  const dialog = await openDelete("Savings");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await settle();
+  expect(screen.getByRole("heading", { name: "Savings" })).toBeTruthy();
+  expect(backend.get("list_accounts")).toEqual([account, savings]);
+});
+
+test("the only account's Delete is disabled and says why", async () => {
+  renderPage();
+  const button = await screen.findByRole("button", { name: "Delete Checking" });
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(cardOf("Checking").getByText("You can't delete your only account.")).toBeTruthy();
+  fireEvent.click(button);
+  await settle();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
 });
