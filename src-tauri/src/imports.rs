@@ -259,7 +259,7 @@ async fn import_or_review(
 
 /// The checking account every import goes into: the ledger's account scope.
 async fn checking_account(conn: &mut SqliteConnection) -> Result<i64, AppError> {
-    ledger::account_scope(conn, AccountScope::Default)
+    ledger::account_scope(conn, AccountScope::All)
         .await?
         .ok_or_else(|| AppError::NotFound("Add a checking account before importing.".into()))
 }

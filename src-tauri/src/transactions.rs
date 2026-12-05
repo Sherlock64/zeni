@@ -140,13 +140,6 @@ mod tests {
                 .memo(memo)
                 .insert();
         }
-        // Another account's row never shows up.
-        f.row()
-            .account(2)
-            .date("2026-10-04")
-            .amount(Cents::new(-1))
-            .desc("Coffee elsewhere")
-            .insert();
         f
     }
 
@@ -220,6 +213,22 @@ mod tests {
         });
         assert_eq!(searched, (vec![4], 1));
         assert_eq!(ids(&f, |q| q.to = Some("2026-10-01".into())), (vec![1], 1));
+    }
+
+    #[test]
+    fn lists_every_account() {
+        let f = fixture("accounts");
+        f.row()
+            .id(7)
+            .account(2)
+            .date("2026-10-04")
+            .amount(Cents::new(-1))
+            .desc("Coffee elsewhere")
+            .insert();
+        assert_eq!(
+            ids(&f, |q| q.search = Some("coffee".into())),
+            (vec![1, 4, 7], 3)
+        );
     }
 
     #[test]

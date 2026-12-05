@@ -53,7 +53,7 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
     if request.transaction_ids.is_empty() {
         return Ok(());
     }
-    let account = ledger::account_scope(&mut conn, AccountScope::Default).await?;
+    let account = ledger::account_scope(&mut conn, AccountScope::All).await?;
     // One JSON array bind, so any number of ids fits under SQLite's parameter limit.
     let ids = serde_json::to_string(&request.transaction_ids)?;
     sqlx::query(
@@ -88,8 +88,8 @@ mod tests {
         }
     }
 
-    /// Rows 1-6 in the checking account, row 7 in another account.
-    /// Model answers: 1 and 3 Dining out (5), 2 Groceries (4), 4 reviewed, 7 other account.
+    /// Rows 1-6 in the first account; the second account is empty.
+    /// Model answers: 1 and 3 Dining out (5), 2 Groceries (4), 4 reviewed.
     /// Row 5 is set by the user and row 6 by a nickname, both over a model answer.
     fn fixture(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
@@ -101,7 +101,6 @@ mod tests {
             (1, "2026-10-03", -900, "Bistro"),
             (1, "2026-10-04", -100, "Shop"),
             (1, "2026-10-05", -200000, "Rent"),
-            (2, "2026-10-06", -1, "Elsewhere"),
         ] {
             f.row()
                 .account(account)
@@ -119,7 +118,7 @@ mod tests {
              INSERT INTO transaction_categories
              (raw_transaction_id, user_category_id, model_category_id, model_reviewed) VALUES
              (1, NULL, 5, 0), (2, NULL, 4, 0), (3, NULL, 5, 0), (4, NULL, 5, 1),
-             (5, 4, 1, 0), (6, NULL, 5, 0), (7, NULL, 5, 0);",
+             (5, 4, 1, 0), (6, NULL, 5, 0);",
         );
         f
     }
@@ -181,7 +180,7 @@ mod tests {
         run(mark_reviewed(&f.state, request)).unwrap();
         assert_eq!(
             reviewed_flags(&f),
-            [(1, 1), (2, 0), (3, 0), (4, 1), (5, 0), (6, 0), (7, 0)]
+            [(1, 1), (2, 0), (3, 0), (4, 1), (5, 0), (6, 0)]
         );
         assert_eq!(run(unreviewed_count(&f.state)).unwrap(), 2);
         let ids: Vec<i64> = run(groups(&f.state))
@@ -190,6 +189,35 @@ mod tests {
             .flat_map(|g| g.rows.iter().map(|r| r.id))
             .collect();
         assert_eq!(ids, [2, 3]);
+    }
+
+    #[test]
+    fn reads_and_marks_every_account() {
+        let f = fixture("accounts");
+        f.row()
+            .id(7)
+            .account(2)
+            .date("2026-10-06")
+            .amount(Cents::new(-1))
+            .desc("Elsewhere")
+            .original("x")
+            .insert();
+        f.exec(
+            "INSERT INTO transaction_categories (raw_transaction_id, model_category_id, model_reviewed) \
+             VALUES (7, 5, 0)",
+        );
+        assert_eq!(run(unreviewed_count(&f.state)).unwrap(), 4);
+        let ids: Vec<i64> = run(groups(&f.state))
+            .unwrap()
+            .iter()
+            .flat_map(|g| g.rows.iter().map(|r| r.id))
+            .collect();
+        assert_eq!(ids, [2, 7, 3, 1]);
+        let request = MarkReviewedRequest {
+            transaction_ids: vec![1, 7],
+        };
+        run(mark_reviewed(&f.state, request)).unwrap();
+        assert_eq!(run(unreviewed_count(&f.state)).unwrap(), 2);
     }
 
     #[test]
