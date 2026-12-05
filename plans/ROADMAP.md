@@ -43,15 +43,16 @@ Order inside the epic: types split, money, test kit, ledger, functional core, qu
 
 These change what the data is, so they come before anything that reports on it.
 
-### Accounts and debts
+### Accounts
 
-- Account types: checking, savings, credit card, loan.
+Epic #291 (checking and savings only).
+
+- Account types: checking and savings.
 - Optional owner label per account (one app user; the label only groups accounts).
-- Choose the account on import.
-- Transfers between accounts and card payments are matched and excluded from spending.
-- Per-account views and an owner filter where useful.
-- `raw_transactions` and `imports` already carry `account_id`; the Foundations refactor's ledger decides the account scope in one place.
-- Transfer matching is pure decision logic with table-driven tests.
+- Choose the account on import; OFX/QFX files and saved CSV layouts pre-select it.
+- Delete an account with its imports, after a confirmation and a backup.
+- Every view reads all accounts by default, with an account filter on Transactions.
+- Transfers between your own accounts are linked and excluded from spending; unlink, link by hand, and possible transfers in Review.
 
 ### Line items
 
@@ -127,6 +128,7 @@ These change what the data is, so they come before anything that reports on it.
 ## Future items (after the core app works; each one optional)
 
 - Financial guide: an opt-in background crawler builds a local RAG library of articles (tags, description, URL) matched to the user's milestones. Needs a Settings switch, since it breaks "the update check is the only outside call"; a trusted-source allowlist; local Ollama embeddings; vector search would need a dependency such as `sqlite-vec`.
+- Credit card and loan accounts: card statement import, balances owed and total debt (left out of Accounts, #291).
 - Teller bank connections.
 - Claude API advisor.
 - Jev categorizer, Unsloth fine-tuning.
@@ -155,4 +157,4 @@ These change what the data is, so they come before anything that reports on it.
 - Goals: 50/30/20 targets vs actual, plus an Unplanned amount.
 - Rollups: spending and debt by type; debt and income per person; monthly unplanned per person.
 
-**Budget lines:** name, monthly amount, type, 50/30/20 bucket, owner, due day, linked category. Balances owed come from the loan and card accounts of Accounts and debts rather than the budget. Income gets its own small table. The Sheet's Loan Estimator and Savings Calculator are replaced by the What-if planner and Savings goals.
+**Budget lines:** name, monthly amount, type, 50/30/20 bucket, owner, due day, linked category. Balances owed stay on the budget lines until credit card and loan accounts exist (see Future items). Income gets its own small table. The Sheet's Loan Estimator and Savings Calculator are replaced by the What-if planner and Savings goals.
