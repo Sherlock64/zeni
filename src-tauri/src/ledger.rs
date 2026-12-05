@@ -738,4 +738,45 @@ mod tests {
             .unwrap();
         assert_eq!(groceries.kind, Some(Income));
     }
+
+    #[test]
+    fn group_totals_add_up_to_the_sum_of_amounts() {
+        use crate::testkit::{MAX_PROPERTY_ROWS, PROPERTY_CENTS, proptest_config};
+        use proptest::prelude::*;
+
+        let f = TestDb::new("totals-property");
+        // Each row: its amount and an optional user category (Housing, Groceries, Dining out).
+        let rows = prop::collection::vec(
+            (
+                PROPERTY_CENTS,
+                prop::option::of(prop::sample::select(vec![1i64, 4, 5])),
+            ),
+            0..=MAX_PROPERTY_ROWS,
+        );
+        proptest!(proptest_config(32), |(rows in rows)| {
+            f.exec("DELETE FROM transaction_categories; DELETE FROM raw_transactions");
+            let pool = f.pool();
+            run(async {
+                for &(cents, category) in &rows {
+                    let id = f.row().amount(Cents::new(cents)).add().await;
+                    if let Some(category) = category {
+                        sqlx::query(
+                            "INSERT INTO transaction_categories \
+                             (raw_transaction_id, user_category_id) VALUES (?, ?)",
+                        )
+                        .bind(id)
+                        .bind(category)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                    }
+                }
+            });
+            let totals = all_totals(&f, LedgerFilter::default());
+            let summed = Cents::checked_sum(totals.iter().map(|t| t.total));
+            let expected = Cents::checked_sum(rows.iter().map(|&(cents, _)| Cents::new(cents)));
+            prop_assert_eq!(summed, expected);
+            prop_assert_eq!(totals.iter().map(|t| t.count as usize).sum::<usize>(), rows.len());
+        });
+    }
 }
