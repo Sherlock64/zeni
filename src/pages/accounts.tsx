@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { EyeIcon, EyeOffIcon, LandmarkIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, LandmarkIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { AccountDialog, accountKindLabels } from "@/components/account-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listAccounts, revealAccountNumbers } from "@/lib/commands";
+import type { Account } from "@/types/bindings/Account";
 import type { CommandError } from "@/types/command";
 import type { AccountCardProps, SecretValueProps } from "@/types/ui";
 import { ACCOUNTS_KEY } from "@/lib/query-keys";
@@ -16,6 +18,7 @@ import { ACCOUNTS_KEY } from "@/lib/query-keys";
 export function AccountsPage() {
   const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: listAccounts });
   const listHeading = useRef<HTMLHeadingElement>(null);
+  const [dialog, setDialog] = useState<{ open: boolean; editing: Account | null }>({ open: false, editing: null });
 
   // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
@@ -38,6 +41,17 @@ export function AccountsPage() {
 
   return (
     <Page title="Accounts" description="Your bank accounts. Account and routing numbers are stored encrypted.">
+      <div>
+        <Button onClick={() => setDialog({ open: true, editing: null })}>
+          <PlusIcon aria-hidden="true" />
+          Add account
+        </Button>
+      </div>
+      <AccountDialog
+        editing={dialog.editing}
+        open={dialog.open}
+        onOpenChange={(open) => setDialog({ ...dialog, open })}
+      />
       {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
         {status()}
@@ -67,13 +81,28 @@ export function AccountsPage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <section aria-labelledby="accounts-list" className="flex flex-col gap-4">
+        <section aria-labelledby="accounts-list" className="flex flex-col gap-6">
           <h2 id="accounts-list" ref={listHeading} tabIndex={-1} className="sr-only">
             Your accounts
           </h2>
-          {accounts.data.map((account) => (
-            <AccountCard key={account.id} account={account} />
-          ))}
+          {Object.entries(accountKindLabels).map(([kind, label]) => {
+            const group = accounts.data.filter((account) => account.kind === kind);
+            if (group.length === 0) return null;
+            return (
+              <section key={kind} aria-labelledby={`accounts-${kind}`} className="flex flex-col gap-4">
+                <h3 id={`accounts-${kind}`} className="text-lg font-semibold">
+                  {label} accounts
+                </h3>
+                {group.map((account) => (
+                  <AccountCard
+                    key={account.id}
+                    account={account}
+                    onEdit={(editing) => setDialog({ open: true, editing })}
+                  />
+                ))}
+              </section>
+            );
+          })}
         </section>
       )}
     </Page>
@@ -92,7 +121,7 @@ function SecretValue({ value }: SecretValueProps) {
   );
 }
 
-function AccountCard({ account }: AccountCardProps) {
+function AccountCard({ account, onEdit }: AccountCardProps) {
   // The numbers live only in this mutation's state: never in the query cache, gone on Hide or unmount.
   const reveal = useMutation({ mutationFn: revealAccountNumbers, gcTime: 0 });
   const numbers = reveal.data;
@@ -107,13 +136,17 @@ function AccountCard({ account }: AccountCardProps) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h3>{account.name}</h3>
+          <h4>{account.name}</h4>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-8 gap-y-3 text-sm">
-          <dt className="text-muted-foreground">Owner</dt>
-          <dd className="break-words">{account.owner}</dd>
+          {account.owner && (
+            <>
+              <dt className="text-muted-foreground">Owner</dt>
+              <dd className="break-words">{account.owner}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Bank</dt>
           <dd className="break-words">{account.bankName}</dd>
           <dt className="text-muted-foreground">Account number</dt>
@@ -126,10 +159,14 @@ function AccountCard({ account }: AccountCardProps) {
           </dd>
         </dl>
         {reveal.isError && <CommandErrorAlert title="Couldn't show the numbers" error={reveal.error} />}
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={toggle} aria-disabled={reveal.isPending}>
             {numbers ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
             {numbers ? "Hide numbers" : "Show numbers"}
+          </Button>
+          <Button variant="outline" onClick={() => onEdit(account)} aria-label={`Edit ${account.name}`}>
+            <PencilIcon aria-hidden="true" />
+            Edit
           </Button>
         </div>
       </CardContent>

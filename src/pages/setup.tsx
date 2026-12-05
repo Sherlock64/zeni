@@ -8,24 +8,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { completeSetup } from "@/lib/commands";
-import { masterPasswordErrors } from "@/lib/validation";
+import { accountNumberError, masterPasswordErrors, routingNumberError, textError } from "@/lib/validation";
 import type { FieldErrors, SetupPageProps } from "@/types/ui";
 import { invalidate } from "@/lib/query-keys";
-
-const textError = (value: string, what: string) => {
-  const length = [...value.trim()].length;
-  if (length === 0) return `Enter ${what}.`;
-  if (length > 100) return "Use at most 100 characters.";
-};
-
-const digits = (value: string) => value.replaceAll(" ", "");
-
-export function routingNumberValid(value: string) {
-  const number = digits(value);
-  if (!/^\d{9}$/.test(number)) return false;
-  const weights = [3, 7, 1];
-  return [...number].reduce((sum, digit, i) => sum + Number(digit) * weights[i % 3], 0) % 10 === 0;
-}
 
 const initialForm = { masterPassword: "", masterPasswordConfirm: "", name: "Checking", bankName: "", accountNumber: "", routingNumber: "" };
 
@@ -35,10 +20,8 @@ function validate(form: typeof initialForm & { owner: string }): FieldErrors {
     name: textError(form.name, "an account name"),
     owner: textError(form.owner, "the account owner"),
     bankName: textError(form.bankName, "the bank name"),
-    accountNumber: /^\d{4,17}$/.test(digits(form.accountNumber)) ? undefined : "Use 4 to 17 digits.",
-    routingNumber: routingNumberValid(form.routingNumber)
-      ? undefined
-      : "Enter a valid 9-digit routing number.",
+    accountNumber: accountNumberError(form.accountNumber),
+    routingNumber: routingNumberError(form.routingNumber),
   };
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message));
 }
@@ -70,6 +53,7 @@ export function SetupPage({ defaultOwner }: SetupPageProps) {
       masterPassword: form.masterPassword,
       account: {
         name: form.name,
+        kind: "checking",
         owner: form.owner,
         bankName: form.bankName,
         accountNumber: form.accountNumber,

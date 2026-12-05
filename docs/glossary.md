@@ -5,6 +5,8 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 ## Data
 
 - **Account**: a bank account the user adds; its account and routing numbers are encrypted (`accounts.rs`).
+- **Account type**: checking or savings (`AccountKind`, column `accounts.kind`); the Accounts page groups accounts by it.
+- **Owner**: an optional label on an account that only groups accounts; blank means no owner.
 - **Import**: one imported OFX, QFX or CSV file, one `imports` row, kept also when every row was a duplicate (`imports.rs`).
 - **Raw transaction**: one imported row in `raw_transactions`, never modified; deleted only by reverting its import.
 - **Revert**: hard-deletes an import and its raw transactions, after a pre-revert backup.

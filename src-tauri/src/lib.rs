@@ -78,6 +78,8 @@ pub fn run() {
             commands::reset_security,
             commands::regenerate_recovery_codes,
             commands::list_accounts,
+            commands::add_account,
+            commands::update_account,
             commands::reveal_account_numbers,
             commands::import_file,
             commands::preview_csv_mapping,
