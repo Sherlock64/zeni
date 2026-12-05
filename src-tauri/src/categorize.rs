@@ -7,10 +7,10 @@ use sqlx::SqlitePool;
 
 use crate::ollama::{self, OllamaClient};
 use crate::types::{
-    AppError, AppState, CategorizeScope, CategoryFilter, CategoryKind, CommitImportRequest,
-    ImportSummary, JobCtx, JobKind, JobOutcome, JobStatus, LedgerFilter, LedgerOrder, Ollama,
-    OllamaCategorizer, PromptCategory, PromptRow, RunSummary, RunTarget, SetByFilter,
-    StartCategorizeRequest,
+    AppError, AppState, CategorizeScope, CategorizeStep, CategoryFilter, CategoryKind,
+    CommitImportRequest, ImportSummary, JobCtx, JobKind, JobOutcome, JobStatus, LedgerFilter,
+    LedgerOrder, Ollama, OllamaCategorizer, PromptCategory, PromptRow, RunSummary, RunTarget,
+    SetByFilter, StartCategorizeRequest,
 };
 use crate::{imports, jobs, ledger, security};
 
@@ -200,24 +200,56 @@ fn timed_out(error: &AppError) -> bool {
     matches!(error, AppError::Ollama(message) if message == ollama::CHAT_TIMEOUT)
 }
 
-/// The category id of a valid answer, retrying once; `None` when both answers are off the list.
+/// The id of the category whose name is exactly `reply`, case included.
+fn reply_category(reply: &str, categories: &[PromptCategory]) -> Option<i64> {
+    categories.iter().find(|c| c.name == reply).map(|c| c.id)
+}
+
+/// The step after a reply; `retried` = this was the row's second reply, `done` = rows finished.
+fn step(
+    reply: &Result<String, AppError>,
+    retried: bool,
+    categories: &[PromptCategory],
+    done: u32,
+) -> CategorizeStep {
+    match reply {
+        Ok(name) => match reply_category(name, categories) {
+            Some(id) => CategorizeStep::Save(id),
+            None if retried => CategorizeStep::Couldnt,
+            None => CategorizeStep::Retry,
+        },
+        Err(error) if timed_out(error) => CategorizeStep::Stop(ollama::CHAT_TIMEOUT.into()),
+        Err(_) if retried => {
+            CategorizeStep::Stop(format!("Ollama stopped responding after {done} rows."))
+        }
+        Err(_) => CategorizeStep::Retry,
+    }
+}
+
+/// The counts of a run over `total` rows that finished `done` of them.
+fn summary(total: u32, done: u32, categorized: u32, couldnt: u32) -> RunSummary {
+    RunSummary {
+        categorized,
+        couldnt_categorize: couldnt,
+        not_reached: total - done,
+    }
+}
+
+/// Asks about one row until a step other than retry; never returns `Retry`.
 async fn answer<C: Categorizer>(
     categorizer: &C,
     row: &PromptRow,
     categories: &[PromptCategory],
-) -> Result<Option<i64>, AppError> {
-    for attempt in 0..2 {
-        match categorizer.categorize(row, categories).await {
-            Ok(name) => {
-                if let Some(category) = categories.iter().find(|c| c.name == name) {
-                    return Ok(Some(category.id));
-                }
-            }
-            Err(error) if attempt == 1 || timed_out(&error) => return Err(error),
-            Err(_) => {}
+    done: u32,
+) -> CategorizeStep {
+    let mut retried = false;
+    loop {
+        let reply = categorizer.categorize(row, categories).await;
+        match step(&reply, retried, categories, done) {
+            CategorizeStep::Retry => retried = true,
+            next => return next,
         }
     }
-    Ok(None)
 }
 
 /// Stores a model answer unless the row is gone or now set by user or nickname; `false` = skipped.
@@ -277,21 +309,21 @@ async fn categorize_rows<C: Categorizer>(
             .fetch_all(pool)
             .await?;
     let rows = rows(pool, target).await?;
-    let total = rows.len() as u64;
-    ctx.progress(0, total);
+    let total = rows.len() as u32;
+    ctx.progress(0, total.into());
     let (mut categorized, mut couldnt, mut done, mut error) = (0, 0, 0, None);
     for row in &rows {
         if ctx.cancelled() {
             break;
         }
         // An in-flight request is dropped on cancel; that row counts as not reached.
-        let answered = tokio::select! {
+        let next = tokio::select! {
             biased;
-            answered = answer(categorizer, row, &categories) => answered,
+            next = answer(categorizer, row, &categories, done) => next,
             () = ctx.until_cancelled() => break,
         };
-        match answered {
-            Ok(Some(category_id)) => {
+        match next {
+            CategorizeStep::Save(category_id) => {
                 match store(pool, row.id, category_id, categorizer.build_id()).await {
                     Ok(true) => categorized += 1,
                     Ok(false) => {}
@@ -301,25 +333,17 @@ async fn categorize_rows<C: Categorizer>(
                     }
                 }
             }
-            Ok(None) => couldnt += 1,
-            Err(ollama_error) => {
-                error = Some(if timed_out(&ollama_error) {
-                    ollama::CHAT_TIMEOUT.into()
-                } else {
-                    format!("Ollama stopped responding after {done} rows.")
-                });
+            CategorizeStep::Couldnt => couldnt += 1,
+            CategorizeStep::Stop(message) => {
+                error = Some(message);
                 break;
             }
+            CategorizeStep::Retry => unreachable!("answer retries itself"),
         }
         done += 1;
-        ctx.progress(done, total);
+        ctx.progress(done.into(), total.into());
     }
-    let summary = RunSummary {
-        categorized,
-        couldnt_categorize: couldnt,
-        not_reached: (total - done) as u32,
-    };
-    Ok((Some(summary), error))
+    Ok((Some(summary(total, done, categorized, couldnt)), error))
 }
 
 /// Starts categorizing an import's new rows when auto is on; the notice when it can't start.
@@ -375,7 +399,6 @@ async fn commit_import_with<C: OllamaClient>(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -632,25 +655,84 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_off_the_list_is_retried_once_then_counts_as_couldnt_categorize() {
-        let fixture = fixture("off-list");
-        let calls = Arc::new(Mutex::new(0));
-        let seen = calls.clone();
-        // Row 4: off the list twice. Row 5: off the list, then valid. Others: valid.
-        let fake = FakeCategorizer::new(move |row| {
-            let mut calls = seen.lock().unwrap();
-            *calls += 1;
-            Ok(match (row.id, *calls) {
-                (4, _) => "Snacks".into(),
-                (5, 3) => "groceries".into(),
-                _ => "Paycheck".into(),
-            })
-        });
-        let outcome = fixture.run(&fake, RunTarget::Uncategorized, &ctx());
-        assert_eq!(fake.sent(), vec![4, 4, 5, 5, 6, 7]);
-        assert_eq!(summary(&outcome), (3, 1, 0));
-        let stored: Vec<i64> = fixture.model_rows().iter().map(|row| row.0).collect();
-        assert_eq!(stored, vec![3, 5, 6, 7]);
+    fn each_reply_leads_to_one_step_and_the_counts_follow() {
+        let category = |id: i64, name: &str| PromptCategory {
+            id,
+            name: name.into(),
+            kind: CategoryKind::Spending,
+            description: String::new(),
+        };
+        let categories = [category(10, "Groceries"), category(11, "Dining out")];
+        let ok = |name: &str| Ok(name.to_string());
+        let busy = || Err(AppError::Ollama("Ollama said: busy".into()));
+        let timeout = || Err(AppError::Ollama(ollama::CHAT_TIMEOUT.into()));
+        let stopped = || CategorizeStep::Stop("Ollama stopped responding after 3 rows.".into());
+        let hung = || CategorizeStep::Stop(ollama::CHAT_TIMEOUT.into());
+        // (reply, its first reply's step, its second reply's step)
+        let cases: [(Result<String, AppError>, CategorizeStep, CategorizeStep); 9] = [
+            (
+                ok("Groceries"),
+                CategorizeStep::Save(10),
+                CategorizeStep::Save(10),
+            ),
+            (
+                ok("Dining out"),
+                CategorizeStep::Save(11),
+                CategorizeStep::Save(11),
+            ),
+            (ok("Snacks"), CategorizeStep::Retry, CategorizeStep::Couldnt),
+            (
+                ok("It is Groceries."),
+                CategorizeStep::Retry,
+                CategorizeStep::Couldnt,
+            ),
+            (
+                ok("Groceries, Dining out"),
+                CategorizeStep::Retry,
+                CategorizeStep::Couldnt,
+            ),
+            (
+                ok("groceries"),
+                CategorizeStep::Retry,
+                CategorizeStep::Couldnt,
+            ),
+            (
+                ok(" Groceries"),
+                CategorizeStep::Retry,
+                CategorizeStep::Couldnt,
+            ),
+            (busy(), CategorizeStep::Retry, stopped()),
+            (timeout(), hung(), hung()),
+        ];
+        for (reply, first, second) in cases {
+            assert_eq!(step(&reply, false, &categories, 3), first, "{reply:?}");
+            assert_eq!(
+                step(&reply, true, &categories, 3),
+                second,
+                "{reply:?} retried"
+            );
+        }
+        assert_eq!(
+            step(&busy(), true, &categories, 0),
+            CategorizeStep::Stop("Ollama stopped responding after 0 rows.".into())
+        );
+        // (total, done, categorized, couldnt) -> (categorized, couldnt, not reached)
+        for ((total, done, categorized, couldnt), (c, n, r)) in [
+            ((4, 4, 4, 0), (4, 0, 0)),
+            ((4, 4, 3, 1), (3, 1, 0)),
+            ((4, 2, 2, 0), (2, 0, 2)),
+            ((4, 0, 0, 0), (0, 0, 4)),
+            ((0, 0, 0, 0), (0, 0, 0)),
+        ] {
+            assert_eq!(
+                super::summary(total, done, categorized, couldnt),
+                RunSummary {
+                    categorized: c,
+                    couldnt_categorize: n,
+                    not_reached: r,
+                }
+            );
+        }
     }
 
     #[test]
@@ -670,58 +752,6 @@ mod tests {
         assert_eq!(summary(&outcome), (2, 0, 2));
         let stored: Vec<i64> = fixture.model_rows().iter().map(|row| row.0).collect();
         assert_eq!(stored, vec![3, 4, 5]);
-    }
-
-    #[test]
-    fn a_request_timeout_stops_the_run_at_once_and_keeps_finished_rows() {
-        // (row that times out, rows sent, summary, rows stored)
-        let cases = [
-            (4, vec![4], (0, 0, 4), vec![3]),
-            (6, vec![4, 5, 6], (2, 0, 2), vec![3, 4, 5]),
-            (7, vec![4, 5, 6, 7], (3, 0, 1), vec![3, 4, 5, 6]),
-        ];
-        for (hung, sent, counts, stored) in cases {
-            let fixture = fixture(&format!("timeout-{hung}"));
-            let fake = FakeCategorizer::new(move |row| {
-                if row.id == hung {
-                    Err(AppError::Ollama(ollama::CHAT_TIMEOUT.into()))
-                } else {
-                    Ok("Groceries".into())
-                }
-            });
-            let outcome = fixture.run(&fake, RunTarget::Uncategorized, &ctx());
-            assert_eq!(fake.sent(), sent, "a timeout is not retried (row {hung})");
-            assert_eq!(outcome.error.as_deref(), Some(ollama::CHAT_TIMEOUT));
-            assert!(!outcome.cancelled);
-            assert_eq!(summary(&outcome), counts);
-            let model = fixture.model_rows();
-            assert_eq!(model.iter().map(|row| row.0).collect::<Vec<_>>(), stored);
-            // Stored model answers stay unreviewed; the rest stay uncategorized for the next run.
-            assert!(model.iter().filter(|row| row.0 != 3).all(|row| row.3 == 0));
-            assert_eq!(
-                block(rows(&fixture.pool(), RunTarget::Uncategorized))
-                    .unwrap()
-                    .len(),
-                4 - counts.0 as usize
-            );
-        }
-    }
-
-    #[test]
-    fn one_ollama_error_is_retried() {
-        let fixture = fixture("retry");
-        let failed = AtomicBool::new(false);
-        let fake = FakeCategorizer::new(move |_| {
-            if failed.swap(true, Ordering::Relaxed) {
-                Ok("Groceries".into())
-            } else {
-                Err(AppError::Ollama("Ollama said: busy".into()))
-            }
-        });
-        let outcome = fixture.run(&fake, RunTarget::Import(2), &ctx());
-        assert_eq!(fake.sent(), vec![7, 7]);
-        assert_eq!(outcome.error, None);
-        assert_eq!(summary(&outcome), (1, 0, 0));
     }
 
     #[test]

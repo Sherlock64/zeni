@@ -37,6 +37,7 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Model build**: an Ollama model `zeni-<number>` made from the base model, the category list and reviewed examples (`model_builds`).
 - **Active build**: the model build used for categorizing; with none, the base model.
 - **Categorize run**: one background "Categorize now", "Recategorize all" or post-import pass.
+- **Categorize step**: the decision after each Ollama reply in a categorize run (`CategorizeStep`: save, retry, couldn't categorize or stop), from the pure `categorize::step`; a step, not a plan, because each depends on the last reply (#152).
 - **Job slot**: the one place (`AppState.jobs`) where the running Ollama job (run, download or build) and the last outcome live; the UI polls `job_status` ([ADR 0001](adr/0001-derived-effective-category-and-polled-job-slot.md)).
 
 ## Security
