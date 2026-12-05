@@ -424,7 +424,10 @@ mod tests {
             reason: "gone".into(),
         };
         let (db, blocked) = outcome(Err(StartupProblem::Blocked(failed.clone())));
-        assert_eq!(db.err().as_deref(), Some("Backup before update failed: gone"));
+        assert_eq!(
+            db.err().as_deref(),
+            Some("Backup before update failed: gone")
+        );
         assert_eq!(blocked, Some(failed));
 
         let (db, blocked) = outcome(Err(StartupProblem::Failed("broken".into())));
