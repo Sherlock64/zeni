@@ -28,6 +28,20 @@ pub fn run<T>(future: impl Future<Output = T>) -> T {
     tauri::async_runtime::block_on(future)
 }
 
+/// Property test settings: `cases` random inputs, and no `proptest-regressions/` folder; a failure
+/// becomes an example test instead.
+pub fn proptest_config(cases: u32) -> proptest::test_runner::Config {
+    proptest::test_runner::Config {
+        cases,
+        failure_persistence: None,
+        ..Default::default()
+    }
+}
+
+/// Amounts no sum of `MAX_PROPERTY_ROWS` of them can overflow, in any order.
+pub const PROPERTY_CENTS: std::ops::RangeInclusive<i64> = -1_000_000_000_000..=1_000_000_000_000;
+pub const MAX_PROPERTY_ROWS: usize = 50;
+
 /// A file in `src-tauri/tests/fixtures/`.
 pub fn fixture_path(file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

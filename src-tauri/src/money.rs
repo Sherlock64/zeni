@@ -105,7 +105,34 @@ pub fn parse_amount(text: &str, style: AmountStyle) -> Result<Cents, AmountError
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::proptest_config;
     use AmountError::{NotAnAmount, NotWholeCents};
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(proptest_config(2000))]
+
+        #[test]
+        fn any_text_parses_without_panicking(text in any::<String>()) {
+            let _ = parse_amount(&text, AmountStyle::Ofx);
+            let _ = parse_amount(&text, AmountStyle::Csv);
+        }
+
+        // i64::MIN is left out: the parser rejects it on purpose (example tests above and below).
+        #[test]
+        fn displayed_cents_parse_back(cents in -i64::MAX..=i64::MAX) {
+            let text = Cents::new(cents).to_string();
+            prop_assert_eq!(parse_amount(&text, AmountStyle::Ofx), Ok(Cents::new(cents)));
+            prop_assert_eq!(parse_amount(&text, AmountStyle::Csv), Ok(Cents::new(cents)));
+        }
+
+        #[test]
+        fn ofx_and_csv_agree_on_plain_amounts(text in r"-?[0-9]{1,15}(\.[0-9]{1,2})?") {
+            let ofx = parse_amount(&text, AmountStyle::Ofx);
+            prop_assert!(ofx.is_ok(), "{text}");
+            prop_assert_eq!(ofx, parse_amount(&text, AmountStyle::Csv));
+        }
+    }
 
     #[test]
     fn ofx_amounts_parse_to_cents_without_floats() {

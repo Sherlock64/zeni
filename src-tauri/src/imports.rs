@@ -593,8 +593,11 @@ pub async fn revert(state: &AppState, request: RevertImportRequest) -> Result<()
 mod tests {
     use super::*;
     use crate::db;
-    use crate::testkit::{TestDb, missing_db};
+    use crate::testkit::{
+        self, MAX_PROPERTY_ROWS, PROPERTY_CENTS, TestDb, missing_db, proptest_config,
+    };
     use crate::types::{FileBalanceCheck, ParsedTransaction, SuspectCandidate};
+    use proptest::prelude::*;
 
     fn row(
         fitid: Option<&str>,
@@ -1440,5 +1443,86 @@ mod tests {
                 .unwrap();
         });
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Up to `MAX_PROPERTY_ROWS` rows over a few FITIDs (repeats allowed, maybe with other amounts
+    /// or dates), dates and descriptions, so dedupe has work to do.
+    fn generated_rows() -> impl Strategy<Value = Vec<ParsedTransaction>> {
+        let fitid = prop::option::of(0..8u8);
+        let description = prop::sample::select(vec!["Coffee", "Rent", "Tea"]);
+        prop::collection::vec(
+            (fitid, 1..=9u8, PROPERTY_CENTS, description),
+            0..=MAX_PROPERTY_ROWS,
+        )
+        .prop_map(|rows| {
+            rows.into_iter()
+                .map(|(fitid, day, cents, description)| {
+                    let fitid = fitid.map(|n| format!("F{n}"));
+                    row(
+                        fitid.as_deref(),
+                        &format!("2026-10-0{day}"),
+                        cents,
+                        description,
+                    )
+                })
+                .collect()
+        })
+    }
+
+    fn plan_counts(plan: &RowPlan) -> (usize, u32, u32) {
+        (plan.new_rows.len(), plan.duplicates, plan.review_skipped)
+    }
+
+    #[test]
+    fn shuffling_a_statement_keeps_the_plan_counts() {
+        // The rows, a shuffled copy, and which FITIDs and rows are already stored.
+        let cases = generated_rows().prop_flat_map(|rows| {
+            let len = rows.len();
+            (
+                Just(rows.clone()),
+                Just(rows).prop_shuffle(),
+                prop::collection::hash_set(0..8u8, 0..4),
+                prop::collection::vec(any::<bool>(), len),
+            )
+        });
+        proptest!(proptest_config(256), |((rows, shuffled, fitids, stored) in cases)| {
+            let existing = ExistingRows {
+                fitids: fitids.iter().map(|n| format!("F{n}")).collect(),
+                keys: rows
+                    .iter()
+                    .zip(&stored)
+                    .filter(|(_, stored)| **stored)
+                    .map(|(row, _)| (row.posted_date.clone(), row.amount_cents, row.description.clone()))
+                    .collect(),
+                candidates: Vec::new(),
+                prior_balance: None,
+            };
+            let original = plan_rows(&statement(None, rows), &[], &existing).unwrap();
+            let reordered = plan_rows(&statement(None, shuffled), &[], &existing).unwrap();
+            prop_assert_eq!(plan_counts(&original), plan_counts(&reordered));
+        });
+    }
+
+    #[test]
+    fn replanning_a_committed_statement_finds_only_duplicates() {
+        let db = TestDb::new("replan-property");
+        let pool = db.pool();
+        proptest!(proptest_config(32), |(rows in generated_rows())| {
+            db.exec(
+                "DELETE FROM nickname_matches; DELETE FROM transaction_categories; \
+                 DELETE FROM raw_transactions; DELETE FROM imports",
+            );
+            let statement = statement(Some((0, "2026-10-09")), rows);
+            let len = statement.transactions.len() as u32;
+            let plan = testkit::run(async {
+                import_statement(&pool, "a.ofx", ImportFormat::Ofx, None, &statement, &[])
+                    .await
+                    .unwrap();
+                let mut conn = pool.acquire().await.unwrap();
+                let existing = existing_rows(&mut conn, 1, &statement).await.unwrap();
+                plan_rows(&statement, &[], &existing).unwrap()
+            });
+            prop_assert_eq!(plan_counts(&plan), (0, len, 0));
+        });
     }
 }
