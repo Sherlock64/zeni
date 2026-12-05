@@ -1172,8 +1172,14 @@ mod tests {
             }
             // An upper-case extension passes, so the size check is what rejects it.
             let big = dir.join("big.QFX");
-            std::fs::write(&big, vec![b' '; MAX_FILE_BYTES as usize + 1]).unwrap();
+            std::fs::write(&big, vec![b' '; 10 * 1024 * 1024 + 1]).unwrap();
             assert_eq!(
+                message(import_path(&state, &big).await),
+                "This file is larger than 10 MiB."
+            );
+            // Exactly 10 MiB passes the size check and fails later, in the parser.
+            std::fs::write(&big, vec![b' '; 10 * 1024 * 1024]).unwrap();
+            assert_ne!(
                 message(import_path(&state, &big).await),
                 "This file is larger than 10 MiB."
             );
