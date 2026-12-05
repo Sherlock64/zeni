@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE accounts SET name = ?, kind = ?, owner = ?, bank_name = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "d792dce9975247c556ab622cab3a3597c6fe1081dab1e8d20b4de4d620598000"
+}

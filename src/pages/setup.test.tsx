@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useSecurityStatus } from "@/hooks/use-security-status";
-import { routingNumberValid, SetupPage } from "@/pages/setup";
+import { routingNumberValid } from "@/lib/validation";
+import { SetupPage } from "@/pages/setup";
 import { backend, never, renderWithClient } from "@/test-setup";
 import type { Account } from "@/types/bindings/Account";
 

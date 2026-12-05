@@ -14,7 +14,7 @@ pub fn validate(account: NewAccount) -> Result<NewAccount, AppError> {
     Ok(NewAccount {
         name: text("name", &account.name)?,
         kind: account.kind,
-        owner: text("owner", &account.owner)?,
+        owner: owner(&account.owner)?,
         bank_name: text("bankName", &account.bank_name)?,
         account_number: digits("accountNumber", &account.account_number, 4, 17)?,
         routing_number: routing_number(&account.routing_number)?,
@@ -32,6 +32,14 @@ fn text(field: &str, value: &str) -> Result<String, AppError> {
         )));
     }
     Ok(value.to_owned())
+}
+
+/// Like `text`, but blank means no owner and is kept as "".
+fn owner(value: &str) -> Result<String, AppError> {
+    if value.trim().is_empty() {
+        return Ok(String::new());
+    }
+    text("owner", value)
 }
 
 fn digits(field: &str, value: &str, min: usize, max: usize) -> Result<String, AppError> {
@@ -61,60 +69,81 @@ fn routing_number(value: &str) -> Result<String, AppError> {
     Ok(number)
 }
 
-/// Inserts a validated account, encrypting its numbers with `key`.
+/// Inserts a validated account, encrypting its numbers with `key`, and returns its id.
 pub async fn insert(
     connection: &mut SqliteConnection,
     key: &DataKey,
     account: &NewAccount,
-) -> Result<(), AppError> {
+) -> Result<i64, AppError> {
     let account_number =
         crypto::encrypt(key, ACCOUNT_NUMBER_AAD, account.account_number.as_bytes())?;
     let routing_number =
         crypto::encrypt(key, ROUTING_NUMBER_AAD, account.routing_number.as_bytes())?;
-    sqlx::query(
+    let id = sqlx::query_scalar!(
         "INSERT INTO accounts (name, kind, owner, bank_name, account_number, routing_number)
-         VALUES (?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        account.name,
+        account.kind,
+        account.owner,
+        account.bank_name,
+        account_number,
+        routing_number,
     )
-    .bind(&account.name)
-    .bind(account.kind)
-    .bind(&account.owner)
-    .bind(&account.bank_name)
-    .bind(account_number)
-    .bind(routing_number)
-    .execute(connection)
+    .fetch_one(connection)
     .await?;
-    Ok(())
+    Ok(id)
 }
 
 /// The plain-text fields of every account, by id. Works locked or unlocked.
 pub async fn list(state: &AppState) -> Result<Vec<Account>, AppError> {
     let pool: &SqlitePool = &security::pool(state)?;
-    let rows: Vec<(i64, String, AccountKind, String, String)> =
-        sqlx::query_as("SELECT id, name, kind, owner, bank_name FROM accounts ORDER BY id")
-            .fetch_all(pool)
-            .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, kind, owner, bank_name)| Account {
-            id,
-            name,
-            kind,
-            owner,
-            bank_name,
-        })
-        .collect())
+    Ok(sqlx::query_as!(
+        Account,
+        r#"SELECT id, name, kind AS "kind: AccountKind", owner, bank_name FROM accounts ORDER BY id"#
+    )
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Validates and adds an account, encrypting its numbers. Needs the data key in memory.
 pub async fn add(state: &AppState, account: NewAccount) -> Result<Account, AppError> {
-    let _ = (state, account);
-    todo!()
+    let account = validate(account)?;
+    let pool = security::pool(state)?;
+    let key = security::session_key(state)?;
+    let id = insert(&mut *pool.acquire().await?, &key, &account).await?;
+    Ok(Account {
+        id,
+        name: account.name,
+        kind: account.kind,
+        owner: account.owner,
+        bank_name: account.bank_name,
+    })
 }
 
-/// Changes an account's name, type, owner and bank; its numbers stay as they are.
+/// Changes an account's name, type, owner and bank; its numbers can't be edited.
 pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<Account, AppError> {
-    let _ = (state, request);
-    todo!()
+    let account = Account {
+        id: request.account_id,
+        name: text("name", &request.name)?,
+        kind: request.kind,
+        owner: owner(&request.owner)?,
+        bank_name: text("bankName", &request.bank_name)?,
+    };
+    let pool = security::pool(state)?;
+    let updated = sqlx::query!(
+        "UPDATE accounts SET name = ?, kind = ?, owner = ?, bank_name = ? WHERE id = ?",
+        account.name,
+        account.kind,
+        account.owner,
+        account.bank_name,
+        account.id,
+    )
+    .execute(&pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::NotFound("That account doesn't exist.".into()));
+    }
+    Ok(account)
 }
 
 /// Decrypts one account's numbers. Needs the data key in memory.
@@ -171,7 +200,11 @@ mod tests {
     }
 
     fn reveal_numbers(db: &TestDb, account_id: i64) -> (String, String) {
-        let numbers = run(reveal(&db.state, RevealAccountNumbersRequest { account_id })).unwrap();
+        let numbers = run(reveal(
+            &db.state,
+            RevealAccountNumbersRequest { account_id },
+        ))
+        .unwrap();
         (numbers.account_number, numbers.routing_number)
     }
 
@@ -193,11 +226,11 @@ mod tests {
             reveal_numbers(&db, added.id),
             ("98765432".into(), "021000021".into())
         );
-        let blob: Vec<u8> = run(
-            sqlx::query_scalar("SELECT account_number FROM accounts WHERE id = ?")
-                .bind(added.id)
-                .fetch_one(&db.pool()),
+        let blob: Vec<u8> = run(sqlx::query_scalar(
+            "SELECT account_number FROM accounts WHERE id = ?",
         )
+        .bind(added.id)
+        .fetch_one(&db.pool()))
         .unwrap();
         assert!(!blob.windows(8).any(|w| w == b"98765432"));
     }
@@ -228,7 +261,12 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(edited.owner, "");
-        assert!(run(list(&db.state)).unwrap().iter().all(|a| a.owner.is_empty()));
+        assert!(
+            run(list(&db.state))
+                .unwrap()
+                .iter()
+                .all(|a| a.owner.is_empty())
+        );
     }
 
     #[test]
@@ -244,7 +282,12 @@ mod tests {
         };
         let edited = run(update(&db.state, request)).unwrap();
         assert_eq!(
-            (edited.id, edited.name.as_str(), edited.kind, edited.owner.as_str()),
+            (
+                edited.id,
+                edited.name.as_str(),
+                edited.kind,
+                edited.owner.as_str()
+            ),
             (1, "Bills", AccountKind::Savings, "Jo")
         );
         assert_eq!(edited.bank_name, "Third Bank");
