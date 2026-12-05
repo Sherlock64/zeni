@@ -1,6 +1,6 @@
 //! Ledger reads (Rust only): the filter, account scope, order and what a read returns.
 
-use super::{CategoryKind, Cents, SortDirection, Transaction, TransactionSort};
+use super::{AccountKind, CategoryKind, Cents, SortDirection, Transaction, TransactionSort};
 
 /// Which accounts a ledger read covers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -38,6 +38,10 @@ pub struct LedgerFilter {
     pub import_id: Option<i64>,
     /// Text in the nickname, description, memo or note: ASCII case-insensitive, wildcards literal.
     pub search: Option<String>,
+    /// The account's type.
+    pub kind: Option<AccountKind>,
+    /// The account's owner; `""` means no owner.
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

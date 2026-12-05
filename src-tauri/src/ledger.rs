@@ -84,6 +84,10 @@ fn order_key(order: LedgerOrder) -> &'static str {
         LedgerOrder::Sort(Amount, Desc) => "amountDesc",
         LedgerOrder::Sort(Description, Asc) => "descriptionAsc",
         LedgerOrder::Sort(Description, Desc) => "descriptionDesc",
+        LedgerOrder::Sort(
+            TransactionSort::AccountName | TransactionSort::AccountKind | TransactionSort::Owner,
+            _,
+        ) => todo!("account sorts"),
     }
 }
 
@@ -160,6 +164,8 @@ pub async fn rows(
             transaction: Transaction {
                 id: row.id,
                 import_id: row.import_id,
+                account_id: 0,
+                account_name: String::new(),
                 posted_date: row.posted_date,
                 amount_cents: row.amount_cents,
                 description: row.raw_description,
@@ -275,7 +281,7 @@ mod tests {
 
     use sqlx::pool::PoolConnection;
 
-    use crate::types::{CategoryKind, Cents, SetBy};
+    use crate::types::{AccountKind, CategoryKind, Cents, SetBy};
 
     /// Rows 1-6 in the first account (row 6 in its second import); the second account is empty.
     /// Row 1: user Groceries (4) over a model answer, note, nickname "Morning Brew" (no default).
@@ -429,6 +435,50 @@ mod tests {
             .find(|t| t.category_id == Some(4))
             .unwrap();
         assert_eq!((groceries.count, groceries.total), (1, Cents::new(-450)));
+    }
+
+    #[test]
+    fn ledger_filters_by_kind_and_owner_in_rows_count_and_totals() {
+        let f = two_accounts("kind-owner");
+        f.exec("UPDATE accounts SET kind = 'savings', owner = '' WHERE id = 2");
+        let filter = |kind: Option<AccountKind>, owner: Option<&str>| LedgerFilter {
+            kind,
+            owner: owner.map(Into::into),
+            ..LedgerFilter::default()
+        };
+        // `ids` checks rows and count together.
+        let first = vec![1, 2, 3, 4, 5, 6];
+        for (kind, owner, expected) in [
+            (Some(AccountKind::Checking), None, first.clone()),
+            (Some(AccountKind::Savings), None, vec![7]),
+            (None, Some("Me"), first),
+            (None, Some(""), vec![7]),
+            (Some(AccountKind::Savings), Some("Me"), vec![]),
+        ] {
+            assert_eq!(ids(&f, filter(kind, owner)), expected, "{kind:?} {owner:?}");
+        }
+        for only_second in [
+            filter(Some(AccountKind::Savings), None),
+            filter(None, Some("")),
+        ] {
+            let totals: Vec<_> = all_totals(&f, only_second)
+                .into_iter()
+                .map(|t| (t.category_id, t.count, t.total))
+                .collect();
+            assert_eq!(totals, [(Some(4), 1, Cents::new(-1))]);
+        }
+    }
+
+    #[test]
+    fn rows_carry_their_account_id_and_name() {
+        let f = two_accounts("row-account");
+        let got: Vec<_> = read(&f, &LedgerFilter::default(), LedgerOrder::Id)
+            .into_iter()
+            .map(|row| (row.transaction.account_id, row.transaction.account_name))
+            .collect();
+        let mut expected = vec![(1, "Checking".to_string()); 6];
+        expected.push((2, "Savings".to_string()));
+        assert_eq!(got, expected);
     }
 
     #[test]

@@ -106,7 +106,7 @@ pub(crate) fn is_date(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
-    use crate::types::Cents;
+    use crate::types::{AccountKind, Cents};
     use crate::types::{SortDirection, TransactionSort};
 
     /// The kit's database, with this module's helpers.
@@ -154,6 +154,9 @@ mod tests {
             page_size: 200,
             category_id: None,
             uncategorized: None,
+            account_id: None,
+            account_kind: None,
+            owner: None,
         }
     }
 
@@ -229,6 +232,69 @@ mod tests {
             ids(&f, |q| q.search = Some("coffee".into())),
             (vec![1, 4, 7], 3)
         );
+    }
+
+    /// Account 1 "bravo" savings "Zed" (rows 1, 4); 2 "alpha" checking, no owner (rows 2, 5);
+    /// 3 "Charlie" checking "amy" (row 3). Dates ascend with row ids.
+    fn three_accounts(name: &str) -> Fixture {
+        let f = Fixture(TestDb::new(name));
+        f.account("alpha");
+        f.account("Charlie");
+        f.exec(
+            "UPDATE accounts SET name = 'bravo', kind = 'savings', owner = 'Zed' WHERE id = 1;
+             UPDATE accounts SET owner = '' WHERE id = 2;
+             UPDATE accounts SET owner = 'amy' WHERE id = 3",
+        );
+        for (id, account, date) in [
+            (1, 1, "2026-10-01"),
+            (2, 2, "2026-10-02"),
+            (3, 3, "2026-10-03"),
+            (4, 1, "2026-10-04"),
+            (5, 2, "2026-10-05"),
+        ] {
+            f.row().id(id).account(account).date(date).insert();
+        }
+        f
+    }
+
+    #[test]
+    fn list_filters_by_account_kind_and_owner() {
+        let f = three_accounts("account-filters");
+        let got = |change: fn(&mut TransactionQuery)| ids(&f, change);
+        assert_eq!(got(|_| ()), (vec![1, 2, 3, 4, 5], 5));
+        assert_eq!(got(|q| q.account_id = Some(1)), (vec![1, 4], 2));
+        assert_eq!(
+            got(|q| q.account_kind = Some(AccountKind::Checking)),
+            (vec![2, 3, 5], 3)
+        );
+        assert_eq!(got(|q| q.owner = Some("amy".into())), (vec![3], 1));
+        assert_eq!(got(|q| q.owner = Some(String::new())), (vec![2, 5], 2));
+        assert_eq!(
+            got(|q| {
+                q.account_id = Some(1);
+                q.account_kind = Some(AccountKind::Checking);
+            }),
+            (vec![], 0)
+        );
+    }
+
+    #[test]
+    fn list_sorts_by_account_name_kind_and_owner() {
+        let f = three_accounts("account-sorts");
+        use SortDirection::{Asc, Desc};
+        use TransactionSort::{AccountName, Owner};
+        // Text ignores case; ties are newest first in both directions.
+        for (sort, direction, expected) in [
+            (AccountName, Asc, [5, 2, 4, 1, 3]),
+            (AccountName, Desc, [3, 4, 1, 5, 2]),
+            (TransactionSort::AccountKind, Asc, [5, 3, 2, 4, 1]),
+            (TransactionSort::AccountKind, Desc, [4, 1, 5, 3, 2]),
+            (Owner, Asc, [5, 2, 3, 4, 1]),
+            (Owner, Desc, [4, 1, 3, 5, 2]),
+        ] {
+            let got = ids(&f, |q| (q.sort, q.direction) = (sort, direction));
+            assert_eq!(got.0, expected, "{sort:?} {direction:?}");
+        }
     }
 
     #[test]

@@ -21,6 +21,8 @@ const categories = [category(1, "Housing"), category(4, "Groceries")];
 const row: Transaction = {
   id: 7,
   importId: 1,
+  accountId: 1,
+  accountName: "Checking",
   postedDate: "2026-10-31",
   amountCents: -1850,
   description: "  CORNER COFFEE  ",

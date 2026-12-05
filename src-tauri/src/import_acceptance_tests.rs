@@ -216,6 +216,9 @@ impl Db {
                 page_size: 200,
                 category_id: None,
                 uncategorized: None,
+                account_id: None,
+                account_kind: None,
+                owner: None,
             },
         ))
         .unwrap();
