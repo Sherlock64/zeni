@@ -170,7 +170,7 @@ test("each invalid field shows its own error, and a blank owner is fine", async 
   expect(errorOf("Bank name")).toBe("Enter the bank name.");
   expect(errorOf("Account number")).toBe("Use 4 to 17 digits.");
   expect(errorOf("Routing number")).toBe("Enter a valid 9-digit routing number.");
-  expect(errorOf("Owner")).toBe("");
+  expect(screen.getByLabelText("Owner").hasAttribute("aria-invalid")).toBe(false);
   expect(document.activeElement).toBe(screen.getByLabelText("Account name"));
   expect(screen.getByRole("dialog").textContent).not.toContain("011000016");
   expect(backend.get("list_accounts")).toHaveLength(1);
