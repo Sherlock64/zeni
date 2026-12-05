@@ -1,12 +1,11 @@
 //! Review of model answers: groups by category, the unreviewed count and marking reviewed.
 
 use crate::types::{
-    AccountScope, AppError, AppState, LedgerFilter, LedgerOrder, MarkReviewedRequest, ReviewGroup,
-    SetByFilter,
+    AppError, AppState, LedgerFilter, LedgerOrder, MarkReviewedRequest, ReviewGroup, SetByFilter,
 };
 use crate::{ledger, security};
 
-/// Unreviewed model answers in the checking account, as `transactions::list` scopes.
+/// Unreviewed model answers in every account, as `transactions::list` scopes.
 fn unreviewed() -> LedgerFilter {
     LedgerFilter {
         set_by: Some(SetByFilter::Model),
@@ -53,7 +52,6 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
     if request.transaction_ids.is_empty() {
         return Ok(());
     }
-    let account = ledger::account_scope(&mut conn, AccountScope::All).await?;
     // One JSON array bind, so any number of ids fits under SQLite's parameter limit.
     let ids = serde_json::to_string(&request.transaction_ids)?;
     sqlx::query(
@@ -61,10 +59,9 @@ pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Re
          WHERE raw_transaction_id IN (SELECT value FROM json_each(?)) \
          AND raw_transaction_id IN (SELECT r.id FROM raw_transactions r \
              JOIN effective_categories e ON e.raw_transaction_id = r.id \
-             WHERE r.account_id = ? AND e.set_by = 'model')",
+             WHERE e.set_by = 'model')",
     )
     .bind(ids)
-    .bind(account)
     .execute(&mut *conn)
     .await?;
     Ok(())

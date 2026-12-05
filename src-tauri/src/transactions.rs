@@ -9,7 +9,7 @@ use crate::{ledger, security};
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 200;
 
-/// One page of the checking account's raw transactions.
+/// One page of every account's raw transactions.
 pub async fn list(state: &AppState, query: TransactionQuery) -> Result<TransactionPage, AppError> {
     let filter = validate(&query)?;
     let mut conn = security::pool(state)?.acquire().await?;

@@ -265,9 +265,9 @@ run fast; expect 1 "POLICY FAIL: raw row insert in a test (use the test kit) src
 reset
 
 echo 'const SCOPE: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/ledger.rs
-run fast; expect 0 "CHECK policy: pass" "the account scope lookup in the ledger is fine"
+run fast; expect 0 "CHECK policy: pass" "the import account lookup in the ledger is fine"
 echo 'const Q: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/review.rs
-run fast; expect 1 "POLICY FAIL: account lookup outside the ledger (use ledger::account_scope) src-tauri/src/review.rs:1" "account lookup outside the ledger"
+run fast; expect 1 "POLICY FAIL: account lookup outside the ledger (use ledger::import_account) src-tauri/src/review.rs:1" "account lookup outside the ledger"
 reset
 
 echo 'use reqwest::Client;' >src-tauri/src/ollama.rs

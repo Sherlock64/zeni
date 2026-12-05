@@ -15,29 +15,18 @@ use crate::types::{
     Transaction, TransactionSort,
 };
 
-/// The account `scope` covers; `None` before the first account is added.
-pub async fn account_scope(
-    conn: &mut SqliteConnection,
-    scope: AccountScope,
-) -> Result<Option<i64>, AppError> {
-    match scope {
-        // The checking account is the first one added.
-        AccountScope::All | AccountScope::One(_) => Ok(sqlx::query_scalar!(
-            r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#
-        )
-        .fetch_one(conn)
-        .await?),
-    }
-}
-
 /// The account every import goes into: the first one added; `None` before any.
-pub async fn import_account(_conn: &mut SqliteConnection) -> Result<Option<i64>, AppError> {
-    todo!()
+pub async fn import_account(conn: &mut SqliteConnection) -> Result<Option<i64>, AppError> {
+    Ok(
+        sqlx::query_scalar!(r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#)
+            .fetch_one(conn)
+            .await?,
+    )
 }
 
 /// The filter as bind values, in the `?1`-`?8` order every ledger query uses.
 struct Binds {
-    /// `None` before the first account: `r.account_id = NULL` matches no row.
+    /// `None` reads every account.
     account: Option<i64>,
     from: Option<String>,
     to: Option<String>,
@@ -58,7 +47,10 @@ async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Bin
         None => (None, false),
     };
     Ok(Binds {
-        account: account_scope(conn, filter.scope).await?,
+        account: match filter.scope {
+            AccountScope::All => None,
+            AccountScope::One(id) => Some(id),
+        },
         from: filter.from.clone(),
         to: filter.to.clone(),
         category_id,
@@ -122,7 +114,7 @@ pub async fn rows(
            FROM raw_transactions r
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
-           WHERE r.account_id = ?1
+           WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4)
@@ -194,7 +186,7 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
            FROM raw_transactions r
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
-           WHERE r.account_id = ?1
+           WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4)
@@ -235,7 +227,7 @@ pub async fn totals(
                FROM raw_transactions r
                JOIN effective_categories e ON e.raw_transaction_id = r.id
                LEFT JOIN categories c ON c.id = e.category_id
-               WHERE r.account_id = ?1
+               WHERE (?1 IS NULL OR r.account_id = ?1)
                  AND (?2 IS NULL OR r.posted_date >= ?2)
                  AND (?3 IS NULL OR r.posted_date <= ?3)
                  AND (?4 IS NULL OR e.category_id = ?4)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Transactions, Review, categorizing and model builds read every account by default, ready for more than one account; with one account nothing changes.
 - The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
 
 ## 8.0.0

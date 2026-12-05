@@ -180,7 +180,7 @@ async fn start_with<C: OllamaClient>(
     spawn(state, pool, categorizer, target)
 }
 
-/// The rows `target` takes, in the checking account like the list.
+/// The rows `target` takes, in every account like the list.
 async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, AppError> {
     let mut filter = LedgerFilter::default();
     match target {
