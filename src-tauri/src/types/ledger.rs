@@ -9,6 +9,10 @@ pub enum AccountScope {
     #[default]
     All,
     /// The account with this id.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the Transactions account filter (#295) builds it")
+    )]
     One(i64),
 }
 

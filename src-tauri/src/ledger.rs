@@ -40,13 +40,13 @@ struct Binds {
     search: Option<String>,
 }
 
-async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Binds, AppError> {
+fn binds(filter: &LedgerFilter) -> Binds {
     let (category_id, uncategorized) = match filter.category {
         Some(CategoryFilter::Id(id)) => (Some(id), false),
         Some(CategoryFilter::Uncategorized) => (None, true),
         None => (None, false),
     };
-    Ok(Binds {
+    Binds {
         account: match filter.scope {
             AccountScope::All => None,
             AccountScope::One(id) => Some(id),
@@ -68,7 +68,7 @@ async fn binds(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<Bin
                 .replace('_', "\\_");
             format!("%{escaped}%")
         }),
-    })
+    }
 }
 
 /// The `?11` value that picks the ORDER BY terms in `rows`.
@@ -94,7 +94,7 @@ pub async fn rows(
     order: LedgerOrder,
     page: Option<LedgerPage>,
 ) -> Result<Vec<LedgerRow>, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     // u32 * u32 always fits in i64. No page reads every row: i64::MAX is SQLite's largest LIMIT.
     let (limit, offset) = page.map_or((i64::MAX, 0), |page| {
         (
@@ -180,7 +180,7 @@ pub async fn rows(
 
 /// How many rows `filter` takes.
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     Ok(sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!: u32"
            FROM raw_transactions r
@@ -216,7 +216,7 @@ pub async fn totals(
     filter: &LedgerFilter,
     group: LedgerGroup,
 ) -> Result<Vec<LedgerTotal>, AppError> {
-    let b = binds(conn, filter).await?;
+    let b = binds(filter);
     match group {
         // A NULL category id is the uncategorized group; kind is read live from categories.
         LedgerGroup::Category => Ok(sqlx::query_as!(
