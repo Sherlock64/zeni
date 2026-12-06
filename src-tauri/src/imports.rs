@@ -115,9 +115,13 @@ pub async fn import_text(
     let Some(account_id) = account_id else {
         let (account_number, default_account_id) = match format {
             ImportFormat::Csv => {
-                let fingerprint = csv_import::fingerprint(&csv_import::read_header(&text)?);
-                let layout = csv_layouts::find(pool, &fingerprint).await?;
-                (None, layout.and_then(|layout| layout.account_id))
+                let default_account_id = match csv_import::read_header(&text) {
+                    Ok(header) => csv_layouts::find(pool, &csv_import::fingerprint(&header))
+                        .await?
+                        .and_then(|layout| layout.account_id),
+                    Err(_) => None,
+                };
+                (None, default_account_id)
             }
             ImportFormat::Ofx | ImportFormat::Qfx => (ofx::account_id(&text), None),
         };
