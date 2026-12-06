@@ -105,7 +105,7 @@ test("offers Settings when Ollama is unreachable", async () => {
   renderActions();
 
   const link = await screen.findByRole("link", { name: "Set it up in Settings." });
-  expect(link.getAttribute("href")).toBe("/settings");
+  expect(link.getAttribute("href")).toBe("/settings?tab=ai&setting=ollama");
 });
 
 test("links Settings when no model is picked", async () => {
@@ -113,7 +113,7 @@ test("links Settings when no model is picked", async () => {
   renderActions();
 
   const link = await screen.findByRole("link", { name: "Settings" });
-  expect(link.getAttribute("href")).toBe("/settings");
+  expect(link.getAttribute("href")).toBe("/settings?tab=ai&setting=ollama");
 });
 
 test("renders nothing until Ollama's status first answers", async () => {

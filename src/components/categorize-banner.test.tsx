@@ -192,7 +192,7 @@ describe("a run stopped by a request timeout", () => {
     if (hinted) {
       const line = await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === hint, visibleText);
       expect(line.parentElement!.lastElementChild).toBe(line);
-      expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("#/settings");
+      expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("#/settings?tab=ai&setting=model-builds");
       expect(status()).toContain(hint);
     } else {
       await settle();

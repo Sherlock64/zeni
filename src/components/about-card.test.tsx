@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AboutCard } from "@/components/about-card";
+import architecture from "../../docs/architecture.md?raw";
+import install from "../../docs/install.md?raw";
 import type { AppInfo } from "@/types/bindings/AppInfo";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
@@ -13,11 +15,20 @@ const invokeHint = "The request never reached Zeni's backend. Restart Zeni and t
 beforeEach(() => backend.set("app_info", info).set("update_status", upToDate));
 const renderPage = () => renderWithClient(<AboutCard />);
 
-const aboutCard = () => within(screen.getByRole("heading", { name: "About" }).closest<HTMLElement>("[data-slot=card]")!);
+const aboutCard = () => within(screen.getByRole("heading", { name: "System" }).closest<HTMLElement>("[data-slot=card]")!);
 const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 const lastCheck = async (text: string) => waitFor(() => expect(valueOf("Last check")).toBe(text));
 const checkNow = () => screen.getByRole("button", { name: "Check now" });
 const toggle = () => screen.getByRole("switch", { name: "Check for updates daily" });
+
+test("is titled System, and the docs call it Settings > System", () => {
+  renderPage();
+  expect(screen.getByRole("heading", { level: 2, name: "System" })).toBeTruthy();
+  for (const doc of [install, architecture]) {
+    expect(doc).not.toContain("Settings > About");
+    expect(doc).toContain("Settings > System");
+  }
+});
 
 test("shows a loading status, then every app info value", async () => {
   renderPage();
@@ -57,7 +68,7 @@ test("shows a typed Invoke error, retries once while busy, then focuses the load
   retried.resolve(info);
   expect(await screen.findByText("/data/zeni.db")).toBeTruthy();
   expect(status.textContent).toBe("");
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "About" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "System" }));
 });
 
 test("remounts the alert when a retry fails again, so it is announced again", async () => {

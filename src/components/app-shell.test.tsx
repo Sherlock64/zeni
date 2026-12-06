@@ -14,10 +14,12 @@ beforeEach(() => backend.on("app_info", never).set("list_transactions", { rows: 
 window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 window.scrollTo = () => {};
 
-function renderApp() {
-  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) });
+function renderApp(history = createMemoryHistory({ initialEntries: ["/"] })) {
+  const router = createRouter({ routeTree, history });
   return renderWithClient(<RouterProvider router={router} />).client;
 }
+
+const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
 
 test("redirects to Transactions and navigates with the sidebar", async () => {
   renderApp();
@@ -29,9 +31,29 @@ test("redirects to Transactions and navigates with the sidebar", async () => {
   fireEvent.click(nav.getByRole("link", { name: "Settings" }));
   const settingsHeading = await screen.findByRole("heading", { level: 1, name: "Settings" });
   expect(document.activeElement).toBe(settingsHeading);
-  expect(await screen.findByRole("heading", { level: 2, name: "CSV layouts" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 2, name: "Text size" })).toBeTruthy();
   expect(nav.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
   expect(nav.getByRole("link", { name: "Transactions" }).getAttribute("aria-current")).toBeNull();
+});
+
+test("a link to a setting keeps focus on its heading when arriving from another page", async () => {
+  const history = createMemoryHistory({ initialEntries: ["/"] });
+  renderApp(history);
+  await screen.findByRole("heading", { level: 1, name: "Transactions" });
+
+  act(() => history.push("/settings?tab=ai&setting=ollama"));
+  const heading = await screen.findByRole("heading", { level: 2, name: "Ollama" });
+  await settle();
+  expect(document.activeElement).toBe(heading);
+});
+
+test("the sidebar's Settings link opens Appearance", async () => {
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
+  const nav = within(await screen.findByRole("navigation", { name: "Main" }));
+  await waitFor(() => expect(selectedTab()).toBe("Data"));
+
+  fireEvent.click(nav.getByRole("link", { name: "Settings" }));
+  await waitFor(() => expect(selectedTab()).toBe("Appearance"));
 });
 
 test("lists the pages in order and opens Nicknames", async () => {
@@ -131,6 +153,8 @@ test("keeps the shell usable when app info fails for another reason", async () =
 
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
   fireEvent.click(nav.getByRole("link", { name: "Settings" }));
+  const system = await screen.findByRole("tab", { name: "System" });
+  fireEvent.mouseDown(system, { button: 0 });
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load app info")).toBeTruthy();
   expect(within(alert).getByText("Invoke")).toBeTruthy();

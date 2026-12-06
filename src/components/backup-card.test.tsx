@@ -389,7 +389,39 @@ test("shows a backup taken before an account delete, and says pruning counts it"
   renderCard();
   expect(await screen.findByRole("cell", { name: "Before account delete" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Restore the before-account-delete backup from Nov 15, 2026 at 09:00" })).toBeTruthy();
-  const input = await screen.findByLabelText("Automatic backups to keep");
-  const hint = (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
-  expect(hint).toMatch(/account.delete/i);
+  expect(screen.getByText(/Copies of your Zeni data/).textContent).toMatch(/before-account-delete backups are deleted/);
 });
+
+test("shows the retention hint as just the range", async () => {
+  renderCard();
+  expect(hintText(await screen.findByLabelText("Automatic backups to keep"))).toBe("1 to 365");
+});
+
+test("puts Restore from file… on the Restore heading row, above the list", async () => {
+  renderCard();
+  const table = await screen.findByRole("table");
+  const row = sharedAncestor(screen.getByRole("heading", { name: "Restore" }), screen.getByRole("button", { name: "Restore from file…" }));
+  expect(row?.contains(table)).toBe(false);
+});
+
+test("puts Back up now on the row with the retention field and Save", async () => {
+  renderCard();
+  const input = await screen.findByLabelText("Automatic backups to keep");
+  const row = sharedAncestor(input, screen.getByRole("button", { name: "Back up now" }));
+  expect(row?.contains(screen.getByRole("button", { name: "Save" }))).toBe(true);
+  expect(row?.contains(screen.getByText("Folder"))).toBe(false);
+  expect(row?.contains(screen.getByRole("table"))).toBe(false);
+});
+
+function hintText(input: HTMLElement) {
+  return (input.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ");
+}
+
+function sharedAncestor(a: Element, b: Element) {
+  let node: Element | null = a;
+  while (node && !node.contains(b)) node = node.parentElement;
+  return node;
+}

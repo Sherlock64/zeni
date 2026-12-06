@@ -1,24 +1,120 @@
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { SettingsPage } from "@/pages/settings";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
+import { routeTree } from "@/router";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
 
-vi.mock("@/components/csv-layouts-card", () => ({ CsvLayoutsCard: () => null }));
-vi.mock("@/components/backup-card", () => ({ BackupCard: () => null }));
-vi.mock("@/components/ollama-card", () => ({ OllamaCard: () => null }));
-vi.mock("@/components/about-card", async (actual) => ({ ...(await actual<object>()), AboutCard: () => null }));
+window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+window.scrollTo = () => {};
+
 const staleDays = () => (backend.get("nickname_settings") as NicknameSettings).staleDays;
 
 const invokeError = { kind: "Invoke", message: "not running in Tauri" } as const;
 const invokeHint = "The request never reached Zeni's backend. Restart Zeni and try again.";
 
-const renderPage = () => renderWithClient(<SettingsPage />);
+function renderPage(search = "") {
+  const history = createMemoryHistory({ initialEntries: [`/settings${search}`] });
+  renderWithClient(<RouterProvider router={createRouter({ routeTree, history })} />);
+  return history;
+}
+const renderSecurity = () => renderPage("?tab=security");
+const renderData = () => renderPage("?tab=data");
 
 const valueOf = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
-test("shows no Error handling card", async () => {
+const tab = (name: string) => screen.getByRole("tab", { name });
+const findTab = (name: string) => screen.findByRole("tab", { name });
+const selected = () => screen.getByRole("tab", { selected: true }).textContent;
+const cardTitles = () =>
+  within(screen.getByRole("tabpanel"))
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent);
+const selectTab = (name: string) => {
+  fireEvent.mouseDown(tab(name), { button: 0 });
+  fireEvent.click(tab(name));
+};
+
+test("shows the five tabs in order with Appearance selected, under the new description", async () => {
   renderPage();
+  await findTab("Appearance");
+  expect(screen.getAllByRole("tab").map((item) => item.textContent)).toEqual(["Appearance", "Data", "AI", "Security", "System"]);
+  expect(selected()).toBe("Appearance");
+  expect(screen.getByText("Appearance, data, AI, security and system.")).toBeTruthy();
+});
+
+test.each([
+  ["Appearance", ["Text size"]],
+  ["Data", ["Backups", "CSV layouts", "Transfers", "Nicknames"]],
+  ["AI", ["Ollama"]],
+  ["Security", ["Security"]],
+  ["System", ["System"]],
+])("the %s tab shows only its cards", async (name, titles) => {
+  renderPage();
+  await findTab(name);
+  selectTab(name);
+  await waitFor(() => expect(selected()).toBe(name));
+  expect(cardTitles()).toEqual(titles);
+});
+
+test("clicking a tab replaces tab in the URL and drops setting", async () => {
+  const history = renderPage("?tab=ai&setting=ollama");
+  await findTab("Data");
+  const entries = history.length;
+  selectTab("Data");
+  await waitFor(() => expect(history.location.search).toBe("?tab=data"));
+  expect(history.length).toBe(entries);
+  expect(selected()).toBe("Data");
+});
+
+test("arrow keys move between tabs, and the panel can be tabbed into", async () => {
+  const history = renderPage();
+  const first = await findTab("Appearance");
+  first.focus();
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  await waitFor(() => expect(selected()).toBe("Data"));
+  expect(document.activeElement).toBe(tab("Data"));
+  await waitFor(() => expect(history.location.search).toBe("?tab=data"));
+  fireEvent.keyDown(tab("Data"), { key: "ArrowLeft" });
+  await waitFor(() => expect(selected()).toBe("Appearance"));
+  expect(screen.getByRole("tabpanel").tabIndex).toBe(0);
+});
+
+test.each([
+  ["appearance", "text-size", "Text size"],
+  ["data", "backups", "Backups"],
+  ["data", "csv-layouts", "CSV layouts"],
+  ["data", "transfers", "Transfers"],
+  ["data", "nicknames", "Nicknames"],
+  ["ai", "ollama", "Ollama"],
+  ["ai", "model-builds", "Model builds"],
+  ["security", "security", "Security"],
+  ["system", "system", "System"],
+])("?tab=%s&setting=%s scrolls to the setting and focuses its heading", async (tabId, setting, title) => {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  renderPage(`?tab=${tabId}&setting=${setting}`);
+  const heading = await screen.findByRole("heading", { name: title, level: setting === "model-builds" ? 3 : 2 });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(scroll.mock.contexts).toContain(heading);
+  scroll.mockRestore();
+});
+
+test.each([
+  ["?tab=data", "Data"],
+  ["?tab=data&setting=ollama", "Data"],
+  ["?tab=data&setting=nope", "Data"],
+  ["?tab=nope", "Appearance"],
+  ["?tab=nope&setting=backups", "Appearance"],
+])("%s opens %s at the top", async (search, name) => {
+  renderPage(search);
+  await findTab(name);
+  await settle();
+  expect(selected()).toBe(name);
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("shows no Error handling card", async () => {
+  renderSecurity();
 
   expect(await screen.findByRole("heading", { name: "Security" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Error handling" })).toBeNull();
@@ -29,7 +125,7 @@ const security = (keyringSaved: boolean, recoveryCodesLeft: number) =>
   backend.set("security_status", { state: "unlocked", keyringSaved, recoveryCodesLeft });
 
 test("shows that the key is in the keyring and how many recovery codes are left", async () => {
-  renderPage();
+  renderSecurity();
   expect(await screen.findByText("Key saved in your system keyring")).toBeTruthy();
   expect(valueOf("Recovery codes left")).toBe("8");
   expect(screen.queryByText(/recovery codes? left$/)).toBeNull();
@@ -37,7 +133,7 @@ test("shows that the key is in the keyring and how many recovery codes are left"
 
 test("says Zeni asks for the master password when the key isn't in the keyring", async () => {
   security(false, 8);
-  renderPage();
+  renderSecurity();
   expect(await screen.findByText(/Not in your keyring — Zeni asks for your master password/)).toBeTruthy();
 });
 
@@ -47,14 +143,14 @@ test.each([
   [0, "No recovery codes left"],
 ])("warns when %i recovery codes are left", async (left, title) => {
   security(true, left);
-  renderPage();
+  renderSecurity();
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText(title)).toBeTruthy();
   expect(valueOf("Recovery codes left")).toBe(String(left));
 });
 
 async function openRegenerate() {
-  renderPage();
+  renderSecurity();
   await screen.findByText("Key saved in your system keyring");
   fireEvent.click(screen.getByRole("button", { name: "Generate new recovery codes" }));
   const dialog = await screen.findByRole("alertdialog");
@@ -143,7 +239,7 @@ const staleField = () => screen.findByLabelText("Flag nicknames as stale after (
 const nicknamesCard = () => within(screen.getByRole("heading", { name: "Nicknames" }).closest<HTMLElement>("[data-slot=card]")!);
 
 test("shows the stale days setting and saves a new value", async () => {
-  renderPage();
+  renderData();
   const field = (await staleField()) as HTMLInputElement;
   expect(field.value).toBe("90");
   fireEvent.change(field, { target: { value: "30" } });
@@ -154,7 +250,7 @@ test("shows the stale days setting and saves a new value", async () => {
 });
 
 test.each(["0", "3651", "1.5", ""])("rejects %j inline without saving", async (value) => {
-  renderPage();
+  renderData();
   const field = await staleField();
   fireEvent.change(field, { target: { value } });
   fireEvent.click(nicknamesCard().getByRole("button", { name: "Save" }));
@@ -168,7 +264,7 @@ test.each(["0", "3651", "1.5", ""])("rejects %j inline without saving", async (v
 
 test("shows a backend validation error under the field and other errors in an alert", async () => {
   backend.fail("set_nickname_stale_days", invokeError).failOnce("set_nickname_stale_days", { kind: "Validation", message: "Stale days must be 1 to 3650." });
-  renderPage();
+  renderData();
   const field = await staleField();
   const save = nicknamesCard().getByRole("button", { name: "Save" });
   fireEvent.click(save);
@@ -183,7 +279,7 @@ test("shows a backend validation error under the field and other errors in an al
 
 test("marks Save busy while saving and ignores repeat presses", async () => {
   backend.on("set_nickname_stale_days", never);
-  renderPage();
+  renderData();
   await staleField();
   fireEvent.click(nicknamesCard().getByRole("button", { name: "Save" }));
   const busy = await nicknamesCard().findByRole("button", { name: "Saving…" });
@@ -193,7 +289,7 @@ test("marks Save busy while saving and ignores repeat presses", async () => {
 });
 
 test.each(["1", "3650"])("saves the boundary value %s", async (value) => {
-  renderPage();
+  renderData();
   fireEvent.change(await staleField(), { target: { value } });
   fireEvent.click(nicknamesCard().getByRole("button", { name: "Save" }));
   expect(await nicknamesCard().findByText("Saved.")).toBeTruthy();
@@ -202,7 +298,7 @@ test.each(["1", "3650"])("saves the boundary value %s", async (value) => {
 
 test("shows no stale days field or Save while the setting loads", async () => {
   backend.on("nickname_settings", never);
-  renderPage();
+  renderData();
   await screen.findByRole("heading", { name: "Nicknames" });
   expect(screen.queryByLabelText("Flag nicknames as stale after (days)")).toBeNull();
   expect(nicknamesCard().getByRole("status").textContent).toBe("Loading nickname settings…");
@@ -212,7 +308,7 @@ test("shows no stale days field or Save while the setting loads", async () => {
 test("shows an error when the stale days setting can't load, retries once while busy, then focuses the card", async () => {
   const retried = deferred<NicknameSettings>();
   backend.on("nickname_settings", () => retried.promise).failOnce("nickname_settings", invokeError);
-  renderPage();
+  renderData();
   expect((await screen.findByText("Couldn't load nickname settings")).closest("[role=alert]")).toBeTruthy();
   expect(screen.queryByLabelText("Flag nicknames as stale after (days)")).toBeNull();
 
@@ -236,7 +332,7 @@ test("shows an error when the stale days setting can't load, retries once while 
 
 test("remounts the nickname settings alert when a retry fails again", async () => {
   backend.fail("nickname_settings", invokeError);
-  renderPage();
+  renderData();
   const firstAlert = (await screen.findByText("Couldn't load nickname settings")).closest("[role=alert]");
   const retry = nicknamesCard().getByRole("button", { name: "Try again" });
   retry.focus();
