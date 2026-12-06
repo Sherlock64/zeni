@@ -95,6 +95,18 @@ pub async fn insert(
     Ok(id)
 }
 
+/// The id of the first account whose decrypted account number (and routing number, when
+/// given) equals `number`/`routing`, whitespace ignored.
+pub async fn find_by_number(
+    connection: &mut SqliteConnection,
+    key: &DataKey,
+    number: &str,
+    routing: Option<&str>,
+) -> Result<Option<i64>, AppError> {
+    let _ = (connection, key, number, routing);
+    todo!()
+}
+
 /// The plain-text fields of every account, by id. Works locked or unlocked.
 pub async fn list(state: &AppState) -> Result<Vec<Account>, AppError> {
     let pool: &SqlitePool = &security::pool(state)?;
@@ -310,6 +322,55 @@ mod tests {
         .fetch_one(&db.pool()))
         .unwrap();
         assert!(!blob.windows(8).any(|w| w == b"98765432"));
+    }
+
+    fn find(db: &TestDb, number: &str, routing: Option<&str>) -> Option<i64> {
+        let key = security::session_key(&db.state).unwrap();
+        let pool = db.pool();
+        run(async {
+            find_by_number(&mut pool.acquire().await.unwrap(), &key, number, routing).await
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn find_by_number_matches_decrypted_numbers_ignoring_spaces() {
+        let db = TestDb::unlocked("accounts-find-by-number");
+        let savings = run(add(&db.state, savings("Alex"))).unwrap();
+
+        assert_eq!(find(&db, "123456789012", None), Some(1));
+        assert_eq!(find(&db, " 1234 5678 9012 ", Some("011000015")), Some(1));
+        assert_eq!(find(&db, "98765432", None), Some(savings.id));
+        assert_eq!(find(&db, "98765432", Some("021 000 021")), Some(savings.id));
+
+        assert_eq!(find(&db, "98765432", Some("011000015")), None);
+        assert_eq!(find(&db, "5432", None), None);
+        assert_eq!(find(&db, "11112222", None), None);
+    }
+
+    #[test]
+    fn adding_existing_numbers_returns_that_account() {
+        let db = TestDb::unlocked("accounts-add-existing");
+        let again = NewAccount {
+            name: "Duplicate".into(),
+            kind: AccountKind::Savings,
+            ..sample_account()
+        };
+        let returned = run(add(&db.state, again)).unwrap();
+        assert_eq!(
+            (returned.id, returned.name.as_str(), returned.kind),
+            (1, "Checking", AccountKind::Checking)
+        );
+        assert_eq!(run(list(&db.state)).unwrap().len(), 1);
+
+        // Same account number at another bank is a different account.
+        let other_bank = NewAccount {
+            routing_number: "021000021".into(),
+            ..sample_account()
+        };
+        let added = run(add(&db.state, other_bank)).unwrap();
+        assert_ne!(added.id, 1);
+        assert_eq!(run(list(&db.state)).unwrap().len(), 2);
     }
 
     #[test]

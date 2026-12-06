@@ -8,6 +8,7 @@ import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildPreview } from "@/types/bindings/BuildPreview";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
 import type { Category } from "@/types/bindings/Category";
+import type { ChooseImportAccountRequest } from "@/types/bindings/ChooseImportAccountRequest";
 import type { CommitImportRequest } from "@/types/bindings/CommitImportRequest";
 import type { ContinueStartupRequest } from "@/types/bindings/ContinueStartupRequest";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
@@ -18,6 +19,7 @@ import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryReque
 import type { DeleteCsvLayoutRequest } from "@/types/bindings/DeleteCsvLayoutRequest";
 import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameRequest";
 import type { DeleteNicknameRuleRequest } from "@/types/bindings/DeleteNicknameRuleRequest";
+import type { ImportFileRequest } from "@/types/bindings/ImportFileRequest";
 import type { ImportRecord } from "@/types/bindings/ImportRecord";
 import type { ImportStep } from "@/types/bindings/ImportStep";
 import type { ImportSummary } from "@/types/bindings/ImportSummary";
@@ -119,7 +121,9 @@ export const updateAccount = (request: UpdateAccountRequest) => call<Account>("u
 export const accountDeleteCounts = (request: DeleteAccountRequest) => call<AccountDeleteCounts>("account_delete_counts", { request });
 export const deleteAccount = (request: DeleteAccountRequest) => call<null>("delete_account", { request });
 // Rust opens the file picker; null means the user cancelled it.
-export const importFile = () => call<ImportStep | null>("import_file");
+export const importFile = (request: ImportFileRequest) => call<ImportStep | null>("import_file", { request });
+export const chooseImportAccount = (request: ChooseImportAccountRequest) =>
+  call<ImportStep>("choose_import_account", { request });
 export const previewCsvMapping = (request: CsvMapping) =>
   call<CsvPreviewRow[]>("preview_csv_mapping", { request });
 export const saveCsvLayout = (request: SaveCsvLayoutRequest) => call<ImportStep>("save_csv_layout", { request });

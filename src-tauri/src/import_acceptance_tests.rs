@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::testkit::{TestDb, fixture_path, run};
+use crate::testkit::{TestDb, fixture_checking, fixture_path, fixture_savings, run};
 use crate::types::{
     AmountColumns, AppError, BalanceCheck, Cents, CommitImportRequest, CsvMapping, DateFormat,
     DeleteCsvLayoutRequest, FileBalanceCheck, ImportFormat, ImportReview, ImportStep,
@@ -43,6 +43,14 @@ impl std::ops::Deref for Db {
 /// A fresh database with one account.
 fn database(name: &str) -> Db {
     Db(TestDb::new(name))
+}
+
+/// An unlocked database with the fixtures' checking (id 1) and savings (id 2) accounts, so
+/// OFX/QFX files match their own account.
+fn fixture_accounts(name: &str) -> Db {
+    let db = Db(TestDb::unlocked_with(name, fixture_checking()));
+    assert_eq!(db.add_account(fixture_savings()), 2);
+    db
 }
 
 fn sample(file: &str) -> PathBuf {
@@ -133,8 +141,9 @@ fn csv_counts(summary: &ImportSummary) -> (u32, u32, u32, u32, FileBalanceCheck)
 }
 
 impl Db {
+    /// Imports the file at `path` with checking (account 1) picked.
     fn step_at(&self, path: &Path) -> Result<ImportStep, AppError> {
-        run(imports::import_path(&self.state, path))
+        run(imports::import_path(&self.state, path, Some(1)))
     }
 
     fn step(&self, file: &str) -> Result<ImportStep, AppError> {
@@ -454,7 +463,7 @@ fn no_fitid_rows_dedupe_only_against_earlier_imports() {
 /// The manual-testing samples in `samples/` (see its README) stay importable and consecutive.
 #[test]
 fn samples_import_as_consecutive_months() {
-    let db = database("samples");
+    let db = fixture_accounts("samples");
     let month = |file: &str| imported(db.step_at(&sample(file)).unwrap());
     use BalanceCheck::*;
     assert_eq!(
@@ -474,6 +483,58 @@ fn samples_import_as_consecutive_months() {
         csv_counts(&october),
         (27, 0, 1, 0, FileBalanceCheck::Passed)
     );
+    assert_eq!(october.account_id, 1);
+
+    // The savings month goes into savings although checking is picked.
+    let savings = month("savings-2026-08.ofx");
+    assert_eq!(savings.account_id, 2);
+    assert_eq!(outcome(&savings), (4, 0, Baseline, Some(220083), None));
+}
+
+/// AC10: the savings fixtures and sample carry the savings account's number (READMEs).
+#[test]
+fn savings_fixtures_read_their_account_ids() {
+    for path in [
+        fixture_path("savings-sgml.qfx"),
+        fixture_path("savings-xml.ofx"),
+        sample("savings-2026-08.ofx"),
+    ] {
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            ofx::account_id(&text).as_deref(),
+            Some("1111111111"),
+            "{}",
+            path.display()
+        );
+    }
+    let checking = std::fs::read_to_string(fixture_path("checking-sgml.qfx")).unwrap();
+    assert_eq!(ofx::account_id(&checking).as_deref(), Some("0000000000"));
+}
+
+/// AC10: the savings fixtures' expected results (tests/fixtures/README.md), beside checking.
+#[test]
+fn savings_fixtures_import_into_the_savings_account() {
+    let db = fixture_accounts("savings");
+    use BalanceCheck::*;
+    let checking = imported(db.step_at(&fixture_path("checking-sgml.qfx")).unwrap());
+    assert_eq!(checking.account_id, 1);
+    assert_eq!(outcome(&checking), (8, 0, Baseline, Some(245000), None));
+
+    let sgml = imported(db.step_at(&fixture_path("savings-sgml.qfx")).unwrap());
+    assert_eq!(sgml.account_id, 2);
+    assert_eq!(outcome(&sgml), (3, 0, Baseline, Some(150080), None));
+    let xml = imported(db.step_at(&fixture_path("savings-xml.ofx")).unwrap());
+    assert_eq!(xml.account_id, 2);
+    assert_eq!(outcome(&xml), (3, 0, Passed, Some(180173), Some(180173)));
+    let again = imported(db.step_at(&fixture_path("savings-sgml.qfx")).unwrap());
+    assert_eq!(outcome(&again), (0, 3, Passed, Some(150080), Some(150080)));
+
+    let by_account: Vec<(i64, i64)> = run(sqlx::query_as(
+        "SELECT account_id, COUNT(*) FROM raw_transactions GROUP BY account_id ORDER BY 1",
+    )
+    .fetch_all(&db.pool()))
+    .unwrap();
+    assert_eq!(by_account, [(1, 8), (2, 6)]);
 }
 
 /// V3.1 AC1: an unknown header needs a mapping; once saved, a file with the same header imports straight away.

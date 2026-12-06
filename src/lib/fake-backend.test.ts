@@ -1,4 +1,4 @@
-import { deleteCategory, listCategories, listNicknames, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
+import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
 
@@ -33,6 +33,16 @@ test("failOnce rejects once with the given error, then answers again", async () 
   await expect(unlock({ masterPassword: "x" })).rejects.toEqual({ kind: "WrongPassword", message: "That master password is incorrect." });
   await unlock({ masterPassword: FAKE_MASTER_PASSWORD });
   expect((await securityStatus()).state).toBe("unlocked");
+});
+
+test("adding an account with saved numbers returns that account and adds nothing", async () => {
+  const fields = { name: "Rainy day", kind: "savings", owner: "", bankName: "Second Bank" } as const;
+  const added = await addAccount({ ...fields, accountNumber: "98765432", routingNumber: "021000021" });
+  const count = (await listAccounts()).length;
+  expect(await addAccount({ ...fields, name: "Again", accountNumber: "9876 5432", routingNumber: "021 000 021" })).toEqual(added);
+  expect(await listAccounts()).toHaveLength(count);
+  const otherBank = await addAccount({ ...fields, accountNumber: "98765432", routingNumber: "011000015" });
+  expect(otherBank.id).not.toBe(added.id);
 });
 
 test("an unknown command rejects as an IPC failure", async () => {

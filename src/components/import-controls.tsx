@@ -51,7 +51,7 @@ export function ImportControls() {
   }
 
   const mutation = useMutation({
-    mutationFn: importFile,
+    mutationFn: () => importFile({ accountId: null }),
     onMutate: () => setCancelled(null),
     onSuccess: (result) => {
       // null means the picker was cancelled: leave everything as it was.

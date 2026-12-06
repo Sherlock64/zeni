@@ -1164,6 +1164,7 @@ mod tests {
         *fixture.state.pending_import.lock().unwrap() = Some(PendingImport {
             file_name: "dec.ofx".into(),
             step: PendingStep::Review {
+                account_id: 1,
                 format: ImportFormat::Ofx,
                 csv_layout_id: None,
                 statement: ParsedStatement {

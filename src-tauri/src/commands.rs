@@ -6,12 +6,12 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use crate::keyring::SecretService;
 use crate::types::{
     Account, AccountDeleteCounts, AccountNumbers, AppError, AppInfo, AppState, BackupFile,
-    BackupSettings, BuildPreview, BuildRequest, Category, CommitImportRequest,
-    ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow, DeleteAccountRequest,
-    DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
-    DeleteNicknameRuleRequest, ImportRecord, ImportStep, ImportSummary, JobStatus,
-    MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname, NicknameSettings,
-    OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
+    BackupSettings, BuildPreview, BuildRequest, Category, ChooseImportAccountRequest,
+    CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow,
+    DeleteAccountRequest, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
+    DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
+    JobStatus, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname,
+    NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
     ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
     RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
     SecurityStatus, SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
@@ -152,6 +152,7 @@ pub async fn reveal_account_numbers(
 pub async fn import_file(
     app: AppHandle,
     state: State<'_, AppState>,
+    request: ImportFileRequest,
 ) -> Result<Option<ImportStep>, AppError> {
     // Fails before showing the picker when the database is unavailable.
     security::pool(&state)?;
@@ -165,7 +166,17 @@ pub async fn import_file(
     let Some(path) = picked(show, unreadable).await? else {
         return Ok(None);
     };
-    imports::import_path(&state, &path).await.map(Some)
+    imports::import_path(&state, &path, request.account_id)
+        .await
+        .map(Some)
+}
+
+#[tauri::command]
+pub async fn choose_import_account(
+    state: State<'_, AppState>,
+    request: ChooseImportAccountRequest,
+) -> Result<ImportStep, AppError> {
+    imports::choose_import_account(&state, request).await
 }
 
 #[tauri::command]

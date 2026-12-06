@@ -15,6 +15,7 @@ import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 const summary: ImportSummary = {
   importId: 3,
   fileName: "checking-2026-10.qfx",
+  accountId: 1,
   format: "qfx",
   added: 12,
   duplicates: 1,
@@ -45,6 +46,13 @@ const record = (overrides: Partial<ImportRecord>): ImportRecord => ({
 
 beforeEach(() => backend.set("list_imports", []).set("list_csv_layouts", []));
 const renderControls = () => renderWithClient(<ImportControls />);
+// The mapping or review dialog, not the import dialog that opens them.
+const stepDialog = /^(Map the columns|Check possible duplicates)/;
+// Opens the import dialog and presses its Choose file button.
+async function chooseFile() {
+  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Choose file" }));
+}
 const history = () => (backend.get("list_imports") as ImportRecord[]).map((i) => i.fileName);
 const layouts = () => (backend.get("list_csv_layouts") as CsvLayout[]).map(({ name, mapping }) => ({ name, mapping }));
 
@@ -60,7 +68,7 @@ test.each([
 ] as const)("shows the import summary with a %s balance check", async (balanceCheck, overrides, text) => {
   backend.set("import_file", imported({ ...summary, ...overrides, balanceCheck }));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   await screen.findByText("Imported checking-2026-10.qfx");
   const status = screen.getByRole("status");
@@ -76,14 +84,14 @@ test("does nothing when the file picker is cancelled", async () => {
   backend.set("import_file", null);
   const release = backend.hold("import_file");
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   const pending = await screen.findByRole("button", { name: "Importing…" });
   expect(pending.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(pending);
   expect(screen.getByRole("button", { name: "Importing…" })).toBe(pending);
 
   release();
-  await screen.findByRole("button", { name: "Import file" });
+  await screen.findByRole("button", { name: "Choose file" });
   expect(screen.queryByText(/Imported/)).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(history()).toEqual([]);
@@ -110,7 +118,7 @@ test("an import shows up in the history and refreshes the rows around it", async
 
   // The import adds rows the model then answers.
   backend.set("unreviewed_count", 12);
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
   await waitFor(() => expect(screen.getByRole("status", { name: "Unreviewed" }).textContent).toBe("12"));
   fireEvent.click(screen.getByRole("button", { name: "Import history" }));
@@ -120,7 +128,7 @@ test("an import shows up in the history and refreshes the rows around it", async
 test("shows an import error with a next step", async () => {
   backend.fail("import_file", { kind: "Import", message: "Zeni only imports US dollar statements; this file is in EUR." });
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   const alert = within(await screen.findByRole("alert"));
   expect(alert.getByText("Couldn't import the file")).toBeTruthy();
@@ -136,11 +144,11 @@ test("shows an import error with a next step", async () => {
 test("a failed import clears the previous import's summary", async () => {
   backend.set("import_file", imported(summary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
 
   backend.fail("import_file", { kind: "Import", message: "Zeni only imports US dollar statements; this file is in EUR." });
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   const alert = within(await screen.findByRole("alert"));
   expect(screen.queryByText("Imported checking-2026-10.qfx")).toBeNull();
   fireEvent.click(alert.getByRole("button", { name: "Dismiss error" }));
@@ -212,7 +220,7 @@ test("shows an error when the import history fails to load", async () => {
 test("reverts an import after confirming and drops its summary", async () => {
   backend.set("import_file", imported(summary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
   fireEvent.click(screen.getByRole("button", { name: "Import history" }));
   fireEvent.click(await screen.findByRole("button", { name: "Revert checking-2026-10.qfx" }));
@@ -233,7 +241,7 @@ test("keeps the summary when a different import is reverted", async () => {
   backend.set("import_file", imported(summary));
   backend.set("list_imports", [record({ id: 2, fileName: "checking-2026-09.ofx" })]);
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
   fireEvent.click(screen.getByRole("button", { name: "Import history" }));
   fireEvent.click(await screen.findByRole("button", { name: "Revert checking-2026-09.ofx" }));
@@ -301,6 +309,7 @@ const review: ImportStep = {
   step: "review",
   data: {
     fileName: "checking-2026-10.csv",
+    accountId: 1,
     format: "csv",
     pairs: [
       {
@@ -331,7 +340,7 @@ const review: ImportStep = {
 test("shows the CSV additions in the summary", async () => {
   backend.set("import_file", imported(csvSummary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   await screen.findByText("Imported checking-2026-10.csv");
   const status = within(screen.getByRole("status"));
@@ -343,7 +352,7 @@ test("shows the CSV additions in the summary", async () => {
 test("flags a running balance mismatch and hides zero counts", async () => {
   backend.set("import_file", imported({ ...csvSummary, notPosted: 0, reviewSkipped: 0, fileBalanceCheck: "mismatch" }));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   await screen.findByText("Imported checking-2026-10.csv");
   const status = within(screen.getByRole("status"));
@@ -356,7 +365,7 @@ test("shows the categorize notice under the summary", async () => {
   const notice = "Imported. Categorizing didn't start: Ollama isn't running.";
   backend.set("import_file", imported({ ...summary, categorizeNotice: notice }));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   await screen.findByText("Imported checking-2026-10.qfx");
   expect(within(screen.getByRole("status")).getByText(notice)).toBeTruthy();
@@ -365,7 +374,7 @@ test("shows the categorize notice under the summary", async () => {
 test("shows no categorize notice when there is none", async () => {
   backend.set("import_file", imported(summary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   await screen.findByText("Imported checking-2026-10.qfx");
   expect(screen.queryByText(/Categorizing/)).toBeNull();
@@ -374,7 +383,7 @@ test("shows no categorize notice when there is none", async () => {
 test("hides the running balance line when it wasn't checked", async () => {
   backend.set("import_file", imported(summary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
   expect(screen.queryByText(/Running balance/)).toBeNull();
 });
@@ -385,7 +394,7 @@ test("maps a new CSV layout with guessed columns, previews it and imports", asyn
   backend.set("save_csv_layout", imported(csvSummary));
   const release = backend.hold("save_csv_layout");
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
   const dialog = within(await screen.findByRole("dialog", { name: "Map the columns of checking-2026-10.csv" }));
   // The guessed columns, by header name.
@@ -432,9 +441,9 @@ test("switching to debit and credit columns asks for them before previewing", as
   backend.set("import_file", { step: "needsMapping", data: { fileName: "card.csv", headers: ["Date", "Description", "Debit", "Credit"], rows: [] } });
   backend.set("preview_csv_mapping", [previewRow({})]);
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
-  const dialog = within(await screen.findByRole("dialog"));
+  const dialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   expect(dialog.getByRole("radio", { name: "Debit and credit columns" }).getAttribute("aria-checked")).toBe("true");
   expect(dialog.getByRole("combobox", { name: "Debit column" }).textContent).toBe("Debit");
   expect(dialog.getByRole("combobox", { name: "Credit column" }).textContent).toBe("Credit");
@@ -452,9 +461,9 @@ test("keeps the mapping dialog open when saving fails", async () => {
   backend.set("preview_csv_mapping", [previewRow({})]);
   backend.fail("save_csv_layout", { kind: "Import", message: "Line 7: Amount 0.00500 isn't a whole number of cents." });
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
 
-  const dialog = within(await screen.findByRole("dialog"));
+  const dialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   fireEvent.change(dialog.getByRole("textbox", { name: "Layout name" }), { target: { value: "Example Bank" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save and import" }));
   const alert = within(await dialog.findByRole("alert"));
@@ -469,8 +478,8 @@ test("shows a preview error in the mapping dialog", async () => {
   backend.set("import_file", needsMapping);
   backend.fail("preview_csv_mapping", { kind: "Validation", message: "A column can hold only one field." });
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const alert = within(await within(await screen.findByRole("dialog")).findByRole("alert"));
+  await chooseFile();
+  const alert = within(await within(await screen.findByRole("dialog", { name: stepDialog })).findByRole("alert"));
   expect(alert.getByText("Couldn't preview the mapping")).toBeTruthy();
 });
 
@@ -478,8 +487,8 @@ test("cancelling the mapping dialog stores nothing", async () => {
   backend.set("import_file", needsMapping);
   backend.set("preview_csv_mapping", []);
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const dialog = within(await screen.findByRole("dialog"));
+  await chooseFile();
+  const dialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   expect(await dialog.findByText("This file has no rows to preview.")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 
@@ -495,8 +504,8 @@ test("maps a layout, then reviews possible duplicates and imports the answers", 
   backend.set("save_csv_layout", review);
   const release = backend.hold("commit_import");
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const mappingDialog = within(await screen.findByRole("dialog"));
+  await chooseFile();
+  const mappingDialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   fireEvent.change(mappingDialog.getByRole("textbox", { name: "Layout name" }), { target: { value: "Example Bank" } });
   fireEvent.click(mappingDialog.getByRole("button", { name: "Save and import" }));
 
@@ -542,7 +551,7 @@ test("keeps the review dialog open when the commit fails", async () => {
   backend.set("import_file", { ...review, data: { ...review.data, pairs: [review.data.pairs[0]] } } as ImportStep);
   backend.fail("commit_import", { kind: "NotFound", message: "There is no import waiting. Choose the file again." });
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   const dialog = within(await screen.findByRole("dialog", { name: "Check possible duplicates" }));
   fireEvent.click(dialog.getByRole("radio", { name: "No (import it)" }));
   fireEvent.click(dialog.getByRole("button", { name: "Confirm and import" }));
@@ -554,7 +563,7 @@ test("cancelling the review stores nothing", async () => {
   backend.set("import_file", review);
   const release = backend.hold("cancel_import");
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   const dialog = within(await screen.findByRole("dialog", { name: "Check possible duplicates" }));
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   const cancelling = await dialog.findByRole("button", { name: "Cancelling…" });
@@ -577,8 +586,8 @@ test.each([
   backend.set("preview_csv_mapping", [previewRow({})]);
   backend.set("save_csv_layout", imported(csvSummary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const dialog = await screen.findByRole("dialog");
+  await chooseFile();
+  const dialog = await screen.findByRole("dialog", { name: stepDialog });
   if (action === "saving") {
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "Example Bank" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save and import" }));
@@ -594,8 +603,8 @@ test("changing a column previews the new mapping", async () => {
   // The preview shows which column the memo comes from.
   backend.on("preview_csv_mapping", (mapping: CsvMapping) => [previewRow({ memo: `From column ${mapping.memo}` })]);
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const dialog = within(await screen.findByRole("dialog"));
+  await chooseFile();
+  const dialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   expect(await dialog.findByText("From column 12")).toBeTruthy();
 
   const memo = dialog.getByRole("combobox", { name: "Memo" });
@@ -612,8 +621,8 @@ test("shows the preview loading state until the preview arrives", async () => {
   backend.set("preview_csv_mapping", [previewRow({})]);
   const release = backend.hold("preview_csv_mapping");
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  const dialog = within(await screen.findByRole("dialog"));
+  await chooseFile();
+  const dialog = within(await screen.findByRole("dialog", { name: stepDialog }));
   await settle();
 
   const section = dialog.getByRole("region", { name: "Preview" });
@@ -630,8 +639,8 @@ test("a failed cancel closes the dialog and shows the error", async () => {
   backend.set("import_file", review);
   backend.fail("cancel_import", { kind: "Database", message: "disk I/O error" });
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await chooseFile();
+  fireEvent.click(within(await screen.findByRole("dialog", { name: stepDialog })).getByRole("button", { name: "Cancel" }));
 
   const alert = within(await screen.findByRole("alert"));
   expect(alert.getByText("Couldn't cancel the import")).toBeTruthy();
@@ -647,11 +656,11 @@ test("a failed cancel closes the dialog and shows the error", async () => {
 test("cancelling clears the previous summary and the notice can be dismissed", async () => {
   backend.set("import_file", imported(summary));
   renderControls();
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
   backend.set("import_file", review);
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await chooseFile();
+  fireEvent.click(within(await screen.findByRole("dialog", { name: stepDialog })).getByRole("button", { name: "Cancel" }));
 
   expect(await screen.findByText("Cancelled importing checking-2026-10.csv")).toBeTruthy();
   expect(screen.getByText("Nothing was stored.")).toBeTruthy();
@@ -688,7 +697,18 @@ test("shows the after-import run in the banner once the import commits", async (
   // The commit starts categorizing the new rows.
   backend.set("job_status", { running: { kind: "afterImport", label: "Categorizing new rows", done: 0, total: 12 }, last: null });
 
-  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  await chooseFile();
   expect(await screen.findByText("Categorizing 0 of 12")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+});
+
+test("import_history_shows_each_imports_account", async () => {
+  backend.set("list_imports", [record({ id: 2, fileName: "savings-2026-08.ofx", accountId: 2 }), record({ id: 1 })]);
+  renderControls();
+  fireEvent.click(screen.getByRole("button", { name: "Import history" }));
+
+  const items = await within(await screen.findByRole("dialog", { name: "Import history" })).findAllByRole("listitem");
+  await waitFor(() => expect(items[0].textContent).toContain("Joint savings"));
+  expect(items[0].textContent).not.toContain("Checking");
+  expect(items[1].textContent).toContain("Checking");
 });
