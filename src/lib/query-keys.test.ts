@@ -5,7 +5,6 @@ import type { QueryChange } from "@/types/ui";
 
 const { invalidate, LEDGER_KEY: _ledger, OLLAMA_KEY: _ollama, ...leaves } = keys;
 
-// Seeds one cached query per key (and a parameterised transactions page), invalidates, and lists what went stale.
 async function staleAfter(change: QueryChange) {
   const client = new QueryClient();
   const seeded = { ...leaves, TRANSACTIONS_PAGE: [...keys.TRANSACTIONS_KEY, { page: 2 }] };
@@ -28,7 +27,6 @@ const LEDGER = [
 ];
 
 test.each<[QueryChange, string[]]>([
-  // Fixed: deleting a category used to skip the review groups (and the unreviewed count).
   ["accounts", ["ACCOUNTS_KEY"]],
   ["accountDelete", [...LEDGER, "ACCOUNTS_KEY", "BACKUPS_KEY", "IMPORTS_KEY"].sort()],
   ["category", LEDGER],

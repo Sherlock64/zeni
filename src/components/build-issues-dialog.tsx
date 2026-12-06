@@ -12,15 +12,11 @@ import type { BuildPreview } from "@/types/bindings/BuildPreview";
 import type { ModelBuild } from "@/types/bindings/ModelBuild";
 import type { BuildIssue, BuildIssuesDialogProps } from "@/types/ui";
 
-/** The active build holds more examples than Ollama's window fits, and the override is off. */
 export const tooLarge = (build: ModelBuild, preview: BuildPreview | undefined, allowOverWindow: boolean) =>
-  // Only the active build: the preview's window is the current base model's, not an older build's.
   Boolean(build.active && preview && !allowOverWindow && build.exampleCount > preview.fit);
 
-/** What's wrong with a build: the active one too large for the window (unless the override is on), or out of date. */
 export function buildIssues(build: ModelBuild, preview: BuildPreview | undefined, allowOverWindow: boolean): BuildIssue[] {
   const issues: BuildIssue[] = [];
-  // A build made before 7.2 may hold more examples than the window, which stalls categorizing.
   if (preview && tooLarge(build, preview, allowOverWindow))
     issues.push({
       title: "Larger than Ollama's window",
@@ -34,7 +30,6 @@ export function buildIssues(build: ModelBuild, preview: BuildPreview | undefined
   return issues;
 }
 
-/** A warning pill on a build's row that opens a dialog detailing each issue. */
 export function BuildIssuesDialog({ name, active, issues }: BuildIssuesDialogProps) {
   const count = issues.length === 1 ? "1 issue" : `${issues.length} issues`;
   return (

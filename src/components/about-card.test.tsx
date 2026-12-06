@@ -169,7 +169,6 @@ test("shows a spinner while a launch check runs and polls until it ends", async 
     backend.set("update_status", upToDate);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     await lastCheck("Up to date (Nov 15, 2026)");
-    // Done, so it stops polling: a later status stays unseen.
     backend.set("update_status", { ...upToDate, last: null });
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(valueOf("Last check")).toBe("Up to date (Nov 15, 2026)");

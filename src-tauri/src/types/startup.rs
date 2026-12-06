@@ -21,16 +21,12 @@ pub enum StartupStatus {
     },
 }
 
-/// Why `startup::prepare` returned no database (Rust only).
 #[derive(Debug)]
 pub enum StartupProblem {
-    /// One of the two blocking states the UI explains.
     Blocked(StartupStatus),
-    /// The database couldn't open; the text goes to `AppState.db`.
     Failed(String),
 }
 
-/// Managed Tauri state beside `AppState` (Rust only): `Some` while startup is blocked.
 #[derive(Default)]
 pub struct Startup(pub std::sync::Mutex<Option<StartupStatus>>);
 

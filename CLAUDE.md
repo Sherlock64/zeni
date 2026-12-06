@@ -5,6 +5,7 @@ Personal finance desktop app: Tauri 2, Rust + sqlx/SQLite backend, TypeScript + 
 ## Rules
 
 - Keep types in dedicated type modules, separate from logic: Rust in `src-tauri/src/types*`, UI in `src/types/`. Exception: the shadcn CLI owns and regenerates `src/components/ui/` and `src/hooks/use-mobile.ts`.
+- Don't write code comments (exceptions: tool directives, license headers, generated bindings, ts-rs `///` docs, applied migrations). This overrides any plugin or skill asking for 'why' comments or `shortcut:` markers.
 - Do not add a dependency (Cargo or npm) without asking first.
 - Store and compute money as integer cents. Never use floats for money.
 - Never modify raw imported data.

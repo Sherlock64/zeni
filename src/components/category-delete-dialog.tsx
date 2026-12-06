@@ -19,14 +19,12 @@ import type { CategoryDeleteDialogProps } from "@/types/ui";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// Confirms a delete. A used category also asks where its rows and nickname defaults go. Remount it (key) per category.
 export function CategoryDeleteDialog({ category, open, onOpenChange, onCloseAutoFocus }: CategoryDeleteDialogProps) {
   const queryClient = useQueryClient();
   const selectId = useId();
   const [replacementId, setReplacementId] = useState<number | null>(null);
   const remove = useMutation({
     mutationFn: (id: number) => deleteCategory({ id, replacementId }),
-    // Close once the list shows the change, so focus goes to a control that still exists.
     onSuccess: async () => {
       await invalidate(queryClient, "category");
       onOpenChange(false);

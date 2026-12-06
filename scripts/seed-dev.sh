@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Writes a deterministic fake OFX 2.x file of 1,200 transactions (about three years, all before today, invented
-# merchants) for the verifier to import through the app. Same bytes on every run.
-# Usage: scripts/seed-dev.sh [out.ofx]   (default snapshots/seed-dev.ofx)
 set -euo pipefail
 out=${1:-snapshots/seed-dev.ofx}
 mkdir -p "$(dirname "$out")"
-# Dates are computed by hand (fake 28-day months from 2024-01) so the output never depends on awk's strftime.
 awk 'BEGIN {
   n = 1200; seed = 12345; split("CORNER GROCERY #112|QUICKFUEL #0412|BEAN THERE CAFE|SHOPMART*ORDER 7741|FITLIFE GYM|STREAMBOX|NORTHWIND UTILITIES|PIZZA PLANET|BOOKNOOK|GREEN LEAF MARKET", m, "|")
   print "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>"
@@ -16,7 +12,7 @@ awk 'BEGIN {
   bal = 500000
   for (i = 1; i <= n; i++) {
     seed = (seed * 1103515245 + 12345) % 2147483648
-    d = int((i - 1) * 1080 / n)                      # 0..1079 fake days
+    d = int((i - 1) * 1080 / n)
     date = sprintf("%04d%02d%02d", 2023 + int(d / 336), 1 + int(d % 336 / 28), 1 + d % 28)
     if (i % 40 == 0) { amt = 210000; name = "ACME PAYROLL"; type = "CREDIT" }
     else { amt = -(100 + int(seed / 65536) % 9000); name = m[1 + seed % 10]; type = "POS" }

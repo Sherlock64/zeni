@@ -53,7 +53,6 @@ export function AboutCard() {
   const checking = check.isPending || Boolean(update.data?.checking);
   const checksEnabled = toggle.isPending ? toggle.variables.enabled : update.data?.checksEnabled;
 
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const infoError = info.error ?? retriedError;
 
@@ -64,7 +63,6 @@ export function AboutCard() {
     if (update.isFetching || !update.error) return;
     setRetriedUpdateError(update.error);
     const result = await update.refetch();
-    // The retry button unmounts on success, so focus moves to the switch that replaces it once it mounts.
     focusSwitchOnMount.current = result.isSuccess;
     setRetriedUpdateError(null);
   }
@@ -81,7 +79,6 @@ export function AboutCard() {
     setRetriedError(info.error);
     const result = await info.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the loaded section.
     if (result.isSuccess) aboutHeading.current?.focus();
   }
 
@@ -96,15 +93,12 @@ export function AboutCard() {
         <CardDescription>Version, update checks and storage details of this installation.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-6">
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="sr-only">
           {infoStatus()}
         </p>
         {infoError ? (
           <div className="flex flex-col items-start gap-3">
-            {/* A new key remounts the alert, so a repeat failure is announced again. */}
             <CommandErrorAlert key={info.errorUpdatedAt} title="Couldn't load app info" error={infoError} />
-            {/* aria-disabled instead of disabled keeps keyboard focus on the button while busy. */}
             <Button variant="outline" onClick={retryInfo} aria-disabled={info.isFetching}>
               Try again
             </Button>
@@ -161,7 +155,6 @@ export function AboutCard() {
             </div>
             <dl aria-busy={update.isPending} className="grid grid-cols-[10rem_1fr] items-center gap-x-8 gap-y-3">
               <InfoRow label="Last check" loading={update.isPending}>
-                {/* Live, so the result of Check now is announced. */}
                 <span aria-live="polite">{checking ? "Checking…" : resultText(update.data?.last ?? null)}</span>
               </InfoRow>
             </dl>

@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# /ticket check: wraps scripts/check.sh and prints a short pass/fail.
-# Usage: check.sh task [scripts/check.sh task args]   (no args: targets from git diff origin/main)
-#        check.sh integration [args]
 set -uo pipefail
 root=$(git rev-parse --show-toplevel) && cd "$root" || exit 2
 mode=${1:-}; shift || true
 [[ $mode == task || $mode == integration ]] || { echo "usage: $0 task|integration [args]" >&2; exit 2; }
 
-# Test filters for the changed files: Rust module path, or the TS file path without extension.
 targets() {
   local f m
   { git diff origin/main --name-only; git ls-files --others --exclude-standard; } | sort -u | while read -r f; do

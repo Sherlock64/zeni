@@ -16,12 +16,10 @@ export const accountKindLabels: Record<AccountKind, string> = { checking: "Check
 
 const blank = { name: "", kind: "checking" as AccountKind, owner: "", bankName: "", accountNumber: "", routingNumber: "" };
 
-// Add an account, or edit the one passed in. Account and routing numbers can only be entered when adding.
 export function AccountDialog({ editing, open, onOpenChange, onCloseAutoFocus, ...form }: AccountDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
-        {/* Mounted only while open, so each opening starts from the account's current values. */}
         {open && <AccountForm editing={editing} onOpenChange={onOpenChange} {...form} />}
       </DialogContent>
     </Dialog>
@@ -34,7 +32,6 @@ function AccountForm({ editing, onOpenChange, initial, onSaved }: Omit<AccountDi
   const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState(editing ? { ...blank, ...editing } : { ...blank, ...initial });
   const [submitted, setSubmitted] = useState(false);
-  // Carries account and routing numbers when adding, so it keeps no copy once done.
   const save = useMutation({
     mutationFn: () =>
       editing

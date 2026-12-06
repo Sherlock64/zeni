@@ -1,5 +1,3 @@
-//! Ollama settings, status, model download and the HTTP client the categorize and build jobs use.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
@@ -25,16 +23,12 @@ const DEFAULT_PORT: u16 = 11434;
 const DEFAULT_EXAMPLES: u32 = 5;
 const DEFAULT_WINDOW: u32 = 4096;
 const MAX_EXAMPLES: u32 = 20;
-/// Longest NDJSON line and largest unstreamed body read from Ollama.
 const MAX_LINE: usize = 1 << 20;
 const MAX_BODY: usize = 8 << 20;
-/// What a chat request that runs out of time returns; categorize stops on it without a retry.
 pub const CHAT_TIMEOUT: &str =
     "Ollama didn't answer within 2 minutes. Restart Ollama and try again.";
-// Tests can't wait two minutes for a stub that never answers.
 const CHAT_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 120 });
 
-/// Name, download size in bytes and note, in the order the UI shows them.
 const RECOMMENDED: [(&str, u64, &str); 3] = [
     (
         "phi4-mini",
@@ -53,14 +47,12 @@ const RECOMMENDED: [(&str, u64, &str); 3] = [
     ),
 ];
 
-/// Ollama names a model without a tag `<name>:latest`.
 fn same_model(a: &str, b: &str) -> bool {
     let bare = |name: &str| name.strip_suffix(":latest").unwrap_or(name).to_string();
     bare(a) == bare(b)
 }
 
 async fn load_settings(pool: &SqlitePool) -> Result<OllamaSettings, AppError> {
-    // A missing or corrupt value falls back to the default on purpose, so Settings still loads.
     Ok(OllamaSettings {
         port: meta(pool, PORT_KEY)
             .await?
@@ -78,7 +70,6 @@ async fn load_settings(pool: &SqlitePool) -> Result<OllamaSettings, AppError> {
     })
 }
 
-/// Stores the base model and deactivates the active build, so the base model is used.
 async fn save_base_model(pool: &SqlitePool, name: &str) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
     sqlx::query("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)")
@@ -109,7 +100,6 @@ pub async fn set_port(
     load_settings(&pool).await
 }
 
-/// Picks an installed model and deactivates the active build.
 pub async fn set_base_model(
     state: &AppState,
     request: SetBaseModelRequest,
@@ -167,7 +157,6 @@ pub async fn set_examples_per_category(
     load_settings(&pool).await
 }
 
-/// Never fails for an unreachable Ollama: that is `reachable: false`.
 pub async fn status(state: &AppState) -> Result<OllamaStatus, AppError> {
     status_with(state, Ollama::at).await
 }
@@ -198,7 +187,6 @@ async fn status_with<C: OllamaClient>(
     })
 }
 
-/// Starts the `Download` job for a recommended model.
 pub async fn start_download(
     state: &AppState,
     request: StartModelDownloadRequest,
@@ -238,13 +226,10 @@ async fn start_download_with<C: OllamaClient>(
     )
 }
 
-/// The local Ollama's API; `Ollama` is the real one, tests use a fake.
 pub trait OllamaClient: Send + Sync + 'static {
     fn version(&self) -> impl Future<Output = Result<String, AppError>> + Send;
     fn installed(&self) -> impl Future<Output = Result<Vec<InstalledModel>, AppError>> + Send;
-    /// The model's context window in tokens.
     fn context_window(&self, model: &str) -> impl Future<Output = Result<u32, AppError>> + Send;
-    /// One unstreamed chat answered in the shape of `schema`; returns the message content.
     fn chat(
         &self,
         model: &str,
@@ -252,20 +237,16 @@ pub trait OllamaClient: Send + Sync + 'static {
         user: &str,
         schema: Value,
     ) -> impl Future<Output = Result<String, AppError>> + Send;
-    /// Creates a model, returning when Ollama reports success or the job is cancelled.
     fn create(
         &self,
         body: &Value,
         ctx: &JobCtx,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
-    /// A model that is already gone is ok.
     fn delete_model(&self, name: &str) -> impl Future<Output = Result<(), AppError>> + Send;
-    /// Downloads a model; `false` when cancelled before it completed.
     fn pull(&self, name: &str, ctx: &JobCtx)
     -> impl Future<Output = Result<bool, AppError>> + Send;
 }
 
-/// The client for the `ollama_port` setting, made by `connect` (`Ollama::at` outside tests).
 pub(crate) async fn client<C: OllamaClient>(
     pool: &SqlitePool,
     connect: impl FnOnce(u16) -> C,
@@ -273,7 +254,6 @@ pub(crate) async fn client<C: OllamaClient>(
     Ok(connect(load_settings(pool).await?.port))
 }
 
-/// What every call returns when nothing listens on the port.
 pub(crate) fn not_running(port: u16) -> AppError {
     AppError::Ollama(format!(
         "Ollama isn't running on port {port}. Start it with `ollama serve`."
@@ -286,20 +266,16 @@ impl Ollama {
     }
 
     fn url(&self, path: &str) -> String {
-        // Loopback only: there is no host setting anywhere.
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 
-    /// `timeout` bounds the whole request; streams set a per-read timeout instead.
     fn client(&self, timeout: Option<Duration>) -> Result<reqwest::Client, AppError> {
         let builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            // A system proxy would send row data off this machine; reqwest does not skip loopback.
             .no_proxy()
             .connect_timeout(Duration::from_secs(2));
         let builder = match timeout {
             Some(timeout) => builder.timeout(timeout),
-            // A stalled stream must still end, so a cancel or app exit is seen.
             None => builder.read_timeout(Duration::from_secs(30)),
         };
         builder.build().map_err(|error| self.error(error))
@@ -313,7 +289,6 @@ impl Ollama {
         }
     }
 
-    /// The response, or Ollama's `{"error": ...}` for a non-2xx status.
     async fn check(&self, response: reqwest::Response) -> Result<reqwest::Response, AppError> {
         let status = response.status();
         if status.is_success() {
@@ -327,7 +302,6 @@ impl Ollama {
         Err(AppError::Ollama(format!("Ollama said: {message}")))
     }
 
-    /// The whole body as JSON, refused past `MAX_BODY`.
     async fn json(&self, mut response: reqwest::Response) -> Result<Value, AppError> {
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|error| self.error(error))? {
@@ -352,8 +326,6 @@ impl Ollama {
         self.json(self.check(response).await?).await
     }
 
-    /// Posts `body` and reads the NDJSON reply line by line until `{"status": "success"}`.
-    /// `Ok(false)` when cancelled first; an `{"error": ...}` line is an error.
     async fn stream(
         &self,
         path: &str,
@@ -434,7 +406,6 @@ impl OllamaClient for Ollama {
             .collect())
     }
 
-    /// The model's `num_ctx` parameter from `/api/show`, else Ollama's default 4096.
     async fn context_window(&self, model: &str) -> Result<u32, AppError> {
         let response = self
             .client(Some(Duration::from_secs(10)))?
@@ -457,7 +428,6 @@ impl OllamaClient for Ollama {
             .unwrap_or(DEFAULT_WINDOW))
     }
 
-    /// `/api/chat` with `format = schema`; returns the message content.
     async fn chat(
         &self,
         model: &str,
@@ -481,7 +451,6 @@ impl OllamaClient for Ollama {
             .json(&body)
             .send()
             .await
-            // An unstreamed reply arrives whole once the answer is done, so a hang ends here.
             .map_err(|error| {
                 if error.is_timeout() {
                     AppError::Ollama(CHAT_TIMEOUT.into())
@@ -496,13 +465,11 @@ impl OllamaClient for Ollama {
             .ok_or_else(|| AppError::Ollama("Ollama said: no message in its reply.".into()))
     }
 
-    /// Streamed `/api/create`.
     async fn create(&self, body: &Value, ctx: &JobCtx) -> Result<(), AppError> {
         self.stream("/api/create", body, ctx, |_| {}).await?;
         Ok(())
     }
 
-    /// `/api/delete`; a 404 is ok.
     async fn delete_model(&self, name: &str) -> Result<(), AppError> {
         let response = self
             .client(Some(Duration::from_secs(30)))?
@@ -518,9 +485,7 @@ impl OllamaClient for Ollama {
         Ok(())
     }
 
-    /// Streamed `/api/pull`; `false` when cancelled before it completed.
     async fn pull(&self, name: &str, ctx: &JobCtx) -> Result<bool, AppError> {
-        // Each layer reports its own completed/total; the job shows their sums.
         let mut layers: HashMap<String, (u64, u64)> = HashMap::new();
         self.stream(
             "/api/pull",
@@ -548,7 +513,6 @@ mod tests {
     use super::*;
     use crate::testkit::{FakeOllama, TestDb, missing_db, run};
 
-    /// The kit's database, with this module's helpers.
     pub(super) struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -756,7 +720,6 @@ mod tests {
         );
         assert_eq!(f.active_builds(), 1);
 
-        // `phi4-mini` is installed as `phi4-mini:latest`; `llama3:8b` is not `llama3`.
         let saved = run(set_base_model_with(
             &f.state,
             SetBaseModelRequest {
@@ -946,7 +909,6 @@ mod tests {
     }
 }
 
-/// `Ollama` itself, against one local HTTP stub.
 #[cfg(test)]
 mod adapter_tests {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -971,8 +933,6 @@ mod adapter_tests {
         }
     }
 
-    /// What the stub answers: a status, NDJSON lines (written one at a time), and whether to keep
-    /// repeating the last line, or to go silent with the connection open, until the client hangs up.
     struct Reply {
         status: u16,
         lines: Vec<String>,
@@ -989,7 +949,6 @@ mod adapter_tests {
         }
     }
 
-    /// A tiny HTTP/1.1 server on 127.0.0.1 standing in for Ollama. Records `(method path, body)`.
     struct Stub {
         port: u16,
         requests: Arc<Mutex<Vec<(String, Value)>>>,
@@ -1042,7 +1001,6 @@ mod adapter_tests {
         seen.lock()
             .unwrap()
             .push((target, serde_json::from_slice(&body).unwrap_or(Value::Null)));
-        // No Content-Length: the body ends when the connection closes.
         let head = format!(
             "HTTP/1.1 {} X\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
             reply.status
@@ -1056,7 +1014,6 @@ mod adapter_tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         if reply.silent {
-            // Blocks until the client hangs up.
             let _ = reader.read(&mut [0; 1]);
             return;
         }
@@ -1064,13 +1021,11 @@ mod adapter_tests {
             return;
         }
         let last = reply.lines.last().unwrap();
-        // Until the client hangs up.
         while stream.write_all(format!("{last}\n").as_bytes()).is_ok() {
             std::thread::sleep(Duration::from_millis(10));
         }
     }
 
-    /// A port nothing listens on.
     fn closed_port() -> u16 {
         TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -1163,7 +1118,6 @@ mod adapter_tests {
             assert!(Instant::now() < deadline, "no progress");
             std::thread::sleep(Duration::from_millis(5));
         }
-        // The stub now sends nothing; only the cancel signal can end the 30 s read wait.
         let cancelled = Instant::now();
         jobs::cancel(&f.state.jobs);
         let last = wait_until_idle(&f).last.unwrap();
@@ -1370,7 +1324,6 @@ mod adapter_tests {
 
     #[test]
     fn a_chat_ollama_never_answers_times_out_with_the_restart_hint() {
-        // Accepts the connection and never replies.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let ollama = Ollama {
             port: listener.local_addr().unwrap().port(),
@@ -1385,8 +1338,6 @@ mod adapter_tests {
         );
     }
 
-    /// The child re-runs only this test with proxy variables set, since changing the
-    /// environment in-process races other tests' reads.
     #[test]
     fn a_proxy_in_the_environment_is_never_used() {
         if std::env::var_os("ZENI_PROXY_CHILD").is_some() {
@@ -1446,7 +1397,6 @@ mod adapter_tests {
 
     #[test]
     fn a_body_of_exactly_the_limit_is_read() {
-        // `{"version":""}` and the newline the stub adds are 15 bytes.
         let version = "x".repeat(MAX_BODY - 15);
         let expected = version.clone();
         let server = stub(move |_| reply(200, &[json!({ "version": version })]));

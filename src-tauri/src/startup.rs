@@ -1,5 +1,3 @@
-//! Startup: newer-data and pre-update backup checks around migrating `zeni.db`.
-
 use std::path::Path;
 use std::sync::PoisonError;
 
@@ -11,7 +9,6 @@ use crate::types::{
 };
 use crate::{backup, db, version};
 
-/// Opens `zeni.db` in `data_dir`, taking a pre-update backup before migrating older data.
 pub async fn prepare(
     data_dir: &Path,
     allow_without_backup: bool,
@@ -19,7 +16,6 @@ pub async fn prepare(
     prepare_as(data_dir, allow_without_backup, version::APP_VERSION).await
 }
 
-/// `prepare` for app version `app`, so tests can play other versions.
 async fn prepare_as(
     data_dir: &Path,
     allow_without_backup: bool,
@@ -44,7 +40,6 @@ async fn check_and_migrate(
 ) -> Result<(), StartupProblem> {
     let failed = |error: AppError| StartupProblem::Failed(db::open_failed(path, error));
     let app_version = version::parse(app);
-    // No migrations table: a new (or never migrated) file, so there is nothing to back up.
     let fresh: bool = sqlx::query_scalar(
         "SELECT NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations')",
     )
@@ -66,7 +61,6 @@ async fn check_and_migrate(
                 version: last,
             }));
         }
-        // An unreadable last run version counts as older: backing up is the safe side.
         if last_parsed.is_none() || last_parsed < app_version {
             if !allow_without_backup {
                 back_up_before_migrating(pool, path).await?;
@@ -75,7 +69,6 @@ async fn check_and_migrate(
         }
     }
     db::migrate(pool).await.map_err(failed)?;
-    // Notes first: a crash before the version write just repeats the upgrade next launch.
     if let Some(since) = since {
         db::set_meta(pool, "release_notes_since", &since)
             .await
@@ -87,7 +80,6 @@ async fn check_and_migrate(
     Ok(())
 }
 
-/// True when the data was last run by a newer app or has migrations this app doesn't know.
 async fn blocked_by_newer_data(
     pool: &SqlitePool,
     last: Option<(u64, u64, u64)>,
@@ -103,9 +95,7 @@ async fn blocked_by_newer_data(
     Ok(unknown || last > app)
 }
 
-/// Takes the `pre-update` backup; a failure blocks startup with its reason.
 async fn back_up_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), StartupProblem> {
-    // Runs before the `AppState` exists, so it names the system clock itself.
     backup::pre_update(pool, path, &SystemClock)
         .await
         .map_err(|error| {
@@ -116,7 +106,6 @@ async fn back_up_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), 
     Ok(())
 }
 
-/// The `AppState.db` value and the blocked status `prepare`'s result leads to.
 pub fn outcome(
     prepared: Result<Database, StartupProblem>,
 ) -> (Result<Database, String>, Option<StartupStatus>) {
@@ -127,7 +116,6 @@ pub fn outcome(
     }
 }
 
-/// The blocked status, or `Ready`.
 pub fn current(startup: &Startup) -> StartupStatus {
     startup
         .0
@@ -137,8 +125,6 @@ pub fn current(startup: &Startup) -> StartupStatus {
         .unwrap_or(StartupStatus::Ready)
 }
 
-/// Retries `prepare` after a failed pre-update backup and stores the outcome in `state` and
-/// `startup`.
 pub async fn continue_prepare(
     state: &AppState,
     startup: &Startup,
@@ -154,7 +140,6 @@ pub async fn continue_prepare(
     let result = match (&db, &blocked) {
         (Ok(_), _) => Ok(StartupStatus::Ready),
         (Err(_), Some(status)) => Ok(status.clone()),
-        // Stays blocked, so the user can retry.
         (Err(error), None) => Err(AppError::Database(error.clone())),
     };
     *state.db.write().unwrap_or_else(PoisonError::into_inner) = db;
@@ -164,7 +149,6 @@ pub async fn continue_prepare(
     result
 }
 
-/// The one-line text `AppState.db` holds while startup is blocked.
 fn blocked_text(status: &StartupStatus) -> String {
     match status {
         StartupStatus::Ready => "Zeni is starting.".into(),
@@ -208,7 +192,6 @@ mod tests {
         fn db_path(&self) -> PathBuf {
             self.0.join("zeni.db")
         }
-        /// A database from an older Zeni: every migration but the newest, no last run version.
         fn older_schema(&self) {
             let mut migrator = sqlx::migrate!("./migrations");
             let newest = migrator.migrations.len();
@@ -220,7 +203,6 @@ mod tests {
             run(migrator.run(&pool)).unwrap();
             run(pool.close());
         }
-        /// A database from V6: every migration, no last run version.
         fn full_schema(&self) {
             run(run(db::open(&self.db_path())).unwrap().close());
         }
@@ -257,7 +239,6 @@ mod tests {
                 Err(_) => Vec::new(),
             }
         }
-        /// Applied migrations and the two startup keys, read without migrating.
         fn state(&self) -> (u32, Option<String>, Option<String>) {
             let pool = run(db::open_unmigrated(&self.db_path())).unwrap();
             let meta = |key: &'static str| {
@@ -308,7 +289,6 @@ mod tests {
             (migration_count(), some("7.0.0"), some("0.0.0"))
         );
 
-        // The next launch on the same version takes none and keeps the notes pending.
         dir.ready("7.0.0");
         assert_eq!(dir.backups().len(), 1);
         assert_eq!(
@@ -355,7 +335,6 @@ mod tests {
             dir.state(),
             (migration_count(), some("7.1.0"), some("7.0.0"))
         );
-        // Patch and double-digit versions compare as numbers.
         dir.ready("7.10.0");
         assert_eq!(dir.state().2, some("7.1.0"));
     }
@@ -372,7 +351,6 @@ mod tests {
         assert!(reason.contains("is missing"), "{reason}");
         assert_eq!(dir.state(), (migration_count() - 1, None, None));
 
-        // Retrying fails the same way; continuing without a backup migrates with none.
         assert!(matches!(
             dir.blocked(false, "7.0.0"),
             StartupStatus::BackupFailed { .. }
@@ -391,13 +369,12 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = Dir::new("read-only");
         dir.older_schema();
-        // A chosen folder: startup resets the default one to 0700 before writing.
         let folder = dir.0.join("chosen");
         db::create_private_dir(&folder).unwrap();
         dir.set("backup_folder", folder.to_str().unwrap());
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
         if fs::write(folder.join("probe"), "").is_ok() {
-            return; // Root ignores the mode, so the folder can't be made unwritable here.
+            return;
         }
         let status = dir.prepare(false, "7.0.0");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
@@ -470,7 +447,6 @@ mod tests {
         assert!(dir.backups().is_empty());
         assert_eq!(dir.state(), (migration_count() + 1, None, None));
 
-        // A known last run version is named.
         dir.set("last_run_version", "7.0.0");
         assert_eq!(
             dir.blocked(false, "7.0.0"),
@@ -518,7 +494,6 @@ mod tests {
             ))
             .unwrap_err();
             assert_eq!(serde_json::to_value(error).unwrap()["kind"], "Validation");
-            // Nothing changed.
             assert_eq!(*startup.0.lock().unwrap(), blocked);
             assert!(state.db.read().unwrap().is_err());
         }
@@ -555,7 +530,6 @@ mod tests {
         let dir = db::temp_dir("continue-startup");
         let _ = std::fs::remove_dir_all(&dir);
         db::create_private_dir(&dir).unwrap();
-        // Data from an older Zeni (all but the newest migration) whose backup folder is gone.
         let mut migrator = sqlx::migrate!("./migrations");
         let newest = migrator.migrations.len();
         migrator.migrations = migrator.migrations[..newest - 1].to_vec().into();
@@ -571,7 +545,6 @@ mod tests {
         run(pool.close());
         let (state, startup) = blocked_startup("earlier");
 
-        // Retrying hits the same failure: the new reason is stored and returned.
         let status = continue_with(&state, &startup, &dir, false).unwrap();
         let StartupStatus::BackupFailed { reason } = &status else {
             panic!("expected BackupFailed, got {status:?}");
@@ -583,7 +556,6 @@ mod tests {
             Some(&blocked_text(&status))
         );
 
-        // Continuing without a backup opens the database and clears the block.
         assert_eq!(
             continue_with(&state, &startup, &dir, true).unwrap(),
             StartupStatus::Ready
@@ -615,7 +587,6 @@ mod tests {
             error.starts_with("Couldn't open the database at "),
             "{error}"
         );
-        // The earlier status stays, so the user can retry.
         assert_eq!(
             current(&startup),
             StartupStatus::BackupFailed {

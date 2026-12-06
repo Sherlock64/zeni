@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Self-test for preflight.sh: each refusal fires, and a clean setup passes.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd); cd "$here"
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
@@ -7,11 +6,10 @@ mkdir -p "$t/bin" "$t/sys" "$t/node_modules/webdriverio" "$t/home" "$t/src-tauri
 for x in tauri-driver WebKitWebDriver xdotool Xvfb; do printf '#!/bin/sh\n' > "$t/bin/$x"; chmod +x "$t/bin/$x"; done
 : > "$t/src-tauri/target/debug/zeni"; chmod +x "$t/src-tauri/target/debug/zeni"
 : > "$t/src-tauri/target/release/zeni"; chmod +x "$t/src-tauri/target/release/zeni"
-# Only the stubs plus what preflight.sh itself runs, so a real tool in /usr/bin never hides a missing-tool case.
 ln -s "$(command -v bash)" "$(command -v realpath)" "$t/sys/"
 pf() { (cd "$t" && PATH="$t/bin:$t/sys" HOME="$t/home" "$here/scripts/verify/preflight.sh" "$@" 2>&1); }
 failures=0
-expect() { # name, want-exit, want-text, args...
+expect() {
   local name=$1 want=$2 text=$3; shift 3
   out=$(pf "$@"); rc=$?
   if [[ $rc -eq $want && $out == *"$text"* ]]; then echo "ok   $name"; else echo "FAIL $name (rc=$rc): $out"; failures=1; fi

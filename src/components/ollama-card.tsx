@@ -28,10 +28,8 @@ import { ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
 import { invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
 import type { RecommendedModel } from "@/types/bindings/RecommendedModel";
 
-// Ollama treats "name" and "name:latest" as the same model.
 const sameModel = (a: string, b: string) => a.replace(/:latest$/, "") === b.replace(/:latest$/, "");
 const formatSize = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
-// The backend labels a download job "Download <model>".
 const modelOf = (label: string) => label.replace(/^Download /, "");
 
 export function OllamaCard() {
@@ -41,7 +39,6 @@ export function OllamaCard() {
   const job = useJobStatus();
   const heading = useRef<HTMLHeadingElement>(null);
   const checkAgainRef = useRef<HTMLButtonElement>(null);
-  // Set while a Check again from a success card runs, so its error can take focus.
   const focusOnError = useRef(false);
   const busyId = useId();
   const pickerId = useId();
@@ -52,7 +49,6 @@ export function OllamaCard() {
   const [toDownload, setToDownload] = useState<RecommendedModel | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  // Show a download's outcome only when this card saw it run, so an old one doesn't linger.
   const [sawDownload, setSawDownload] = useState(false);
 
   const savePort = useMutation({
@@ -66,7 +62,6 @@ export function OllamaCard() {
     mutationFn: setBaseModel,
     onSuccess: (saved) => {
       queryClient.setQueryData(OLLAMA_SETTINGS_KEY, saved);
-      // Picking a base model deactivates the active build.
       invalidate(queryClient, "ollama");
     },
   });
@@ -80,7 +75,6 @@ export function OllamaCard() {
   const downloading = running?.kind === "download" ? running : null;
   const outcome = sawDownload && !running && job.data?.last?.kind === "download" ? job.data.last : null;
 
-  // When a download ends, the installed models and the base model have changed.
   const wasDownloading = useRef(false);
   useEffect(() => {
     if (downloading) {
@@ -89,7 +83,6 @@ export function OllamaCard() {
     } else if (wasDownloading.current) {
       wasDownloading.current = false;
       invalidate(queryClient, "download");
-      // The progress bar and its Cancel button are gone, so don't leave focus on nothing.
       if (document.activeElement === document.body) heading.current?.focus();
     }
   }, [downloading, queryClient]);
@@ -104,7 +97,6 @@ export function OllamaCard() {
   function submitPort(event: FormEvent) {
     event.preventDefault();
     if (savePort.isPending) return;
-    // Mirrors the backend's range.
     const value = Number(portValue);
     const valid = portValue.trim() !== "" && Number.isInteger(value) && value >= 1 && value <= 65535;
     setPortRangeError(!valid);
@@ -117,11 +109,9 @@ export function OllamaCard() {
     focusOnError.current = !fromError;
     const result = await status.refetch();
     if (result.isSuccess) focusOnError.current = false;
-    // The error alert and its button unmount on success, so don't leave focus on nothing.
     if (fromError && result.isSuccess) heading.current?.focus();
   }
 
-  // The success card's Check again unmounts on error; focus the one under the new alert.
   useEffect(() => {
     if (status.isError && focusOnError.current) {
       focusOnError.current = false;
@@ -216,7 +206,6 @@ export function OllamaCard() {
 
         {status.isError ? (
           <div className="flex flex-col items-start gap-3">
-            {/* A new key remounts the alert, so a repeat failure is announced again. */}
             <CommandErrorAlert key={status.errorUpdatedAt} title="Couldn't check Ollama" error={status.error} />
             {checkAgainButton}
           </div>
@@ -225,7 +214,6 @@ export function OllamaCard() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-3">
-              {/* The text changes on every check, so a repeat result is announced again. */}
               <p role="status" className="text-sm">
                 {status.isFetching
                   ? "Checking Ollama…"
@@ -254,7 +242,6 @@ export function OllamaCard() {
                     <CopyIcon aria-hidden="true" />
                     Copy
                   </Button>
-                  {/* Always mounted, so screen readers announce each change to its text. */}
                   <p role="status" className="text-muted-foreground">
                     {copyStatus}
                   </p>
@@ -294,7 +281,6 @@ export function OllamaCard() {
               <h3 id={`${busyId}-heading`} className="text-sm font-medium">
                 Recommended models
               </h3>
-              {/* A download shows its own progress below. */}
               {status.data.reachable && running && !downloading && (
                 <p id={busyId} className="text-sm text-muted-foreground">
                   {runningJobLabel(running)}
@@ -340,7 +326,6 @@ export function OllamaCard() {
               {downloading.total > 0 && ` (${formatSize(downloading.done)} of ${formatSize(downloading.total)})`}
             </Label>
             <div className="flex items-center gap-3">
-              {/* A total of 0 is unknown, so the bar stays indeterminate. */}
               <Progress
                 aria-labelledby={`${busyId}-progress-label`}
                 className="flex-1"

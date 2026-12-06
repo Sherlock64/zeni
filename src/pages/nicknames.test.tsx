@@ -49,12 +49,10 @@ beforeEach(() => backend.set("list_categories", categories).set("list_nicknames"
 
 const renderPage = () =>
   renderWithClient(
-    // The page sits in AppShell's <main>, which retry focus targets.
     <main>
       <NicknamesPage />
     </main>,
   );
-// A saved nickname's settings and rules, to check what a change saved.
 const saved = (name: string) => {
   const nickname = (backend.get("list_nicknames") as Nickname[]).find((n) => n.name === name);
   return (
@@ -70,16 +68,13 @@ const coffeeSaved = { enabled: true, staleExempt: false, defaultCategoryId: null
 const gymSaved = { ...coffeeSaved, rules: ["exact description IRONWORKS GYM", "contains memo gym"] };
 
 const row = (name: string) => screen.getByText(name, { selector: "span" }).closest("tr")!;
-// Opens a row's actions menu with the keyboard and picks an item; returns the menu's trigger.
 async function choose(menu: string, item: string | RegExp) {
   const trigger = screen.getByRole("button", { name: menu });
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
   return trigger;
 }
-// The page's own status line; each category picker shows a loading status of its own.
 const pageStatus = () => screen.getAllByRole("status")[0];
-// Radix Select opens on ArrowDown; returns the named option of a nickname's Default category picker.
 async function defaultOption(nickname: string, option: string) {
   fireEvent.keyDown(await screen.findByRole("combobox", { name: `${nickname} default category` }), { key: "ArrowDown" });
   return within(screen.getByRole("listbox")).getByRole("option", { name: option });
@@ -473,7 +468,6 @@ test("deletes one of several rules after confirming, then focuses the nickname's
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(saved("Gym")).toEqual({ ...gymSaved, rules: ["exact description IRONWORKS GYM"] });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Actions for Gym" })));
-  // Down to one rule: the rule row no longer repeats the nickname's figures.
   expect(screen.getByText("IRONWORKS GYM", { selector: "code" }).closest("tr")!.textContent).not.toContain("Never matched");
   expect(screen.queryByRole("button", { name: "Actions for rule IRONWORKS GYM" })).toBeNull();
   fireEvent.keyDown(screen.getByRole("button", { name: "Actions for Gym" }), { key: "Enter" });

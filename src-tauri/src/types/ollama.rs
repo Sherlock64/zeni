@@ -131,18 +131,14 @@ pub struct BuildRequest {
     pub id: i64,
 }
 
-/// The local Ollama at `http://127.0.0.1:<port>`.
 pub(crate) struct Ollama {
     pub(crate) port: u16,
 }
 
-/// What the next model build would send.
 pub(crate) struct BuildPlan {
     pub(crate) base: String,
     pub(crate) system: String,
-    /// `(user, assistant)` message contents of every candidate, in category order.
     pub(crate) candidates: Vec<(String, String)>,
-    /// Indexes into `candidates` that fit the window.
     pub(crate) fit: Vec<usize>,
     pub(crate) window: u32,
 }

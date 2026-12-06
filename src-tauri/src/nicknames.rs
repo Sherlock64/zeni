@@ -1,5 +1,3 @@
-//! Nicknames: rule validation, the matcher, the derived `nickname_matches` lookup table, CRUD and stale flags.
-
 use std::collections::HashMap;
 
 use regex::{Regex, RegexBuilder};
@@ -19,14 +17,11 @@ const DEFAULT_STALE_DAYS: u32 = 90;
 const MAX_STALE_DAYS: u32 = 3650;
 
 enum Matcher {
-    /// Lowercased pattern.
     Exact(String),
-    /// Lowercased pattern.
     Contains(String),
     Regex(Regex),
 }
 
-/// A compiled rule.
 struct Rule {
     id: i64,
     mode: MatchMode,
@@ -65,7 +60,6 @@ fn match_rows(rules: &[Rule], rows: &[(i64, String, Option<String>)]) -> Vec<(i6
         .collect()
 }
 
-/// Days since 1970-01-01 of a "YYYY-MM-DD" date; `None` if it isn't one.
 pub fn days_from_iso(date: &str) -> Option<i64> {
     let mut parts = date.split('-').map(|p| p.parse::<i64>().ok());
     let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
@@ -100,7 +94,6 @@ fn mode_rank(mode: MatchMode) -> u8 {
     }
 }
 
-/// Trims the pattern, checks its length and compiles it.
 fn compile(mode: MatchMode, pattern: &str) -> Result<(String, Matcher), AppError> {
     let pattern = pattern.trim();
     if pattern.is_empty() {
@@ -178,7 +171,6 @@ async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppErro
         .collect()
 }
 
-/// Fills `nickname_matches` for raw rows of `import_id`, or of every import when `None`.
 async fn fill(conn: &mut SqliteConnection, import_id: Option<i64>) -> Result<(), AppError> {
     let rules = enabled_rules(conn).await?;
     if rules.is_empty() {
@@ -201,13 +193,11 @@ async fn fill(conn: &mut SqliteConnection, import_id: Option<i64>) -> Result<(),
     Ok(())
 }
 
-/// Recomputes the whole lookup table; call inside the caller's transaction.
 async fn rebuild(conn: &mut SqliteConnection) -> Result<(), AppError> {
     sqlx::query("DELETE FROM nickname_matches")
         .execute(&mut *conn)
         .await?;
     fill(conn, None).await?;
-    // A nickname default overrides the model; dropping its answer keeps it from coming back later.
     sqlx::query(
         "UPDATE transaction_categories SET model_category_id = NULL, model_build_id = NULL, \
          model_reviewed = 0 WHERE raw_transaction_id IN (SELECT m.raw_transaction_id \
@@ -220,7 +210,6 @@ async fn rebuild(conn: &mut SqliteConnection) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Matches the new rows of one import; called inside the commit transaction.
 pub(crate) async fn match_import(
     conn: &mut SqliteConnection,
     import_id: i64,
@@ -230,7 +219,6 @@ pub(crate) async fn match_import(
 
 async fn stale_days(pool: &SqlitePool) -> Result<u32, AppError> {
     let value = db::meta(pool, STALE_DAYS_KEY).await?;
-    // A missing or corrupt value falls back to the default on purpose, so the list still loads.
     Ok(value
         .and_then(|value| value.parse().ok())
         .unwrap_or(DEFAULT_STALE_DAYS))
@@ -311,12 +299,10 @@ async fn one(pool: &SqlitePool, id: i64) -> Result<Nickname, AppError> {
         .ok_or_else(nickname_not_found)
 }
 
-/// Every nickname with its rules, counts and stale flag, by name.
 pub async fn list(state: &AppState) -> Result<Vec<Nickname>, AppError> {
     all(&security::pool(state)?).await
 }
 
-/// Adds a rule to the nickname named `request.name` (case-insensitive), creating it if needed.
 pub async fn save_rule(
     state: &AppState,
     request: SaveNicknameRuleRequest,
@@ -376,7 +362,6 @@ pub async fn save_rule(
     one(&pool, nickname_id).await
 }
 
-/// How many rows the rule matches on its own, ignoring precedence and `enabled`.
 pub async fn count_matches(state: &AppState, rule: RuleInput) -> Result<u32, AppError> {
     let (_, matcher) = compile(rule.mode, &rule.pattern)?;
     let rule = Rule {
@@ -397,7 +382,6 @@ pub async fn count_matches(state: &AppState, rule: RuleInput) -> Result<u32, App
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
-/// Renames a nickname and sets its flags.
 pub async fn update(
     state: &AppState,
     request: UpdateNicknameRequest,
@@ -437,7 +421,6 @@ pub async fn update(
     one(&pool, request.id).await
 }
 
-/// Deletes a nickname; its rules and lookup rows cascade.
 pub async fn delete(state: &AppState, request: DeleteNicknameRequest) -> Result<(), AppError> {
     let mut tx = security::pool(state)?.begin().await?;
     let deleted = sqlx::query("DELETE FROM nicknames WHERE id = ?")
@@ -453,7 +436,6 @@ pub async fn delete(state: &AppState, request: DeleteNicknameRequest) -> Result<
     Ok(())
 }
 
-/// Replaces a rule's mode, field and pattern.
 pub async fn update_rule(
     state: &AppState,
     request: UpdateNicknameRuleRequest,
@@ -476,7 +458,6 @@ pub async fn update_rule(
     one(&pool, nickname_id).await
 }
 
-/// Deletes a rule, unless it is its nickname's only rule.
 pub async fn delete_rule(
     state: &AppState,
     request: DeleteNicknameRuleRequest,
@@ -535,7 +516,6 @@ mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -546,7 +526,6 @@ mod tests {
     }
 
     impl Fixture {
-        /// Inserts a raw row into `import_id` and returns its id.
         fn row(&self, import_id: i64, date: &str, description: &str, memo: Option<&str>) -> i64 {
             self.0
                 .row()
@@ -569,7 +548,6 @@ mod tests {
             .unwrap()
         }
 
-        /// (raw_transaction_id, rule_id) pairs in the lookup table.
         fn matches(&self) -> Vec<(i64, i64)> {
             run(sqlx::query_as(
                 "SELECT raw_transaction_id, rule_id FROM nickname_matches ORDER BY raw_transaction_id",
@@ -611,7 +589,6 @@ mod tests {
             run(count_matches(&self.state, input(mode, field, pattern))).unwrap()
         }
 
-        /// Every raw_transactions column of every row, quoted, so any change shows.
         fn raw_snapshot(&self) -> Vec<String> {
             run(sqlx::query_scalar(
                 "SELECT quote(id) || quote(import_id) || quote(account_id) || quote(fitid) || \
@@ -632,7 +609,6 @@ mod tests {
         }
     }
 
-    /// A fresh database with one account and two empty imports.
     fn fixture(name: &str) -> Fixture {
         let fixture = Fixture(TestDb::new(name));
         fixture.exec(
@@ -808,7 +784,6 @@ mod tests {
         assert_eq!(f.winner(row), Some(r4));
         let off = f.set(&off, false, false);
         assert_eq!(f.winner(row), Some(r3));
-        // A disabled nickname has no lookup rows.
         assert_eq!((off.match_count, off.last_matched.as_deref()), (0, None));
         assert!(off.stale);
         f.set(&off, true, false);
@@ -828,10 +803,8 @@ mod tests {
         assert_eq!(f.count(Contains, Description, "coffee"), 2);
         assert_eq!(f.count(Regex, Description, "^coffee$"), 1);
         assert_eq!(f.count(Regex, Description, "shop"), 1);
-        // Case-insensitive by default; `(?-i)` turns it off.
         assert_eq!(f.count(Regex, Description, "(?-i)coffee"), 0);
         assert_eq!(f.count(Regex, Description, "(?-i)COFFEE"), 1);
-        // Unicode case folding.
         f.row(1, "2026-10-03", "CAFÉ ÉCLAIR", None);
         assert_eq!(f.count(Exact, Description, "café éclair"), 1);
         assert_eq!(f.count(Contains, Description, "é écl"), 1);
@@ -947,7 +920,6 @@ mod tests {
                 "Patterns can be at most 500 characters."
             );
         }
-        // 500 characters (not bytes), counted after trimming, is fine.
         assert!(save(Contains, &format!(" {} ", "é".repeat(500))).is_ok());
         let message = validation(save(Regex, "abc(def"));
         assert!(message.starts_with("That regex isn't valid: "), "{message}");
@@ -955,7 +927,6 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert_eq!(message, format!("That regex isn't valid: {detail}"));
-        // The regex error marks the position with a caret under the pattern.
         assert!(detail.contains("abc(def\n       ^"), "{detail}");
         assert_eq!(validation(count(Regex, "abc(def")), message);
         let rule = f.by_name("X").rules[0].id;
@@ -967,7 +938,6 @@ mod tests {
             },
         ));
         assert!(validation(update).starts_with("That regex isn't valid: "));
-        // Nothing was stored by the failed calls.
         let n = f.by_name("X");
         assert_eq!(n.rules.len(), 1);
         assert_eq!(n.rules[0].mode, Contains);
@@ -1024,7 +994,6 @@ mod tests {
         assert_eq!(second.rules.len(), 2);
         assert!(second.enabled && !second.stale_exempt);
         assert_eq!(f.list().len(), 1);
-        // The same mode, field and pattern (any case) is a duplicate; another field is not.
         let duplicate = run(save_rule(
             &f.state,
             SaveNicknameRuleRequest {
@@ -1041,7 +1010,6 @@ mod tests {
             f.save("Coffee", Exact, Memo, "corner coffee").rules.len(),
             3
         );
-        // The same rule on another nickname is fine.
         assert_eq!(
             f.save("Cafe", Exact, Description, "corner coffee")
                 .rules
@@ -1086,7 +1054,6 @@ mod tests {
             validation(conflict),
             "A nickname named \"gas\" already exists."
         );
-        // Changing only the case of its own name is fine.
         let same = run(update(
             &f.state,
             UpdateNicknameRequest {
@@ -1163,7 +1130,6 @@ mod tests {
         assert_eq!(updated.id, n.id);
         assert_eq!(updated.rules[0].pattern, "^shell \\d+$");
         assert_eq!(updated.rules[0].mode, Regex);
-        // Contains still beats regex.
         assert_eq!(f.winner(row), Some(second));
         run(delete_rule(
             &f.state,
@@ -1221,7 +1187,6 @@ mod tests {
     fn match_import_fills_only_that_imports_rows() {
         let f = fixture("match-import");
         f.save("Coffee", Contains, Description, "coffee");
-        // Rows added after the rebuild, as a commit would.
         let earlier = f.row(1, "2026-10-01", "coffee one", None);
         let first = f.row(2, "2026-10-02", "coffee two", None);
         let second = f.row(2, "2026-10-03", "COFFEE three", None);
@@ -1334,7 +1299,6 @@ mod tests {
         database(run(set_stale_days(&state, NicknameSettings { stale_days: 30 })).map(drop));
     }
 
-    /// (category_id, set_by, reviewed) of a row in `effective_categories`.
     type Effective = (Option<i64>, Option<String>, i64);
 
     impl Fixture {
@@ -1440,7 +1404,6 @@ mod tests {
             },
         ))
         .unwrap();
-        // a's old model answer was dropped when the default took over.
         check(
             "change rule",
             &[
@@ -1460,7 +1423,6 @@ mod tests {
         let n = f.set_default(&n, true, Some(GROCERIES));
         f.set_default(&n, false, Some(GROCERIES));
         check("disable", &[(b, user(SHOPPING)), (c, none.clone())]);
-        // While disabled the model may answer; re-enabling takes the row back.
         f.model_answer(c, DINING);
         check("model while disabled", &[(c, model(DINING))]);
 
@@ -1493,7 +1455,6 @@ mod tests {
             ))
         };
         assert_eq!(save(Some(4)).unwrap().default_category_id, Some(4));
-        // Saving to the existing name sets the default to the given value, None included.
         assert_eq!(save(Some(5)).unwrap().default_category_id, Some(5));
         assert_eq!(save(None).unwrap().default_category_id, None);
         assert_eq!(

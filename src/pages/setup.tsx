@@ -35,7 +35,6 @@ export function SetupPage({ defaultOwner }: SetupPageProps) {
   const codesHeading = useRef<HTMLHeadingElement>(null);
   const errors = submitted ? validate(form) : {};
 
-  // The form unmounts when the codes appear, so move focus to their heading.
   useEffect(() => {
     if (setup.data) codesHeading.current?.focus();
   }, [setup.data]);

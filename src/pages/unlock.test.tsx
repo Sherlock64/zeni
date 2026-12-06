@@ -7,14 +7,12 @@ import { recoveryCodeValid, UnlockPage } from "@/pages/unlock";
 import { backend, deferred, never, settle } from "@/test-setup";
 import type { LockReason } from "@/types/bindings/LockReason";
 
-// What the shell's gate sees; it swaps this page for the app once this reads unlocked.
 function Gate() {
   return <output aria-label="Gate">{useSecurityStatus().data?.state}</output>;
 }
 
 function renderPage(reason: LockReason = "keyringLocked", canUndoRestore = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // The page reads the status the shell already fetched.
   const status = { state: "locked", reason, canUndoRestore } as const;
   client.setQueryData(SECURITY_STATUS_KEY, status);
   backend.set("security_status", status);
@@ -26,7 +24,6 @@ function renderPage(reason: LockReason = "keyringLocked", canUndoRestore = false
   );
 }
 const gate = () => screen.getByRole("status", { name: "Gate", hidden: true }).textContent;
-// The page's own status line, apart from the gate.
 const pageStatus = () => screen.getAllByRole("status").find((element) => element.getAttribute("aria-label") !== "Gate")!;
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -68,7 +65,6 @@ test("shows a wrong password inline and returns focus to the field", async () =>
   fireEvent.click(button);
   await waitFor(() => expect(errorOf("Master password")).toBe("That master password is incorrect."));
   expect(document.activeElement).toBe(screen.getByLabelText("Master password"));
-  // Shown inline, not in a CommandErrorAlert, and announced because focus may not move.
   expect(screen.getByRole("alert").textContent).toBe("That master password is incorrect.");
   expect(gate()).toBe("locked");
 });
@@ -89,7 +85,6 @@ test("recovers with a code and a new password", async () => {
   expect(errorOf("Recovery code")).toMatch("Enter a 20-character code");
   expect(errorOf("New master password")).toMatch("Use at least 12 characters.");
 
-  // Well formed, but not one of this vault's codes.
   type("Recovery code", "7k3qd-m9x2a-pz4tb-hn6wa");
   type("New master password", "a brand new password");
   type("Confirm new master password", "a brand new password");
@@ -101,7 +96,6 @@ test("recovers with a code and a new password", async () => {
   type("Recovery code", "7k3qd-m9x2a-pz4tb-hn6we");
   fireEvent.click(screen.getByRole("button", { name: "Set password and unlock" }));
   await waitFor(() => expect(gate()).toBe("unlocked"));
-  // The new password is the one that unlocks from now on.
   await expect(backend.handle("unlock", { request: { masterPassword: "a brand new password" } })).resolves.toBeNull();
 });
 
@@ -128,7 +122,6 @@ test("erases only after confirming in the dialog", async () => {
   await waitFor(() => expect(gate()).toBe("needsSetup"));
 });
 
-// The busy button keeps focus (aria-disabled, not disabled) and stays busy on a repeat press.
 async function expectBusy(name: string) {
   const button = await screen.findByRole("button", { name });
   expect(button.getAttribute("aria-disabled")).toBe("true");
@@ -195,7 +188,6 @@ test("undoes a restore, re-reads every query, ignores repeat presses, confirms i
   fireEvent.click(busy);
   expect(screen.getByRole("button", { name: "Undoing…" })).toBe(busy);
   expect(pageStatus().textContent).toBe("");
-  // Zeni stays locked, now with nothing to undo.
   backend.set("security_status", { state: "locked", reason: "keyMissing", canUndoRestore: false });
   undone.resolve(null);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Unlock Zeni" })));
@@ -227,6 +219,5 @@ test("lets a failed undo be tried again", async () => {
   await screen.findByText("That backup isn't readable. The restored data is still in place.");
   fireEvent.click(screen.getByRole("button", { name: "Undo restore" }));
   expect(await screen.findByText("Still not readable.")).toBeTruthy();
-  // The same button stays, so focus stays on it.
   expect(screen.getByRole("button", { name: "Undo restore" })).toBe(button);
 });

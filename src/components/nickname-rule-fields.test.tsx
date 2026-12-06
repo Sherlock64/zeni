@@ -14,7 +14,6 @@ const renderFields = (error?: string) => renderWithClient(<Harness error={error}
 
 test("counts only once typing pauses, and not for a blank pattern", async () => {
   vi.useFakeTimers();
-  // Answers with the pattern's length, so the count shows which pattern was counted.
   backend.on("count_rule_matches", (rule: RuleInput) => rule.pattern.length);
   renderFields();
   await act(() => vi.advanceTimersByTimeAsync(500));

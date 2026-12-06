@@ -1,6 +1,3 @@
-//! The shared test kit (#148): every Rust test builds its database, keyring and raw rows here.
-//! A new `raw_transactions` column is one edit in `RowBuilder`.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -28,30 +25,24 @@ pub fn run<T>(future: impl Future<Output = T>) -> T {
     tauri::async_runtime::block_on(future)
 }
 
-/// Property test settings: `cases` random inputs, and no `proptest-regressions/` folder; a failure
-/// becomes an example test instead.
 pub fn proptest_config(cases: u32) -> proptest::test_runner::Config {
     proptest::test_runner::Config {
         cases,
         failure_persistence: None,
-        // A failing case stops shrinking after 10 s, so a broken property fails instead of hanging.
         max_shrink_time: 10_000,
         ..Default::default()
     }
 }
 
-/// Amounts no sum of `MAX_PROPERTY_ROWS` of them can overflow, in any order.
 pub const PROPERTY_CENTS: std::ops::RangeInclusive<i64> = -1_000_000_000_000..=1_000_000_000_000;
 pub const MAX_PROPERTY_ROWS: usize = 50;
 
-/// A file in `src-tauri/tests/fixtures/`.
 pub fn fixture_path(file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(file)
 }
 
-/// The fixtures' and samples' checking account: account `0000000000`, routing `000000000`.
 pub fn fixture_checking() -> NewAccount {
     NewAccount {
         name: "Checking".into(),
@@ -63,7 +54,6 @@ pub fn fixture_checking() -> NewAccount {
     }
 }
 
-/// The fixtures' and samples' savings account: account `1111111111`, routing `000000000`.
 pub fn fixture_savings() -> NewAccount {
     NewAccount {
         name: "Savings".into(),
@@ -73,7 +63,6 @@ pub fn fixture_savings() -> NewAccount {
     }
 }
 
-/// In-memory Secret Service. `blocked` simulates a locked or unreachable keyring.
 #[derive(Default)]
 pub struct FakeKeyring {
     blocked: Mutex<Option<LockReason>>,
@@ -113,7 +102,6 @@ impl Keyring for FakeKeyring {
     }
 }
 
-/// A test's temp folder, removed on drop.
 pub struct TempDir(PathBuf);
 
 impl Drop for TempDir {
@@ -129,7 +117,6 @@ impl std::ops::Deref for TempDir {
     }
 }
 
-/// A test database in its own temp folder. Destructure it to own the state; keep `dir` alive.
 pub struct TestDb {
     pub state: AppState,
     pub keyring: FakeKeyring,
@@ -137,9 +124,7 @@ pub struct TestDb {
 }
 
 impl TestDb {
-    /// A migrated database with no accounts, locked.
     pub fn empty(name: &str) -> TestDb {
-        // The counter keeps folders apart when two modules pick the same name.
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = db::temp_dir(&format!(
             "kit{}-{name}",
@@ -153,21 +138,18 @@ impl TestDb {
         }
     }
 
-    /// `empty` plus one placeholder account, id 1 ("Checking"), with no real account numbers.
     pub fn new(name: &str) -> TestDb {
         let db = TestDb::empty(name);
         db.account("Checking");
         db
     }
 
-    /// Set up through `security::complete_setup` with `sample_account()` and `PASSWORD`; unlocked.
     pub fn unlocked(name: &str) -> TestDb {
         let db = TestDb::empty(name);
         db.set_up(PASSWORD, sample_account());
         db
     }
 
-    /// Set up like `unlocked`, with `account` as account 1.
     pub fn unlocked_with(name: &str, account: NewAccount) -> TestDb {
         let db = TestDb::empty(name);
         db.set_up(PASSWORD, account);
@@ -191,12 +173,10 @@ impl TestDb {
         security::pool(&self.state).unwrap()
     }
 
-    /// Runs one SQL statement (or several, separated by `;`).
     pub fn exec(&self, sql: &'static str) {
         run(sqlx::raw_sql(sql).execute(&self.pool())).unwrap();
     }
 
-    /// Adds a placeholder account (owner "Me", bank "Bank", blank numbers) and returns its id.
     pub fn account(&self, name: &str) -> i64 {
         run(sqlx::query_scalar(
             "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
@@ -207,13 +187,10 @@ impl TestDb {
         .unwrap()
     }
 
-    /// Adds a real account through `accounts::add` (needs an unlocked database) and returns its id.
     pub fn add_account(&self, account: NewAccount) -> i64 {
         run(accounts::add(&self.state, account)).unwrap().id
     }
 
-    /// Imports a fixture file into account 1 through the real preview and commit
-    /// (`imports::import_text`, which needs no data key).
     pub fn import(&self, file: &str) -> Result<ImportStep, AppError> {
         let format = match file.rsplit('.').next() {
             Some("csv") => ImportFormat::Csv,
@@ -230,17 +207,14 @@ impl TestDb {
         ))
     }
 
-    /// A raw row in account 1's first import (made if there is none); set what the test needs.
     pub fn row(&self) -> RowBuilder {
         raw_row(&self.pool())
     }
 }
 
-/// A clock stopped at one moment.
 pub struct FixedClock(NaiveDateTime);
 
 impl FixedClock {
-    /// `at` is "YYYY-MM-DD HH:MM:SS", local.
     pub fn at(at: &str) -> Self {
         Self(NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S").unwrap())
     }
@@ -252,7 +226,6 @@ impl Clock for FixedClock {
     }
 }
 
-/// The `AppState` a launch builds over `dir`, before setup or unlock.
 pub fn open(dir: &Path) -> AppState {
     AppState {
         db: std::sync::RwLock::new(run(db::connect(dir))),
@@ -264,7 +237,6 @@ pub fn open(dir: &Path) -> AppState {
     }
 }
 
-/// An `AppState` whose database failed to open.
 pub fn missing_db() -> AppState {
     AppState {
         db: std::sync::RwLock::new(Err("no database".into())),
@@ -276,7 +248,6 @@ pub fn missing_db() -> AppState {
     }
 }
 
-/// `TestDb::row` for code that only has a pool.
 pub fn raw_row(pool: &SqlitePool) -> RowBuilder {
     RowBuilder {
         pool: pool.clone(),
@@ -293,7 +264,6 @@ pub fn raw_row(pool: &SqlitePool) -> RowBuilder {
     }
 }
 
-/// Builds one `raw_transactions` row. The only test code that inserts raw rows.
 pub struct RowBuilder {
     pool: SqlitePool,
     id: Option<i64>,
@@ -350,7 +320,6 @@ impl RowBuilder {
         self
     }
 
-    /// Inserts the row and returns its id; for code already inside `run`.
     pub async fn add(self) -> i64 {
         let import_id = match self.import_id {
             Some(id) => id,
@@ -381,7 +350,6 @@ impl RowBuilder {
     }
 }
 
-/// The account's first import, or a new placeholder one ("a.ofx").
 async fn default_import(pool: &SqlitePool, account_id: i64) -> i64 {
     let existing: Option<i64> =
         sqlx::query_scalar("SELECT MIN(id) FROM imports WHERE account_id = ?")
@@ -402,26 +370,17 @@ async fn default_import(pool: &SqlitePool, account_id: i64) -> i64 {
     }
 }
 
-/// The stand-in for Ollama: no sockets. Records each model call as the `(method path, body)` the
-/// real client sends. Set the fields, then hand `connect()` to the function under test.
 #[derive(Clone, Default)]
 pub struct FakeOllama {
-    /// Every call fails as if nothing listened on the port.
     pub down: bool,
     pub installed: Vec<(&'static str, u64)>,
     pub window: u32,
-    /// The chat reply; `None` fails the chat.
     pub chat: Option<&'static str>,
-    /// What `create` fails with.
     pub create_error: Option<&'static str>,
-    /// `create` waits for one `notify_one`.
     pub hold_create: Option<Arc<Notify>>,
-    /// `pull` runs until its job is cancelled.
     pub hold_pull: bool,
-    /// What `pull` fails with.
     pub pull_error: Option<&'static str>,
     pub requests: Arc<Mutex<Vec<(String, Value)>>>,
-    /// The port `connect` was given.
     pub port: u16,
 }
 
@@ -518,7 +477,6 @@ mod tests {
 
     #[test]
     fn import_matches_a_normal_commit_of_the_fixture() {
-        // Expected counts: tests/fixtures/README.md, step 1.
         let db = TestDb::new("kit-import");
         let ImportStep::Imported(summary) = db.import("checking-sgml.qfx").unwrap() else {
             panic!("expected Imported");
@@ -573,7 +531,6 @@ mod tests {
                 ),
             ]
         );
-        // A second row reuses the account's first import.
         db.row().insert();
         let imports: i64 =
             run(sqlx::query_scalar("SELECT COUNT(*) FROM imports").fetch_one(&db.pool())).unwrap();

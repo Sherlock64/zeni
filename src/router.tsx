@@ -63,5 +63,4 @@ export const routeTree = rootRoute.addChildren([
   settingsRoute,
 ]);
 
-// Hash history: the Tauri webview serves files, not a server that rewrites deep links.
 export const router = createRouter({ routeTree, history: createHashHistory() });

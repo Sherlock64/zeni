@@ -30,7 +30,6 @@ const renderSection = () => renderWithClient(<ModelBuildsSection />);
 const savedSettings = () => backend.get("ollama_settings") as OllamaSettings;
 const activeBuild = () => (backend.get("list_builds") as ModelBuild[]).find((build) => build.active)?.name;
 const buildButton = () => screen.findByRole("button", { name: /^(Build|Rebuild)$/ });
-// Build stays disabled until the settings, the status and the job status have loaded.
 async function readyBuildButton() {
   const button = await buildButton();
   await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
@@ -90,7 +89,6 @@ test("starts a build once while busy, shows it running, then refreshes the list 
   expect(running.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(running);
 
-  // The build adds zeni-3 and changes what fits; the next poll, about 500 ms later, finds it finished.
   backend.set("list_builds", [{ ...builds[0], id: 3, name: "zeni-3" }, ...builds]).set("build_preview", trimmed);
   expect(await screen.findByRole("button", { name: "Build" }, { timeout: 2000 })).toBeTruthy();
   expect(await screen.findByText("zeni-3")).toBeTruthy();
@@ -216,7 +214,6 @@ test("saves examples once while busy, then says Saved", async () => {
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
   expect(screen.getByRole("button", { name: "Saving…" })).toBe(busy);
-  // More examples per category, so fewer fit.
   backend.set("build_preview", trimmed);
   release();
   expect(await screen.findByText("Saved.")).toBeTruthy();
@@ -258,7 +255,6 @@ test("doesn't suggest Rebuild when only an inactive build is out of date", async
   expect(screen.queryByRole("button", { name: "Rebuild" })).toBeNull();
 });
 
-// A build made before 7.2 kept every example, past the window.
 const tooBig: ModelBuild = { ...builds[0], name: "zeni-1", exampleCount: 244 };
 const preV72Window = { windowTokens: 4096, fit: 63, total: 244 };
 
@@ -268,12 +264,10 @@ test("suggests Rebuild when the active build is larger than the window", async (
   renderSection();
   expect(await screen.findByRole("button", { name: "1 issue with zeni-1" })).toBeTruthy();
   expect((await readyBuildButton()).textContent).toBe("Rebuild");
-  // The issues sit on the row, not stacked above the list.
   expect(screen.queryByText(/Larger than Ollama's window/)).toBeNull();
 });
 
 test("an inactive build larger than the window shows no too-large issue", async () => {
-  // The preview's window is the current base model's, so it says nothing about an older build.
   backend.set("list_builds", [{ ...builds[0], exampleCount: 10 }, { ...tooBig, id: 9, name: "zeni-9", active: false }]);
   backend.set("build_preview", preV72Window);
   renderSection();
@@ -400,7 +394,6 @@ test("saves the override once while busy, then refreshes settings and the previe
   fireEvent.click(box);
   await waitFor(() => expect(box.getAttribute("aria-disabled")).toBe("true"));
   fireEvent.click(box);
-  // The window is re-read too: Ollama's has grown since.
   backend.set("build_preview", { ...trimmed, windowTokens: 32768 });
   release();
   expect(await screen.findByText(/uses all 110 examples, past Ollama's 32,768-token window/)).toBeTruthy();
@@ -478,7 +471,6 @@ test("rechecks the window when another base model is picked in the Ollama card",
   backend.set("ollama_status", { ...reachable, installed: [...reachable.installed, { name: "qwen2.5:3b", sizeBytes: 1 }] });
   renderWithClient(<OllamaCard />);
   await screen.findByText("All 110 examples fit Ollama's 4,096-token window.");
-  // qwen2.5:3b has a larger window but its builds trim more.
   backend.set("build_preview", trimmed);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Base model" }), { key: "Enter" });
   fireEvent.keyDown(screen.getByRole("option", { name: "qwen2.5:3b" }), { key: "Enter" });

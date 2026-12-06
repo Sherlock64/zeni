@@ -23,7 +23,6 @@ const fields: [MatchField, string][] = [
   ["memo", "Memo"],
 ];
 
-// The live count for a rule, refetched once typing pauses. Callers showing the same rule share the query.
 function useRuleCount(value: RuleInput) {
   const [rule, setRule] = useState(value);
   useEffect(() => {
@@ -41,7 +40,6 @@ function useRuleCount(value: RuleInput) {
   return { blank, count, regexError };
 }
 
-// "Matches N transactions" for a rule; hidden while the pattern is blank or invalid.
 export function RuleMatchCount({ rule }: RuleMatchCountProps) {
   const { blank, count, regexError } = useRuleCount(rule);
 
@@ -61,7 +59,6 @@ export function RuleMatchCount({ rule }: RuleMatchCountProps) {
   );
 }
 
-// Mode, field and pattern of one nickname rule, with a live count of the transactions it matches.
 export function NicknameRuleFields({ value, onChange, error }: NicknameRuleFieldsProps) {
   const id = useId();
   const { regexError } = useRuleCount(value);

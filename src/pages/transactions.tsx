@@ -24,7 +24,6 @@ import type { Transaction } from "@/types/bindings/Transaction";
 import type { SortHeaderProps } from "@/types/ui";
 
 const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You" };
-// The Category button's name: the category, who set it and whether a model answer is unreviewed.
 const categoryLabel = (row: Transaction) =>
   [
     row.category ?? "Uncategorized",
@@ -39,7 +38,6 @@ export function TransactionsPage() {
     transactions, data, query, searchText, setSearchText, range, backwards, noData, pageCount, status,
     filter, changeRange, sortBy, clearFilters, goTo, retry,
   } = useTransactions();
-  // The row being renamed or categorized, and the element to return focus to when its dialog closes.
   const [renaming, setRenaming] = useState<Transaction | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [categorizing, setCategorizing] = useState<Transaction | null>(null);
@@ -48,7 +46,6 @@ export function TransactionsPage() {
   const opener = useRef<HTMLElement | null>(null);
   const [sidebar, setSidebar] = useState(true);
   const filterProps = { query, range, backwards, searchText, setSearchText, changeRange, filter, sortBy, clearFilters };
-  // The row whose description tooltip is open: by hover on the description, or while the row has keyboard focus.
   const [tooltipRow, setTooltipRow] = useState<number | null>(null);
   const rowHintId = useId();
 
@@ -135,7 +132,6 @@ export function TransactionsPage() {
                   <TableHead scope="col" className="hidden lg:table-cell">
                     Account
                   </TableHead>
-                  {/* Type is the bank's code; it gives way to the other columns below 2xl. */}
                   {showType && (
                     <TableHead scope="col" className="hidden 2xl:table-cell">
                       Type
@@ -143,7 +139,6 @@ export function TransactionsPage() {
                   )}
                   <TableHead scope="col">Category</TableHead>
                   <SortHeader column="amount" label="Amount" query={query} onSort={sortBy} className="text-right" />
-                  {/* Balance also gives way below lg, so the description keeps room to be read. */}
                   {showBalance && (
                     <TableHead scope="col" className="hidden text-right lg:table-cell">
                       Balance
@@ -154,20 +149,16 @@ export function TransactionsPage() {
               <TableBody>
                 {data.rows.map((row) => (
                   <ContextMenu key={row.id}>
-                    {/* Focusable, so the context-menu key or Shift+F10 opens the menu from the keyboard. */}
                     <ContextMenuTrigger asChild>
                       <TableRow
                         tabIndex={0}
                         aria-describedby={rowHintId}
                         className="select-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         onContextMenu={(event) => (opener.current = event.currentTarget)}
-                        // Only the row itself, not the Category button inside it, opens the description tooltip.
                         onFocus={(event) => event.target === event.currentTarget && setTooltipRow(row.id)}
                         onBlur={() => setTooltipRow(null)}
                       >
                         <TableCell className="tabular-nums">{formatDate(row.postedDate)}</TableCell>
-                        {/* The cell takes the leftover width and its text truncates, so wide data never scrolls the table.
-                            Below lg the memo lives only in the tooltip. */}
                         <TableCell className="w-full max-w-0">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
@@ -187,7 +178,6 @@ export function TransactionsPage() {
                                     {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only lg:wrap-anywhere">{row.memo}</p>}
                                   </>
                                 )}
-                                {/* Hidden cells are hidden from screen readers too, so the trigger names them. */}
                                 <span className="sr-only lg:hidden">
                                   , account {row.accountName}
                                   {row.runningBalanceCents !== null && `, balance ${formatCents(row.runningBalanceCents)}`}
@@ -201,7 +191,6 @@ export function TransactionsPage() {
                             <TooltipContent side="bottom" align="start" className="max-w-sm flex-col items-start wrap-anywhere">
                               <p>Description: {row.description}</p>
                               {row.memo && <p>Memo: {row.memo}</p>}
-                              {/* Below lg these columns hide or truncate, so the tooltip carries their values. */}
                               <p className="lg:hidden">Account: {row.accountName}</p>
                               {row.category && <p className="lg:hidden">Category: {row.category}</p>}
                               {row.runningBalanceCents !== null && (
@@ -218,7 +207,6 @@ export function TransactionsPage() {
                           <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
                         <TableCell className="max-w-64">
-                          {/* Only the name truncates (full name in its title), so the badge and dot stay on its line. */}
                           <div className="flex min-w-0 max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
@@ -243,7 +231,6 @@ export function TransactionsPage() {
                                 </Badge>
                               )}
                               {row.setBy === "model" && !row.reviewed && (
-                                // The button's label already says "Not reviewed"; the tooltip explains the dot by sight.
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
@@ -267,7 +254,6 @@ export function TransactionsPage() {
                             )}
                           </div>
                         </TableCell>
-                        {/* The minus sign marks money out; the colour only reinforces it. */}
                         <TableCell className={cn("text-right tabular-nums", row.amountCents < 0 && "text-destructive")}>
                           {formatCents(row.amountCents)}
                         </TableCell>

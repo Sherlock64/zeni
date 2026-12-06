@@ -1,11 +1,7 @@
-//! The app version and strict `major.minor.patch` parsing; compare parsed versions as tuples.
-
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// `Some((major, minor, patch))` for exactly three dot-separated decimal parts, else `None`.
 pub fn parse(text: &str) -> Option<(u64, u64, u64)> {
     let mut parts = text.split('.').map(|part| {
-        // `u64::from_str` accepts a leading `+`, so check the digits first.
         (!part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
             .then(|| part.parse().ok())
             .flatten()

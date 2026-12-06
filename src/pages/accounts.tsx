@@ -21,7 +21,6 @@ export function AccountsPage() {
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<{ open: boolean; editing: Account | null }>({ open: false, editing: null });
   const [deleting, setDeleting] = useState<{ open: boolean; account: Account | null }>({ open: false, account: null });
-  // The Delete button that opened the confirm dialog, to return focus to.
   const opener = useRef<HTMLElement | null>(null);
 
   function confirmDelete(account: Account, button: HTMLElement) {
@@ -31,11 +30,9 @@ export function AccountsPage() {
 
   function returnFocus(event: Event) {
     event.preventDefault();
-    // After a delete the button is gone with its card.
     (opener.current?.isConnected ? opener.current : listHeading.current)?.focus();
   }
 
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const error = accounts.error ?? retriedError;
 
@@ -43,7 +40,6 @@ export function AccountsPage() {
     if (accounts.isFetching || !accounts.error) return;
     setRetriedError(accounts.error);
     const result = await accounts.refetch();
-    // Render the list now so its heading exists to take focus; the retry button unmounts with the error.
     flushSync(() => setRetriedError(null));
     if (result.isSuccess) listHeading.current?.focus();
   }
@@ -76,13 +72,11 @@ export function AccountsPage() {
           onCloseAutoFocus={returnFocus}
         />
       )}
-      {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
         {status()}
       </p>
       {error ? (
         <div className="flex flex-col items-start gap-3">
-          {/* A new key remounts the alert, so a repeat failure is announced again. */}
           <CommandErrorAlert key={accounts.errorUpdatedAt} title="Couldn't load accounts" error={error} />
           <Button variant="outline" onClick={retry} aria-disabled={accounts.isFetching}>
             Try again
@@ -149,7 +143,6 @@ function SecretValue({ value }: SecretValueProps) {
 
 function AccountCard({ account, onEdit, onDelete, onlyAccount }: AccountCardProps) {
   const reasonId = useId();
-  // The numbers live only in this mutation's state: never in the query cache, gone on Hide or unmount.
   const reveal = useMutation({ mutationFn: revealAccountNumbers, gcTime: 0 });
   const numbers = reveal.data;
 

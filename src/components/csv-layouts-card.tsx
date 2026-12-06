@@ -38,17 +38,14 @@ export function CsvLayoutsCard() {
   const queryClient = useQueryClient();
   const layouts = useQuery({ queryKey: CSV_LAYOUTS_KEY, queryFn: listCsvLayouts });
   const heading = useRef<HTMLHeadingElement>(null);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const layoutsError = layouts.error ?? retriedError;
-  // The button that opened a dialog, to return focus to; the heading when it's gone after a delete.
   const opener = useRef<HTMLElement | null>(null);
   const [target, setTarget] = useState<CsvLayout | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [name, setName] = useState("");
   const [draft, setDraft] = useState<CsvMappingDraft | null>(null);
-  // Failed save attempts; each one moves focus to the first invalid field.
   const [attempts, setAttempts] = useState(0);
   const attempted = attempts > 0;
   const form = useRef<HTMLFormElement>(null);
@@ -110,7 +107,6 @@ export function CsvLayoutsCard() {
     setRetriedError(layouts.error);
     const result = await layouts.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the card heading.
     if (result.isSuccess) heading.current?.focus();
   }
 
@@ -136,13 +132,11 @@ export function CsvLayoutsCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="sr-only">
           {status()}
         </p>
         {layoutsError ? (
           <div className="flex flex-col items-start gap-3">
-            {/* A new key remounts the alert, so a repeat failure is announced again. */}
             <CommandErrorAlert key={layouts.errorUpdatedAt} title="Couldn't load saved layouts" error={layoutsError} />
             <Button variant="outline" onClick={retryLayouts} aria-disabled={layouts.isFetching}>
               Try again
@@ -192,11 +186,9 @@ export function CsvLayoutsCard() {
         )}
 
         <Dialog open={editOpen} onOpenChange={(next) => !update.isPending && setEditOpen(next)}>
-          {/* Only the fields scroll, so the header and the Save button stay visible in a small window. */}
           <DialogContent
             className="flex max-h-[calc(100%-2rem)] flex-col sm:max-w-3xl"
             onCloseAutoFocus={returnFocus}
-            // An outside click would throw away the edits; Cancel, Escape and the close button still close it.
             onInteractOutside={(event) => event.preventDefault()}
           >
             {target && draft && (
@@ -231,7 +223,6 @@ export function CsvLayoutsCard() {
                     showRequired={attempted}
                   />
                   {update.isError && (
-                    // The fields scroll, so bring the error into view on a short window.
                     <div ref={(node) => node?.scrollIntoView({ block: "nearest" })}>
                       <CommandErrorAlert
                         title="Couldn't save the layout"
@@ -257,7 +248,6 @@ export function CsvLayoutsCard() {
         <AlertDialog open={deleteOpen} onOpenChange={(next) => !remove.isPending && setDeleteOpen(next)}>
           <AlertDialogContent
             onCloseAutoFocus={(event) => {
-              // The deleted row's buttons go away once the list refetches, so focus the heading instead.
               event.preventDefault();
               (remove.isSuccess ? heading.current : opener.current)?.focus();
             }}

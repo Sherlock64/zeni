@@ -1,5 +1,3 @@
-//! The user's category and note per transaction, stored in `transaction_categories`.
-
 use sqlx::SqliteConnection;
 
 use crate::security;
@@ -9,10 +7,6 @@ use crate::types::{
 
 const MAX_NOTE_CHARS: usize = 500;
 
-/// Sets or clears the user's category and note of one row.
-///
-/// Either way the model's answer is dropped: a set category is the user's and reviewed,
-/// a cleared one leaves the row uncategorized and open to the model.
 pub async fn set_category(
     state: &AppState,
     request: SetTransactionCategoryRequest,
@@ -53,8 +47,6 @@ pub async fn set_category(
     Ok(())
 }
 
-/// Sets or clears the user's category of many rows, as `set_category` does, keeping each note.
-/// Returns the number of rows changed.
 pub async fn set_many(
     state: &AppState,
     request: SetTransactionsCategoryRequest,
@@ -118,7 +110,6 @@ mod tests {
     use crate::types::Cents;
     use crate::types::{JobKind, JobOutcome, RevertImportRequest};
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -128,7 +119,6 @@ mod tests {
         }
     }
 
-    /// One account, import 1 with rows 1 and 2, import 2 with row 3, and a build with id 1.
     fn fixture(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
         f.exec(
@@ -168,7 +158,6 @@ mod tests {
         ))
     }
 
-    /// (user, model, build, model_reviewed, note) of one overlay row.
     type Overlay = (Option<i64>, Option<i64>, Option<i64>, bool, Option<String>);
 
     fn overlay(f: &Fixture, id: i64) -> Option<Overlay> {
@@ -181,7 +170,6 @@ mod tests {
         .unwrap()
     }
 
-    /// (category_id, set_by, reviewed) from the effective view.
     fn effective(f: &Fixture, id: i64) -> (Option<i64>, Option<String>, bool) {
         run(sqlx::query_as(
             "SELECT category_id, set_by, reviewed FROM effective_categories WHERE raw_transaction_id = ?",
@@ -234,7 +222,6 @@ mod tests {
             Some((None, None, None, false, Some("keep me".into())))
         );
         assert_eq!(effective(&f, 1), (None, None, false));
-        // Clearing a row that only has a model answer drops that answer too.
         model_answer(&f, 2, 5);
         set(&f, 2, None, None).unwrap();
         assert_eq!(overlay(&f, 2), Some((None, None, None, false, None)));
@@ -281,7 +268,6 @@ mod tests {
     fn never_updates_raw_rows() {
         let f = fixture("raw");
         let pool = &security::pool(&f.state).unwrap();
-        // The trigger aborts any UPDATE on raw rows, so a save that touched them would fail.
         let update =
             run(sqlx::query("UPDATE raw_transactions SET memo = 'x' WHERE id = 1").execute(pool));
         assert!(update.is_err());
@@ -336,7 +322,6 @@ mod tests {
         for id in [1, 2, 3] {
             assert_eq!(effective(&f, id), (Some(4), Some("user".into()), true));
         }
-        // Clearing keeps the notes and leaves the rows open to the model.
         assert_eq!(set_many_rows(&f, &[1, 2], None).unwrap(), 2);
         assert_eq!(
             overlay(&f, 1),

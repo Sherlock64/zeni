@@ -26,11 +26,9 @@ test("polls every 500 ms while a job runs and stops once it ends", async () => {
   backend.set("job_status", idle);
   await advance(499);
   expect(screen.getByText("Categorize now")).toBeTruthy();
-  // The poll fires at 500 ms; its answer renders a tick later.
   await advance(2);
   expect(screen.getByText("idle")).toBeTruthy();
 
-  // Idle, so it stops polling: a job that starts elsewhere stays unseen.
   backend.set("job_status", running);
   await advance(5000);
   expect(screen.getByText("idle")).toBeTruthy();

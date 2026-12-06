@@ -1,7 +1,6 @@
 import { useId } from "react";
 import type { PageProps } from "@/types/ui";
 
-// Page and the categorize banner above it line up on this width and side padding.
 export const PAGE_WIDTH = "mx-auto w-full max-w-screen-2xl px-8";
 
 export function Page({ title, description, children }: PageProps) {

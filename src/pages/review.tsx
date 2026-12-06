@@ -17,9 +17,7 @@ import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { CommandError } from "@/types/command";
 import type { ReviewBulkVariables, ReviewChangeVariables, ReviewLooksGoodVariables } from "@/types/ui";
 
-// Rendering every row (each with its own CategorySelect) made large reviews slow, so groups show this many at a time.
 const PAGE_SIZE = 25;
-// Groups past the first few render this many per frame, so the page paints and stays responsive while they come in.
 const BATCH = 3;
 const BULK_SELECT_ID = "review-bulk-category";
 const HEADING = "main h1";
@@ -30,14 +28,12 @@ const groupToggle = (categoryId: number | undefined) =>
 export function ReviewPage() {
   const queryClient = useQueryClient();
   const groups = useQuery({ queryKey: REVIEW_GROUPS_KEY, queryFn: reviewGroups });
-  // Loaded up front, so a row's select has its options the moment it is swapped in.
   const categories = useQuery(categoriesQuery);
   const [categoriesRetriedError, setCategoriesRetriedError] = useState<CommandError | null>(null);
   const categoriesError = categories.error ?? categoriesRetriedError;
   const [rendered, setRendered] = useState(BATCH);
   const total = groups.data?.length ?? 0;
   const drawing = rendered < total;
-  // Only the first draw counts as loading; groups a later refetch adds just draw in.
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
     if (!drawing) {
@@ -48,14 +44,11 @@ export function ReviewPage() {
     return () => cancelAnimationFrame(frame);
   }, [drawing, rendered, groups.data]);
   const loading = groups.isPending || (drawing && !drawn);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = groups.error ?? retriedError;
   const [shown, setShown] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
-  // Selection counts are only announced, since the bar already shows them; a bulk change's result also shows.
   const [message, setMessage] = useState({ text: "", visible: false });
-  // A selector for the control to focus once the next render has happened, when an action removes the focused one.
   const [refocus, setRefocus] = useState<string | null>(null);
   useEffect(() => {
     if (refocus === null) return;
@@ -63,7 +56,6 @@ export function ReviewPage() {
     setRefocus(null);
   }, [refocus]);
 
-  // Drops the rows from the cached groups instead of refetching every group; returns the groups left.
   function removeRows(ids: number[]) {
     const gone = new Set(ids);
     const left = (queryClient.getQueryData<ReviewGroup[]>(REVIEW_GROUPS_KEY) ?? [])
@@ -74,13 +66,11 @@ export function ReviewPage() {
     void invalidate(queryClient, "review");
     return left;
   }
-  // Focus stays in the group while it has rows, else moves to the first group left, else the heading.
   function removeFromGroup(groupId: number, ids: number[]) {
     const left = removeRows(ids);
     setRefocus(groupToggle(left.some((group) => group.categoryId === groupId) ? groupId : left[0]?.categoryId));
   }
 
-  // Each carries its group's id, so the error shows in the group it came from.
   const change = useMutation({
     mutationFn: ({ row, categoryId }: ReviewChangeVariables) =>
       setTransactionCategory({ transactionId: row.id, categoryId, note: row.note }),
@@ -102,12 +92,10 @@ export function ReviewPage() {
     },
   });
   const busy = change.isPending || looksGood.isPending || bulk.isPending;
-  // A refetch (say, when a run ends) can drop selected rows, so only count and send the ones still shown in a group.
   const liveIds = (ids: ReadonlySet<number>) =>
     (groups.data ?? []).flatMap((group) => group.rows.map((row) => row.id)).filter((id) => ids.has(id));
   const selectedIds = liveIds(selected);
 
-  // The dismiss button unmounts with the alert, so focus the group's toggle.
   function dismiss(reset: () => void, groupId: number) {
     reset();
     setRefocus(groupToggle(groupId));
@@ -128,13 +116,11 @@ export function ReviewPage() {
     setSelected(new Set());
     setMessage({ text: "Selection cleared.", visible: false });
     bulk.reset();
-    // The bar unmounts with the selection.
     setRefocus(groupToggle(groups.data?.[0]?.categoryId));
   }
 
   function showMore(group: ReviewGroup, count: number) {
     setShown((current) => ({ ...current, [group.categoryId]: count + PAGE_SIZE }));
-    // The button stays while rows are left to show; otherwise focus the first new row.
     if (count + PAGE_SIZE >= group.rows.length) setRefocus(`[data-review-row="${group.rows[count].id}"]`);
   }
 
@@ -143,7 +129,6 @@ export function ReviewPage() {
     setCategoriesRetriedError(categories.error);
     const result = await categories.refetch();
     setCategoriesRetriedError(null);
-    // The retry button unmounts on success, so move focus to the page heading.
     if (result.isSuccess) setRefocus(HEADING);
   }
 
@@ -152,7 +137,6 @@ export function ReviewPage() {
     setRetriedError(groups.error);
     const result = await groups.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the page heading.
     if (result.isSuccess) setRefocus(HEADING);
   }
 
@@ -198,7 +182,6 @@ export function ReviewPage() {
     if (listError) {
       return (
         <div className="flex flex-col items-start gap-3">
-          {/* A new key remounts the alert, so a repeat failure is announced again. */}
           <CommandErrorAlert key={groups.errorUpdatedAt} title="Couldn't load the review" error={listError} />
           <Button variant="outline" onClick={retry} aria-disabled={groups.isFetching}>
             {groups.isFetching ? "Trying again…" : "Try again"}
@@ -238,7 +221,6 @@ export function ReviewPage() {
     const allRows = groups.data.flatMap((group) => group.rows);
     const list = groups.data.map((group, index) => {
       if (index >= rendered) {
-        // Roughly the group's drawn height (header, table header and footer, plus its rows), so the page doesn't jump.
         const rows = Math.min(group.rows.length, shown[group.categoryId] ?? PAGE_SIZE);
         return <Skeleton key={group.categoryId} aria-hidden="true" className="w-full rounded-lg" style={{ height: `${9.5 + rows * 3.0625}rem` }} />;
       }
@@ -303,7 +285,6 @@ export function ReviewPage() {
         </a>
         .
       </p>
-      {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className={message.visible ? "text-sm" : "sr-only"}>
         {listError ? (groups.isFetching ? "Retrying…" : "") : message.text || (loading ? "Loading the review…" : "")}
       </p>

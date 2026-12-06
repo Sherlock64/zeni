@@ -33,7 +33,6 @@ import type { CommandError } from "@/types/command";
 export function SettingsPage() {
   return (
     <Page title="Settings" description="Security, text size, backups, saved CSV layouts, nicknames, Ollama and details of this installation of Zeni.">
-      {/* Form cards stay readable on wide windows instead of stretching to the page width. */}
       <div className="flex w-full max-w-4xl flex-col gap-6">
         <SecurityCard />
 
@@ -55,7 +54,6 @@ export function SettingsPage() {
 
 function SecurityCard() {
   const status = useSecurityStatus();
-  // The shell only shows Settings once unlocked.
   const security = status.data?.state === "unlocked" ? status.data : undefined;
   const codesLeft = security?.recoveryCodesLeft ?? 0;
 
@@ -99,14 +97,12 @@ function NicknamesCard() {
   const [days, setDays] = useState<string | null>(null);
   const [rangeError, setRangeError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const settingsError = settings.error ?? retriedError;
   const save = useMutation({
     mutationFn: setNicknameStaleDays,
     onSuccess: (saved) => {
       queryClient.setQueryData(NICKNAME_SETTINGS_KEY, saved);
-      // The stale badges depend on this setting.
       invalidate(queryClient, "nickname");
     },
   });
@@ -118,7 +114,6 @@ function NicknamesCard() {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending) return;
-    // Mirrors the backend's range; a fraction or negative number would not reach it as a whole number of days.
     const staleDays = Number(value);
     const valid = value.trim() !== "" && Number.isInteger(staleDays) && staleDays >= STALE_DAYS_MIN && staleDays <= STALE_DAYS_MAX;
     setRangeError(!valid);
@@ -136,7 +131,6 @@ function NicknamesCard() {
     setRetriedError(settings.error);
     const result = await settings.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the card heading.
     if (result.isSuccess) heading.current?.focus();
   }
 
@@ -153,13 +147,11 @@ function NicknamesCard() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="sr-only">
           {settingsStatus()}
         </p>
         {settingsError ? (
           <div className="flex flex-col items-start gap-3">
-            {/* A new key remounts the alert, so a repeat failure is announced again. */}
             <CommandErrorAlert key={settings.errorUpdatedAt} title="Couldn't load nickname settings" error={settingsError} />
             <Button variant="outline" onClick={retrySettings} aria-disabled={settings.isFetching}>
               {settings.isFetching ? "Trying again…" : "Try again"}
@@ -220,13 +212,11 @@ function RegenerateCodesDialog() {
   const wrongPassword = mutation.error?.kind === "WrongPassword";
   const codes = mutation.data?.codes;
 
-  // The form unmounts when the codes appear, so move focus to their title.
   useEffect(() => {
     if (codes) codesTitle.current?.focus();
   }, [codes]);
 
   function openChange(next: boolean) {
-    // The old codes stop working once new ones exist, so the dialog closes only through Continue.
     if (codes || mutation.isPending) return;
     setOpen(next);
     if (!next) {
@@ -258,7 +248,6 @@ function RegenerateCodesDialog() {
       </AlertDialogTrigger>
       <AlertDialogContent
         className="data-[size=default]:sm:max-w-lg"
-        // Radix focuses Cancel by default; start in the password field instead.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           input.current?.focus();

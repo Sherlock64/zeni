@@ -120,7 +120,6 @@ export const addAccount = (request: NewAccount) => call<Account>("add_account", 
 export const updateAccount = (request: UpdateAccountRequest) => call<Account>("update_account", { request });
 export const accountDeleteCounts = (request: DeleteAccountRequest) => call<AccountDeleteCounts>("account_delete_counts", { request });
 export const deleteAccount = (request: DeleteAccountRequest) => call<null>("delete_account", { request });
-// Rust opens the file picker; null means the user cancelled it.
 export const importFile = (request: ImportFileRequest) => call<ImportStep | null>("import_file", { request });
 export const chooseImportAccount = (request: ChooseImportAccountRequest) =>
   call<ImportStep>("choose_import_account", { request });
@@ -138,13 +137,11 @@ export const revertImport = (request: RevertImportRequest) => call<null>("revert
 export const listTransactions = (request: TransactionQuery) =>
   call<TransactionPage>("list_transactions", { request });
 export const backupSettings = () => call<BackupSettings>("backup_settings");
-// Rust opens the folder picker; null means the user cancelled it.
 export const chooseBackupFolder = () => call<BackupSettings | null>("choose_backup_folder");
 export const setBackupRetention = (request: SetBackupRetentionRequest) =>
   call<BackupSettings>("set_backup_retention", { request });
 export const backUpNow = () => call<BackupFile>("back_up_now");
 export const listBackups = () => call<BackupFile[]>("list_backups");
-// Rust opens the file picker; null means the user cancelled it.
 export const pickRestoreFile = () => call<BackupFile | null>("pick_restore_file");
 export const restoreBackup = (request: RestoreBackupRequest) => call<null>("restore_backup", { request });
 export const undoRestore = () => call<null>("undo_restore");

@@ -43,7 +43,6 @@ export function RecoveryCodes({ codes, onContinue }: RecoveryCodesProps) {
           <CopyIcon aria-hidden="true" />
           Copy codes
         </Button>
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="text-sm text-muted-foreground">
           {copyStatus}
         </p>

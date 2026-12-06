@@ -20,7 +20,6 @@ import { APP_INFO_KEY, SECURITY_STATUS_KEY, STARTUP_STATUS_KEY } from "@/lib/que
 
 const INSTALL_GUIDE = "https://github.com/Sherlock64/zeni/blob/main/docs/install.md";
 
-// The shell shows this page only for a blocked startup, so the status is loaded.
 export function StartupProblemPage() {
   const status = useStartupStatus().data;
   if (status?.state === "backupFailed") return <BackupFailed />;
@@ -61,7 +60,6 @@ function BackupFailed() {
     mutationFn: continueStartup,
     onSuccess: (next) => {
       queryClient.setQueryData(STARTUP_STATUS_KEY, next);
-      // Both failed while the database was held back, so load them afresh behind the loading screen.
       if (next.state === "ready") for (const queryKey of [SECURITY_STATUS_KEY, APP_INFO_KEY]) queryClient.resetQueries({ queryKey });
     },
   });
@@ -72,7 +70,6 @@ function BackupFailed() {
       <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">
         Backup before update failed
       </h1>
-      {/* Live, so a retry that fails again with a new reason is announced. */}
       <p aria-live="polite" className="text-muted-foreground">
         {reason}
       </p>

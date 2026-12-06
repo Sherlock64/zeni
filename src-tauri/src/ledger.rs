@@ -1,10 +1,3 @@
-//! The ledger: every read of transactions with their effective categories (rows, totals, count),
-//! under one filter and one account scope.
-//!
-//! Each read is fixed SQL checked at compile time against `.sqlx`. `rows`, `count` and `totals`
-//! repeat one FROM and WHERE block (`query!` takes one literal): change all three together.
-//! Every filter is a nullable bind: `?n IS NULL` turns it off.
-
 #[cfg(test)]
 use sqlx::Sqlite;
 use sqlx::SqliteConnection;
@@ -15,19 +8,15 @@ use crate::types::{
     SortDirection, Transaction, TransactionSort,
 };
 
-/// The filter as bind values, in the `?1`-`?11` order every ledger query uses.
 struct Binds {
-    /// `None` reads every account.
     account: Option<i64>,
     from: Option<String>,
     to: Option<String>,
     category_id: Option<i64>,
     uncategorized: bool,
-    /// `'model'` or `'modelOrUnset'`.
     set_by: Option<&'static str>,
     reviewed: Option<bool>,
     import_id: Option<i64>,
-    /// A LIKE pattern matching the search text literally.
     search: Option<String>,
     kind: Option<AccountKind>,
     owner: Option<String>,
@@ -66,7 +55,6 @@ fn binds(filter: &LedgerFilter) -> Binds {
     }
 }
 
-/// The `?12` value that picks the ORDER BY terms in `rows`.
 fn order_key(order: LedgerOrder) -> &'static str {
     use SortDirection::{Asc, Desc};
     use TransactionSort::{AccountKind, AccountName, Amount, Date, Description, Owner};
@@ -88,7 +76,6 @@ fn order_key(order: LedgerOrder) -> &'static str {
     }
 }
 
-/// The rows `filter` takes, in `order`, all or one `page`.
 pub async fn rows(
     conn: &mut SqliteConnection,
     filter: &LedgerFilter,
@@ -96,15 +83,12 @@ pub async fn rows(
     page: Option<LedgerPage>,
 ) -> Result<Vec<LedgerRow>, AppError> {
     let b = binds(filter);
-    // u32 * u32 always fits in i64. No page reads every row: i64::MAX is SQLite's largest LIMIT.
     let (limit, offset) = page.map_or((i64::MAX, 0), |page| {
         (
             i64::from(page.size),
             i64::from(page.number) * i64::from(page.size),
         )
     });
-    // Inactive CASE terms are NULL for every row, so only the chosen order's terms sort.
-    // LIKE is case-insensitive for ASCII only (SQLite without ICU).
     let rows = sqlx::query!(
         r#"SELECT r.id, r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
              r.raw_description, r.memo, r.transaction_type,
@@ -193,7 +177,6 @@ pub async fn rows(
         .collect())
 }
 
-/// How many rows `filter` takes.
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {
     let b = binds(filter);
     Ok(sqlx::query_scalar!(
@@ -230,7 +213,6 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
     .await?)
 }
 
-/// Row count and summed amount of the rows `filter` takes, per `group`.
 pub async fn totals(
     conn: &mut SqliteConnection,
     filter: &LedgerFilter,
@@ -238,7 +220,6 @@ pub async fn totals(
 ) -> Result<Vec<LedgerTotal>, AppError> {
     let b = binds(filter);
     match group {
-        // A NULL category id is the uncategorized group; kind is read live from categories.
         LedgerGroup::Category => Ok(sqlx::query_as!(
             LedgerTotal,
             r#"SELECT c.id AS "category_id?: i64", c.name AS "name?: String",
@@ -279,7 +260,6 @@ pub async fn totals(
     }
 }
 
-/// The row as the model sees it.
 pub fn prompt_row(row: LedgerRow) -> PromptRow {
     let t = row.transaction;
     PromptRow {
@@ -302,11 +282,6 @@ mod tests {
 
     use crate::types::{AccountKind, CategoryKind, Cents, SetBy};
 
-    /// Rows 1-6 in the first account (row 6 in its second import); the second account is empty.
-    /// Row 1: user Groceries (4) over a model answer, note, nickname "Morning Brew" (no default).
-    /// Row 2: model Paycheck (19), unreviewed; its nickname is disabled.
-    /// Row 3: nickname "Rent Co" default Housing (1) over a model answer; a note with no user category.
-    /// Row 4: model Dining out (5), reviewed. Rows 5 and 6: uncategorized.
     fn fixture(name: &str) -> TestDb {
         let f = TestDb::new(name);
         f.account("Savings");
@@ -358,7 +333,6 @@ mod tests {
         f
     }
 
-    /// The fixture plus row 7 in the second account, user Groceries.
     fn two_accounts(name: &str) -> TestDb {
         let f = fixture(name);
         f.row()
@@ -372,7 +346,6 @@ mod tests {
         f
     }
 
-    /// Runs `read` on one pooled connection, dropped inside the runtime.
     fn with_conn<T, F>(f: &TestDb, read: impl FnOnce(PoolConnection<Sqlite>) -> F) -> T
     where
         F: Future<Output = Result<T, AppError>>,
@@ -396,7 +369,6 @@ mod tests {
         })
     }
 
-    /// Ids in id order; also checks that `count` agrees.
     fn ids(f: &TestDb, filter: LedgerFilter) -> Vec<i64> {
         let ids: Vec<i64> = read(f, &filter, LedgerOrder::Id)
             .iter()
@@ -450,7 +422,6 @@ mod tests {
             owner: owner.map(Into::into),
             ..LedgerFilter::default()
         };
-        // `ids` checks rows and count together.
         let first = vec![1, 2, 3, 4, 5, 6];
         for (kind, owner, expected) in [
             (Some(AccountKind::Checking), None, first.clone()),
@@ -740,7 +711,6 @@ mod tests {
             (Date, Desc, [6, 5, 4, 3, 2, 1]),
             (Amount, Asc, [5, 6, 3, 1, 4, 2]),
             (Amount, Desc, [2, 4, 1, 3, 6, 5]),
-            // Sorted by the shown name: row 1 is "Morning Brew", row 3 "Rent Co".
             (Description, Asc, [6, 4, 1, 2, 3, 5]),
             (Description, Desc, [5, 3, 2, 1, 4, 6]),
         ] {
@@ -750,7 +720,6 @@ mod tests {
                 "{sort:?} {direction:?}"
             );
         }
-        // Uncategorized (no sort order) first, then category order, newest first inside one.
         assert_eq!(order(LedgerOrder::CategoryNewestFirst), [6, 5, 3, 1, 4, 2]);
         assert_eq!(order(LedgerOrder::Id), [1, 2, 3, 4, 5, 6]);
         let page = |number: u32| -> Vec<i64> {
@@ -802,7 +771,6 @@ mod tests {
                 total(Some(5), Some("Dining out"), Some(Spending), 1, -450),
             ]
         );
-        // Kind is read live from categories.
         f.exec("UPDATE categories SET kind = 'income' WHERE name = 'Groceries'");
         let groceries = all_totals(&f, LedgerFilter::default())
             .into_iter()
@@ -817,7 +785,6 @@ mod tests {
         use proptest::prelude::*;
 
         let f = TestDb::new("totals-property");
-        // Each row: its amount and an optional user category (Housing, Groceries, Dining out).
         let rows = prop::collection::vec(
             (
                 PROPERTY_CENTS,

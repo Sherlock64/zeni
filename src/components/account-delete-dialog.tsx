@@ -16,10 +16,8 @@ import type { AccountDeleteDialogProps } from "@/types/ui";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// Confirms an account delete. Remount it (key) per account.
 export function AccountDeleteDialog({ account, open, onOpenChange, onCloseAutoFocus }: AccountDeleteDialogProps) {
   const queryClient = useQueryClient();
-  // Read afresh on every open: an import since the last one changes the counts.
   const counts = useQuery({
     queryKey: ["account_delete_counts", account.id],
     queryFn: () => accountDeleteCounts({ accountId: account.id }),
@@ -28,13 +26,11 @@ export function AccountDeleteDialog({ account, open, onOpenChange, onCloseAutoFo
   });
   const remove = useMutation({
     mutationFn: deleteAccount,
-    // Close once the list shows the change, so focus goes to a control that still exists.
     onSuccess: async () => {
       await invalidate(queryClient, "accountDelete");
       onOpenChange(false);
     },
   });
-  // Never confirm without having shown what goes.
   const blocked = remove.isPending || !counts.data;
 
   function openChange(next: boolean) {

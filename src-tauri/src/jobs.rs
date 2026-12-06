@@ -1,5 +1,3 @@
-//! The one Ollama job (a categorize run, a download or a build): start, progress, cancel and status.
-
 use std::future::Future;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
@@ -18,9 +16,6 @@ fn snapshot(slot: &JobSlot) -> JobStatus {
     }
 }
 
-/// Runs `work` as the one job, or returns `Busy` while another runs. When the work ends, its
-/// outcome moves to `last` and the slot frees. `work` is called under the slot lock, so it must only
-/// build its future; everything it does belongs inside that future.
 pub fn start<F, Fut>(
     jobs: &Jobs,
     kind: JobKind,
@@ -51,9 +46,7 @@ where
         cancel,
     }));
     let finished = jobs.clone();
-    // Spawned under the lock, so the task can't finish before its handle is stored.
     guard.handle = Some(tauri::async_runtime::spawn(async move {
-        // A panicking job still frees the slot.
         let outcome = work.await.unwrap_or_else(|_| JobOutcome {
             kind,
             error: Some(format!("{label} stopped unexpectedly.")),
@@ -70,7 +63,6 @@ where
 }
 
 impl JobCtx {
-    /// Rows, or bytes for a download; `total` 0 means unknown.
     pub fn progress(&self, done: u64, total: u64) {
         if let Some(running) = slot(&self.jobs).running.as_mut() {
             running.done = done;
@@ -82,10 +74,7 @@ impl JobCtx {
         *self.cancel.borrow()
     }
 
-    /// Resolves once the job is cancelled, at once if it already is, so `select!` can drop work.
     pub async fn until_cancelled(&self) {
-        // `wait_for` checks the current value first, so a cancel before this call is not missed.
-        // Its error (sender dropped) can't happen: `self.cancel` keeps the sender alive.
         let _ = self
             .cancel
             .subscribe()
@@ -94,7 +83,6 @@ impl JobCtx {
     }
 }
 
-/// `Busy` while a categorize run is going, so category edits wait for it.
 pub fn refuse_while_categorizing(jobs: &Jobs) -> Result<(), AppError> {
     let categorizing = slot(jobs).running.as_ref().is_some_and(|running| {
         matches!(
@@ -112,7 +100,6 @@ pub fn status(jobs: &Jobs) -> JobStatus {
     snapshot(&slot(jobs))
 }
 
-/// Asks the running job to stop; a no-op when idle.
 pub fn cancel(jobs: &Jobs) {
     slot(jobs).cancel.send_replace(true);
 }
@@ -121,7 +108,6 @@ pub fn clear_outcome(jobs: &Jobs) {
     slot(jobs).last = None;
 }
 
-/// Waits for the running job to end by itself, so tests need no polling.
 #[cfg(test)]
 pub async fn wait(jobs: &Jobs) {
     let handle = slot(jobs).handle.take();
@@ -130,7 +116,6 @@ pub async fn wait(jobs: &Jobs) {
     }
 }
 
-/// Cancels the running job and waits until it has ended, so its pool can be swapped out.
 pub async fn stop_and_wait(jobs: &Jobs) {
     let handle = {
         let mut slot = slot(jobs);
@@ -138,7 +123,6 @@ pub async fn stop_and_wait(jobs: &Jobs) {
         slot.handle.take()
     };
     if let Some(handle) = handle {
-        // Its error is a panic in the wrapper, which only moves the outcome; nothing to wait for then.
         let _ = handle.await;
     }
 }
@@ -160,7 +144,6 @@ mod tests {
         }
     }
 
-    /// Starts a job that reports progress, then runs until cancelled.
     fn start_until_cancelled(jobs: &Jobs, kind: JobKind, label: &str) -> JobStatus {
         let owned = label.to_string();
         start(jobs, kind, label.into(), move |ctx| async move {
@@ -225,7 +208,6 @@ mod tests {
         );
         assert!(slot(&jobs).handle.is_none());
 
-        // The slot is free again, and the outcome stays until cleared.
         let next = start(&jobs, JobKind::Build, "Build zeni-2".into(), |_| async {
             outcome(JobKind::Build, "Build zeni-2", false)
         })
@@ -243,7 +225,6 @@ mod tests {
         tauri::async_runtime::block_on(stop_and_wait(&jobs));
         let idle = status(&jobs);
         assert!(idle.running.is_none() && idle.last.is_none());
-        // An earlier cancel doesn't leak into the next job.
         let flag = Arc::new(AtomicBool::new(true));
         let seen = flag.clone();
         start(
@@ -273,7 +254,6 @@ mod tests {
                 while !ctx.cancelled() {
                     std::thread::sleep(Duration::from_millis(2));
                 }
-                // Still busy after the cancel, as a job finishing its current request is.
                 std::thread::sleep(Duration::from_millis(50));
                 flag.store(true, Ordering::Relaxed);
                 outcome(JobKind::Build, "Build zeni-1", true)

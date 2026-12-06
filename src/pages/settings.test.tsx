@@ -4,7 +4,6 @@ import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
 
-// The layouts, backup, Ollama and About cards have their own tests and status regions.
 vi.mock("@/components/csv-layouts-card", () => ({ CsvLayoutsCard: () => null }));
 vi.mock("@/components/backup-card", () => ({ BackupCard: () => null }));
 vi.mock("@/components/ollama-card", () => ({ OllamaCard: () => null }));
@@ -86,7 +85,6 @@ test("shows a wrong password inline and focuses the field", async () => {
     "That master password is incorrect.",
   );
   expect(document.activeElement).toBe(field);
-  // Focus was already in the field, so the error is announced as an alert.
   expect(dialog.getByRole("alert").textContent).toBe("That master password is incorrect.");
 });
 

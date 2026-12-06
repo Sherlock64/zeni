@@ -53,7 +53,6 @@ function renderDialog(transaction: Transaction = row) {
   renderWithClient(<RenameDialog transaction={transaction} open onOpenChange={onOpenChange} onCloseAutoFocus={() => {}} />);
   return { onOpenChange, dialog: screen.getByRole("dialog", { name: "What's its nickname?" }) };
 }
-// The saved nicknames, each with its default category and rules, to check what a save changed.
 const saved = () =>
   (backend.get("list_nicknames") as Nickname[]).map((n) => ({
     id: n.id,
@@ -65,7 +64,6 @@ const coffeeSaved = { id: 3, name: "Coffee", defaultCategoryId: null, rules: [] 
 
 const listLoaded = () =>
   waitFor(() => expect(screen.getByRole("button", { name: "Save nickname" }).getAttribute("aria-disabled")).toBe("false"));
-// Radix Select opens on ArrowDown; returns the named option of the Default category picker.
 function defaultOption(name: string) {
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Default category" }), { key: "ArrowDown" });
   return within(screen.getByRole("listbox")).getByRole("option", { name });
@@ -80,7 +78,6 @@ test("prefills an exact description rule behind a collapsed expander", async () 
   const toggle = screen.getByRole("button", { name: "Match options" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByLabelText("Pattern")).toBeNull();
-  // The prefilled rule's count shows while the expander is collapsed.
   expect(screen.getByText("Counting matches…")).toBeTruthy();
   expect(await screen.findByText("Matches 12 transactions")).toBeTruthy();
 
@@ -93,7 +90,6 @@ test("prefills an exact description rule behind a collapsed expander", async () 
 });
 
 test("the live count follows rule changes, singular for one and allowing zero", async () => {
-  // 12 rows have exactly that description, 1 contains it, none has it in the memo.
   backend.on("count_rule_matches", (rule: RuleInput) =>
     rule.pattern !== "CORNER COFFEE" ? -1 : rule.field === "memo" ? 0 : rule.mode === "contains" ? 1 : 12,
   );
@@ -221,10 +217,8 @@ describe("on a row that already has a nickname", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/The rule starts as an exact match/)).toBeNull();
     expect(screen.queryByText(/Adds this rule/)).toBeNull();
-    // A changed rule is a new rule again.
     expand();
     fireEvent.click(screen.getByRole("radio", { name: "Contains" }));
-    // The description says how the rule starts; only the note says how the row is shown.
     expect(screen.getByText(/the bank's text on every transaction the rule matches\. The rule starts as an exact match on “CORNER COFFEE”\.$/)).toBeTruthy();
     expect(screen.getAllByText(/shown as “Coffee”/)).toHaveLength(1);
     expect(screen.getByText("This row is shown as “Coffee”. Its rule may still win over this one.")).toBeTruthy();
@@ -253,7 +247,6 @@ describe("on a row that already has a nickname", () => {
     await settle();
     expect(saved()).toEqual([coffeeSaved]);
 
-    // A retry that fails again keeps the alert and the button, which is busy while the retry runs.
     let rejectRetry: (error: unknown) => void = () => {};
     backend.on("list_nicknames", () => new Promise((_, reject) => (rejectRetry = reject)));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -281,7 +274,6 @@ describe("on a row that already has a nickname", () => {
     await screen.findByText("Couldn't load your nicknames");
     expand();
     fireEvent.click(screen.getByRole("radio", { name: "Contains" }));
-    // Without the list Zeni can't tell which default to keep, so saving would clear it.
     expect(screen.getByText("Zeni needs them to keep the nickname's default category. Try again, or pick a default category.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save nickname" }));
     await settle();

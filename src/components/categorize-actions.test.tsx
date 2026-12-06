@@ -6,7 +6,6 @@ import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
 import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 
-// The router scrolls on navigation; jsdom has no scrolling.
 window.scrollTo = () => {};
 
 const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
@@ -46,7 +45,6 @@ test("Categorize now starts an uncategorized run once while busy", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   answer.resolve(started);
-  // The started job is running, so both buttons stay disabled and say so.
   expect(await screen.findByText("Categorizing…")).toBeTruthy();
   expect(description(button("Recategorize all"))).toBe("Categorizing…");
 });
@@ -60,7 +58,6 @@ test("Recategorize all asks first, and Cancel starts nothing and returns focus",
   expect(screen.getByText(/^Rows you set yourself or that a nickname sets stay as they are\./).textContent).toContain(
     "Model answers you already reviewed are replaced and need reviewing again.",
   );
-  // Cancel is the safe default.
   expect(document.activeElement).toBe(button("Cancel"));
   fireEvent.click(button("Cancel"));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

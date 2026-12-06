@@ -18,7 +18,6 @@ const nextSteps: Partial<Record<CommandError["kind"], string>> = {
   Busy: "Wait for it to finish, or cancel it from the banner.",
 };
 
-// One Ollama kind covers a stopped server, a missing model and Ollama's own errors, so pick by message.
 function defaultNextStep(error: CommandError) {
   if (error.kind !== "Ollama") return nextSteps[error.kind];
   if (/^Ollama (isn't running|stopped responding)/.test(error.message)) return "Check that Ollama is running, then try again.";
@@ -26,14 +25,12 @@ function defaultNextStep(error: CommandError) {
   return "Fix the problem Ollama reports, then try again.";
 }
 
-// The backend quotes commands in backticks; show them as code. An odd count of backticks is left as typed.
 function messageParts(message: string) {
   const parts = message.split("`");
   if (parts.length % 2 === 0) return message;
   return parts.map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-// role="alert" is an implicit assertive live region, so the error is announced when it appears.
 export function CommandErrorAlert({ title, error, onDismiss, nextStep = defaultNextStep(error) }: CommandErrorAlertProps) {
   return (
     <Alert variant="destructive">

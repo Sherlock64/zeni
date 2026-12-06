@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Self-test for scripts/check.sh in a throwaway git repo, with stub pnpm and cargo (no network).
 set -euo pipefail
 check=$(cd "$(dirname "$0")" && pwd)/check.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Stubs: succeed unless STUB_FAIL=1.
 mkdir "$tmp/bin"
 for tool in pnpm cargo; do printf '#!/bin/sh\n[ "${STUB_FAIL:-}" != 1 ]\n' >"$tmp/bin/$tool"; done
 chmod +x "$tmp/bin"/*
@@ -29,7 +27,7 @@ git update-ref refs/remotes/origin/main HEAD
 pass=0
 out=
 run() { set +e; out=$("$check" "$@" 2>&1); code=$?; set -e; }
-expect() { # expect <exit code> <grep pattern or ""> <description>
+expect() {
   if [[ $code == "$1" ]] && { [[ -z $2 ]] || grep -qF -- "$2" <<<"$out"; }; then
     pass=$((pass + 1))
   else
@@ -42,7 +40,7 @@ run fast; expect 0 "CHECK policy: pass" "clean tree passes"
 grep -qF "CHECK cargo sqlx prepare --check: pass" <<<"$out" || { echo "FAIL: sqlx prepare label"; exit 1; }
 grep -qF "CHECK cargo clippy --locked --all-targets -- -D warnings: pass" <<<"$out" || { echo "FAIL: clippy label"; exit 1; }
 
-scope_is() { # scope_is <light|full> <description>
+scope_is() {
   run scope; [[ $code == 0 && $out == "$1" ]] || { printf 'FAIL: scope %s (exit %s, got %q, wanted %s)\n' "$2" "$code" "$out" "$1"; exit 1; }
   pass=$((pass + 1))
 }
@@ -77,7 +75,6 @@ mkdir -p docs && git mv src-tauri/src/main.rs docs/main.rs
 scope_is full "rename from an app path to a light path"
 git reset -q --hard && git clean -qfd
 
-# scope <commit>: a push to main, where HEAD is origin/main.
 before=$(git rev-parse HEAD)
 mkdir -p docs && echo b >docs/b.md && git add docs/b.md && git commit -qm "docs push" && git update-ref refs/remotes/origin/main HEAD
 scope_is full "a push with no commit given is empty"
@@ -279,6 +276,54 @@ reset
 echo "const Q: &str = \"SELECT date('now','localtime')\";" >src-tauri/src/review.rs
 run fast; expect 1 "POLICY FAIL: SQL reads the clock (use the Clock port) src-tauri/src/review.rs:1" "SQL reading the clock"
 reset
+
+mkdir -p src/lib src/types/bindings src/components/ui src/hooks scripts .github/workflows
+flag() {
+  mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"
+  run fast; expect 1 "POLICY FAIL: comment $1:1" "$3"
+  reset
+}
+allow() {
+  mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"
+  ZENI_SUPPRESSIONS_APPROVED=1 run fast; expect 0 "CHECK policy: pass" "$3"
+  reset
+}
+flag src-tauri/src/x.rs '// note' "// comment in Rust"
+flag src-tauri/src/x.rs 'fn f() {} // trailing' "trailing // comment in Rust"
+flag src-tauri/src/x.rs '/* block */' "/* */ comment in Rust"
+flag src-tauri/src/x.rs '//! module doc' "//! doc comment in Rust"
+flag src-tauri/src/x.rs '/// doc on a plain item' "/// on an item that is not ts-rs exported"
+flag src/lib/x.ts '// note' "// comment in ts"
+flag src/lib/x.ts '/* block */' "/* */ comment in ts"
+flag src/lib/x.tsx '// note' "// comment in tsx"
+flag src/lib/x.tsx 'const a = <p>{/* jsx */}</p>;' "JSX comment in tsx"
+flag src/index.css '/* note */' "/* */ comment in css"
+flag scripts/x.sh '# note' "# comment line in sh"
+flag .github/workflows/x.yml '# note' "# comment line in yml"
+flag src-tauri/x.toml '# note' "# comment line in toml"
+
+allow src/lib/x.ts '// @ts-expect-error x' "@ts-expect-error is kept"
+allow src/lib/x.ts '// @ts-ignore' "@ts-ignore is kept"
+allow src/lib/x.ts '// eslint-disable-next-line x' "eslint-disable is kept"
+allow src/lib/x.ts '// biome-ignore lint: x' "biome-ignore is kept"
+allow src/lib/x.ts '// prettier-ignore' "prettier-ignore is kept"
+allow src/lib/x.ts '/// <reference types="vite/client" />' "/// <reference> is kept"
+allow src/lib/x.test.ts '// @vitest-environment node' "@vitest-environment is kept"
+allow scripts/x.sh $'#!/usr/bin/env bash\n# shellcheck disable=SC2086' "shebang and # shellcheck are kept"
+allow src-tauri/src/x.rs 'fn r() -> f64 { 1.0 } // float-ok: a ratio' "float-ok marker is kept"
+allow src-tauri/src/x.rs $'use ts_rs::TS;\n/// doc\n#[derive(TS)]\n#[ts(export)]\nstruct S;' "/// on a ts-rs exported item is kept"
+allow src/types/bindings/X.ts '/** generated */' "generated bindings are exempt"
+allow src/components/ui/x.tsx '// shadcn' "shadcn ui/ is exempt"
+allow src/hooks/use-mobile.ts '// shadcn' "use-mobile.ts is exempt"
+allow src/lib/x.ts 'const u = "https://example.test";' "https:// in a string is not a comment"
+allow scripts/x.sh 'echo "${#a[@]}"' '${#a[@]} is not a comment'
+
+echo '-- note' >>src-tauri/migrations/0001_a.sql
+run fast; grep -qF "POLICY FAIL: comment" <<<"$out" && { echo "FAIL: applied migration flagged as a comment"; exit 1; }
+pass=$((pass + 1))
+reset
+
+run bogus; expect 2 "Usage:" "an unknown command prints usage"
 
 mkdir -p scripts
 printf '#!/bin/sh\nexit 1\n' >scripts/check.test.sh

@@ -1,8 +1,5 @@
 name: Door
 
-# Every PR carries exactly one door label. Its own workflow, so adding a label reruns only this
-# check and never cancels CI. No concurrency group: a cancelled run of a required check blocks the
-# merge. Labels are read from the API because an event payload (and a re-run of it) can be stale.
 on:
   pull_request:
     branches: [main]
@@ -15,7 +12,7 @@ jobs:
     name: Door label
     runs-on: ubuntu-24.04
     permissions:
-      pull-requests: read # read the PR's current labels
+      pull-requests: read
     steps:
       - name: Exactly one door label
         env:

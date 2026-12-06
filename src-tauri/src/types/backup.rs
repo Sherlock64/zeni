@@ -3,14 +3,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Backup and restore state that lives until the app quits (Rust only).
 #[derive(Default)]
 pub struct BackupState {
-    /// Path chosen by `pick_restore_file`, until restored or replaced.
     pub picked_file: std::sync::Mutex<Option<PathBuf>>,
-    /// Safety copy of the last restore, until undone or the app quits.
     pub undo_path: std::sync::Mutex<Option<PathBuf>>,
-    /// Why today's daily backup failed; `None` when it worked or was not due.
     pub daily_warning: std::sync::Mutex<Option<String>>,
 }
 

@@ -57,22 +57,17 @@ pub struct JobStatus {
     pub last: Option<JobOutcome>,
 }
 
-/// The one Ollama job slot (Rust only); clones share it. Never hold its lock across an await.
 #[derive(Clone, Default)]
 pub struct Jobs(pub std::sync::Arc<std::sync::Mutex<JobSlot>>);
 
-/// What `Jobs` guards (Rust only).
 #[derive(Default)]
 pub struct JobSlot {
     pub running: Option<RunningJob>,
-    /// The running job's cancel signal (`true` once cancelled); each job gets a fresh one.
     pub cancel: std::sync::Arc<tokio::sync::watch::Sender<bool>>,
-    /// The running job's task, until it ends or `stop_and_wait` takes it.
     pub handle: Option<tauri::async_runtime::JoinHandle<()>>,
     pub last: Option<JobOutcome>,
 }
 
-/// Handed to a job's work: reports progress and reads or awaits the cancel signal (Rust only).
 #[derive(Clone)]
 pub struct JobCtx {
     pub jobs: Jobs,

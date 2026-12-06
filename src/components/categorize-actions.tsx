@@ -31,7 +31,6 @@ export function CategorizeActions() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const recategorizeButton = useRef<HTMLButtonElement>(null);
   const categorizeButton = useRef<HTMLButtonElement>(null);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedStatusError, setRetriedStatusError] = useState<CommandError | null>(null);
   const statusError = status.error ?? retriedStatusError;
 
@@ -57,7 +56,6 @@ export function CategorizeActions() {
       : running
         ? runningJobLabel(running)
         : null;
-  // Until all three answer, a start would only fail; the backend still checks.
   const blocked = Boolean(reason) || !status.data || !settings.data || !job.data || start.isPending;
 
   async function retryStatus() {
@@ -65,7 +63,6 @@ export function CategorizeActions() {
     setRetriedStatusError(status.error);
     const result = await status.refetch();
     setRetriedStatusError(null);
-    // On success the Try again button goes away, so move focus to the actions it unblocked.
     if (result.isSuccess) categorizeButton.current?.focus();
   }
 
@@ -85,7 +82,6 @@ export function CategorizeActions() {
     start.mutate({ scope: "notUserSet" });
   }
 
-  // Hold the actions until Ollama answers once, so they don't flash in and change.
   if (status.isPending && !statusError) return null;
 
   return (

@@ -31,7 +31,6 @@ beforeEach(() => backend.set("backup_settings", settings).set("list_backups", [d
 const renderCard = () => renderWithClient(<BackupCard />);
 const dataRows = () => screen.getAllByRole("row").slice(1);
 
-// The card has a polite status region for the list and settings, and one for the Back up now result.
 const liveStatus = () => screen.getAllByRole("status")[0];
 
 test("lists backups with date, kind and size, and the folder in use", async () => {
@@ -156,7 +155,6 @@ test("saves how many automatic backups to keep, and shows a range error on the f
   expect(await screen.findByText("Saved.")).toBeTruthy();
   expect(input.value).toBe("3");
   expect((backend.get("backup_settings") as BackupSettings).keepAutomatic).toBe(3);
-  // An edit makes the confirmation stale.
   fireEvent.change(input, { target: { value: "4" } });
   expect(screen.queryByText("Saved.")).toBeNull();
 });
@@ -231,7 +229,6 @@ test("restores a picked file, and does nothing when the picker is cancelled", as
   fireEvent.click(button);
   const dialog = await screen.findByRole("alertdialog");
   expect(within(dialog).getByRole("heading", { name: "Restore the backup from Oct 30, 2026 at 21:12?" })).toBeTruthy();
-  // The description names the file; the full path is a separate line outside it.
   const description = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
   expect(description?.textContent).toBe("Zeni will restore copy.db. Your current data will be replaced. A safety copy is kept first.");
   const path = within(dialog).getByText("/home/sam/copy.db");
@@ -328,7 +325,6 @@ test("retries loading the settings, ignoring repeat presses, and moves focus to 
   const retry = await screen.findByRole("button", { name: "Try again" });
   retry.focus();
   fireEvent.click(retry);
-  // The last error and its button stay up while the retry runs.
   await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
   expect(retry.textContent).toBe("Trying again…");
   expect(document.activeElement).toBe(retry);

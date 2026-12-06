@@ -1,5 +1,3 @@
-//! Saved CSV layouts: mapping validation, lookup by header fingerprint, list, update and delete.
-
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 
@@ -11,7 +9,6 @@ use crate::types::{
 
 const MAX_NAME_CHARS: usize = 100;
 
-/// The layout SELECT followed by a fixed clause, built at compile time.
 macro_rules! select {
     ($clause:literal) => {
         concat!(
@@ -24,7 +21,6 @@ macro_rules! select {
     };
 }
 
-/// Checks that every mapped column exists and no column serves two roles.
 pub fn validate_mapping(column_count: usize, mapping: &CsvMapping) -> Result<(), AppError> {
     let mut roles = vec![
         ("Posted date", Some(mapping.posted_date)),
@@ -65,7 +61,6 @@ pub fn validate_mapping(column_count: usize, mapping: &CsvMapping) -> Result<(),
     Ok(())
 }
 
-/// Trims the name and checks it is non-empty and at most 100 characters.
 fn validate_name(name: &str) -> Result<&str, AppError> {
     let name = name.trim();
     if name.is_empty() {
@@ -133,7 +128,6 @@ fn amount_columns(amount: AmountColumns) -> (Option<u32>, Option<u32>, Option<u3
     }
 }
 
-/// The saved layout whose header fingerprint matches, if any.
 pub async fn find(pool: &SqlitePool, fingerprint: &str) -> Result<Option<CsvLayout>, AppError> {
     sqlx::query(select!("WHERE header_fingerprint = ?"))
         .bind(fingerprint)
@@ -143,7 +137,6 @@ pub async fn find(pool: &SqlitePool, fingerprint: &str) -> Result<Option<CsvLayo
         .transpose()
 }
 
-/// Saves a new layout for `fingerprint`, after validating the name and mapping.
 pub async fn insert(
     pool: &SqlitePool,
     name: &str,
@@ -186,7 +179,6 @@ pub async fn insert(
     })
 }
 
-/// Every saved layout, by name.
 pub async fn list(state: &AppState) -> Result<Vec<CsvLayout>, AppError> {
     sqlx::query(select!("ORDER BY name COLLATE NOCASE, id"))
         .fetch_all(&security::pool(state)?)
@@ -196,7 +188,6 @@ pub async fn list(state: &AppState) -> Result<Vec<CsvLayout>, AppError> {
         .collect()
 }
 
-/// Renames a layout and replaces its mapping, validated against the layout's own header.
 pub async fn update(
     state: &AppState,
     request: UpdateCsvLayoutRequest,
@@ -238,7 +229,6 @@ pub async fn update(
     })
 }
 
-/// Deletes a layout. Imports that used it keep their rows; their `csv_layout_id` becomes NULL (FK).
 pub async fn delete(state: &AppState, request: DeleteCsvLayoutRequest) -> Result<(), AppError> {
     let deleted = sqlx::query("DELETE FROM csv_layouts WHERE id = ?")
         .bind(request.layout_id)
@@ -417,7 +407,6 @@ mod tests {
                 validation(insert(pool, "Again", FINGERPRINT, &signed()).await),
                 "A layout for this header already exists."
             );
-            // Three header columns: the split mapping's credit (3) and status (4) don't exist.
             assert!(
                 validation(insert(pool, "Short", "a\nb\nc", &split()).await)
                     .starts_with("Credit points to column 4")
@@ -442,7 +431,6 @@ mod tests {
                 mapping,
             };
 
-            // The signed mapping fits the five-column header.
             let updated = update(&state, request(" Renamed ", signed()))
                 .await
                 .unwrap();

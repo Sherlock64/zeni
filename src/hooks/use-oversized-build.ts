@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { tooLarge } from "@/components/build-issues-dialog";
 import { buildPreviewQuery, buildsQuery, ollamaSettingsQuery } from "@/lib/queries";
 
-/** The active build's name when it is larger than Ollama's window, else null; asks nothing until `enabled`. */
 export function useOversizedBuild(enabled: boolean): string | null {
   const builds = useQuery({ ...buildsQuery, enabled });
   const settings = useQuery({ ...ollamaSettingsQuery, enabled });

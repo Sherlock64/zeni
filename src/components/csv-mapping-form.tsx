@@ -15,11 +15,8 @@ const optional: [CsvMappingColumn, string][] = [
   ["postingStatus", "Posting status"],
   ["bankCategory", "Bank category"],
 ];
-// Radix Select can't use "" as an item value.
 const NOT_MAPPED = "none";
 
-// Header names (normalised like the backend: trimmed, single spaces, lowercase) that obviously hold a column.
-// Earlier names win a role: the bank layout's Extended Description is the memo, not its Memo column (PRD).
 const roleByHeader: Record<string, CsvMappingColumn> = {
   "posting date": "postedDate",
   "posted date": "postedDate",

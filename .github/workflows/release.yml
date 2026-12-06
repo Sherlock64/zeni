@@ -11,7 +11,7 @@ jobs:
     name: Release
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # gh release create
+      contents: write
     env:
       CARGO_TERM_COLOR: always
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -20,12 +20,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # Fails on a tag/app version mismatch or a missing CHANGELOG.md section; release=false for v7.0.0-rc1 (v7 and v7.1 never trigger).
       - id: check
         run: scripts/release-check.sh "$GITHUB_REF_NAME" release-notes.md
 
-      # No caches here: this job holds a write token, so it builds from scratch.
-      # Tauri 2 Linux prerequisites: https://v2.tauri.app/start/prerequisites/
       - name: Install system packages
         if: steps.check.outputs.release == 'true'
         run: |
@@ -52,7 +49,6 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm tauri build -- --locked
 
-      # Runs only after the build succeeded, so a failed build publishes nothing.
       - name: Publish the release
         if: steps.check.outputs.release == 'true'
         env:

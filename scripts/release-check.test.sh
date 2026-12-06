@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Self-test for scripts/release-check.sh against fixture Cargo.toml and CHANGELOG.md files in a temp dir.
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)/release-check.sh
 tmp=$(mktemp -d)
@@ -12,7 +11,7 @@ printf '# Changelog\n\n## 7.0.0\n\n- Zeni now tells you when an update is out.\n
 pass=0
 out=
 run() { rm -f notes.md gh-out; set +e; out=$(GITHUB_OUTPUT=gh-out "$script" "$1" notes.md 2>&1); code=$?; set -e; }
-expect() { # expect <exit code> <grep pattern> <description>
+expect() {
   if [[ $code == "$1" ]] && grep -qF -- "$2" <<<"$out"; then
     pass=$((pass + 1))
   else
