@@ -84,7 +84,6 @@ export function CategorizeActions() {
 
   if (status.isPending && !statusError) return null;
 
-  // A fragment: its buttons sit directly in the page toolbar; the reason and errors wrap onto their own lines below it.
   return (
     <>
       {reason && (
