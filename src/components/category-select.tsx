@@ -14,7 +14,7 @@ export function CategorySelect({ value, onChange, allLabel, uncategorizedLabel, 
   if (categories.isPending) return <Skeleton aria-hidden="true" className="h-9 w-full" />;
   if (categories.isError) return <CommandErrorAlert title="Couldn't load categories" error={categories.error} />;
 
-  const options = categories.data.filter((category) => category.id !== excludeId);
+  const options = categories.data.filter((category) => category.id !== excludeId && (allLabel || !category.builtIn));
   const selected =
     value === undefined ? (allLabel ? ALL : "") : value === null ? (uncategorizedLabel ? UNCATEGORIZED : "") : String(value);
   const empty = options.length === 0 && !uncategorizedLabel && !allLabel;

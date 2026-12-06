@@ -291,6 +291,8 @@ Object.assign(fixtures, {
   delete_nickname_rule: null,
   nickname_settings: { staleDays: 90 },
   set_nickname_stale_days: { staleDays: 90 },
+  transfer_settings: { autoLink: true },
+  set_transfer_settings: { autoLink: true },
 });
 
 const starterCategories: [string, string, string, number][] = [
@@ -371,7 +373,7 @@ const categorizing = { running: { kind: "categorizeNow", label: "Categorize now"
 
 Object.assign(fixtures, {
   list_categories: categories,
-  add_category: { ...categories[21], id: 23, name: "Pets", description: "Food, vet and grooming", kind: "spending", sortOrder: 23, rowCount: 0, nicknameCount: 0 },
+  add_category: { ...categories[21], id: 23, name: "Pets", description: "Food, vet and grooming", kind: "spending", sortOrder: 23, rowCount: 0, nicknameCount: 0, builtIn: false },
   update_category: categories[3],
   reorder_categories: categories,
   delete_category: null,

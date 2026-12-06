@@ -249,6 +249,7 @@ async fn store(
          WHERE r.id = ?3 AND EXISTS (SELECT 1 FROM categories WHERE id = ?1)
            AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'user'
            AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'nickname'
+           AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'transfer'
          ON CONFLICT (raw_transaction_id) DO UPDATE SET model_category_id = excluded.model_category_id,
            model_build_id = excluded.model_build_id, model_reviewed = 0, updated_at = excluded.updated_at
            WHERE transaction_categories.user_category_id IS NULL",
@@ -287,10 +288,11 @@ async fn categorize_rows<C: Categorizer>(
     target: RunTarget,
     ctx: &JobCtx,
 ) -> Result<(Option<RunSummary>, Option<String>), AppError> {
-    let categories: Vec<PromptCategory> =
-        sqlx::query_as("SELECT id, name, kind, description FROM categories ORDER BY sort_order")
-            .fetch_all(pool)
-            .await?;
+    let categories: Vec<PromptCategory> = sqlx::query_as(
+        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order",
+    )
+    .fetch_all(pool)
+    .await?;
     let rows = rows(pool, target).await?;
     let total = rows.len() as u32;
     ctx.progress(0, total.into());
@@ -1176,5 +1178,46 @@ mod tests {
         assert_eq!(error.to_string(), expected.to_string());
         let status = jobs::status(&fixture.state.jobs);
         assert!(status.running.is_none() && status.last.is_none());
+    }
+
+    fn with_linked_pair(fixture: &Fixture, import: i64) {
+        for (id, account, cents, description) in [(8, 1, -50000, "Out"), (9, 2, 50000, "In")] {
+            fixture
+                .row()
+                .id(id)
+                .import(import)
+                .account(account)
+                .date("2026-11-02")
+                .amount(Cents::new(cents))
+                .desc(description)
+                .original("l")
+                .insert();
+        }
+        fixture.link(8, 9);
+        fixture.built_in_id();
+    }
+
+    #[test]
+    fn no_run_sends_a_linked_row_to_the_model() {
+        for (target, expected) in [
+            (RunTarget::Uncategorized, vec![4, 5, 6, 7]),
+            (RunTarget::NotUserSet, vec![3, 4, 5, 6, 7]),
+            (RunTarget::Import(2), vec![7]),
+        ] {
+            let fixture = fixture("linked-skipped");
+            with_linked_pair(&fixture, 2);
+            let fake = FakeCategorizer::new(groceries);
+            let outcome = fixture.run(&fake, target, &ctx());
+            assert_eq!(outcome.error, None);
+            assert_eq!(fake.sent(), expected, "{target:?}");
+            assert_eq!(
+                fixture
+                    .model_rows()
+                    .into_iter()
+                    .filter(|row| row.0 > 7)
+                    .count(),
+                0
+            );
+        }
     }
 }

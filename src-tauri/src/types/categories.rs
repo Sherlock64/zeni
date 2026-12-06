@@ -22,6 +22,7 @@ pub enum SetBy {
     Model,
     Nickname,
     User,
+    Transfer,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -40,6 +41,8 @@ pub struct Category {
     pub row_count: u32,
     /// Nicknames defaulting to it.
     pub nickname_count: u32,
+    /// The app's own category; it can't be renamed, edited or deleted.
+    pub built_in: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]

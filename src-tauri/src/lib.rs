@@ -28,6 +28,7 @@ mod startup;
 #[cfg(test)]
 mod testkit;
 mod transactions;
+mod transfers;
 mod types;
 mod updates;
 mod version;
@@ -111,6 +112,8 @@ pub fn run() {
             commands::delete_nickname_rule,
             commands::nickname_settings,
             commands::set_nickname_stale_days,
+            commands::transfer_settings,
+            commands::set_transfer_settings,
             commands::list_categories,
             commands::add_category,
             commands::update_category,

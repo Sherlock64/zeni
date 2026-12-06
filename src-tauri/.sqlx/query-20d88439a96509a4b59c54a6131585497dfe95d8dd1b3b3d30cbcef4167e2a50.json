@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE transfer_links SET status = 'dismissed', updated_at = CURRENT_TIMESTAMP WHERE status = 'suggested' AND (outflow_id = ?1 OR inflow_id = ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "20d88439a96509a4b59c54a6131585497dfe95d8dd1b3b3d30cbcef4167e2a50"
+}

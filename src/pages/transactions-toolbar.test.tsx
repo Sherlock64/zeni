@@ -20,6 +20,7 @@ const row: Transaction = {
   setBy: null,
   reviewed: false,
   note: null,
+  linkedAccount: null,
 };
 
 beforeEach(() => backend.set("list_transactions", { rows: [row], total: 1 }));

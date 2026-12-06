@@ -34,6 +34,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `review.rs` (unreviewed model groups)
 - `builds.rs` (model builds, trimmed to the Ollama context window)
 - `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
+- `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting)
 - `import_acceptance_tests.rs` (V3 acceptance tests over the fixtures)
 - `version.rs` (`APP_VERSION`, semver parse)
 - `startup.rs` (runs before the UI, holds the continue-startup logic the commands call: compares last run version with the app version, takes the `pre-update` backup, then migrates; blocks on a failed backup or newer data)
@@ -46,6 +47,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters); `pages/transactions.tsx` shows it in a right sidebar at `xl` (Hide/Show filters) or in a Filters dialog below `xl`
 - `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `import-dialog.tsx` (picks the account; asked for when a CSV or an unmatched OFX/QFX needs one), `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`; an unmatched OFX/QFX file opens `account-dialog.tsx` prefilled with its account number
 - `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
+- `components/transfers-card.tsx` is the Transfers card in Settings (the automatic-linking switch)
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Transfers: after an import, a new row whose opposite sits in another of your accounts (same amount, same day or one day apart) is linked as a transfer and counted as one in spending; a built-in Account transfer category and a Link transfers automatically on import setting come with it (#298).
+
 ## 9.2.0
 
 - Import: a CSV whose saved layout was used with exactly one account pre-selects that account in the import dialog, which also offers Create account when accounts exist; Settings shows each layout's account (#297).

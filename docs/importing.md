@@ -116,6 +116,25 @@ When there are no possible duplicates, the file imports straight away.
 
 When you cancel the mapping or the review, Zeni shows "Nothing was stored."
 
+## Transfers between your accounts
+
+Money you move from one account to another shows up twice: as money out of one account and money in to the other. After each import, Zeni looks at the new rows and links a pair when it is clearly one transfer.
+
+A new row and another row are a candidate pair when:
+
+- they are in two different accounts,
+- their amounts are exactly opposite (one out, one in, the same cents, never zero),
+- they are posted on the same day or one day apart, and
+- neither row is already in a linked transfer.
+
+A pair is **linked** only when each row is the other's only candidate. Linked rows show the **Account transfer** category, with a **Linked to <account>** badge in place of who set the category, and don't count as spending. A row with two or more possible other sides links nothing: each possible pair is saved as **suggested** instead.
+
+Zeni checks only the rows of the import you just made, once. It never rescans older rows, and it never changes a pair that already exists. So an unlinked pair stays unlinked when a later import brings a matching row. When a pair is linked, any suggested pair that shares one of its rows is dismissed.
+
+Automatic linking is the **Link transfers automatically on import** switch in the **Transfers** card in **Settings**, on by default. When it is off, every candidate pair is saved as suggested and nothing links. Suggested pairs are kept but not yet shown in the app.
+
+Reverting an import, or deleting an account, removes the links they had. Raw imported rows are never changed; linking only adds the link.
+
 ## Balance check
 
 Most bank files include the account balance on a given date. For a CSV file with a **Running balance** column, that is the balance on the newest posted row. Zeni compares it with what it expects: the balance from the most recent earlier import into the same account dated on or before this file's balance date, plus every transaction posted between the two dates. Importing the same file again therefore passes, and a different file with the same date but a different balance doesn't match.

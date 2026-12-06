@@ -53,11 +53,24 @@ All in `app_meta`, plain text:
 
 Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [ADR 0001](adr/0001-derived-effective-category-and-polled-job-slot.md).
 
-- `categories`: `name` (unique ignoring case, 1-40 characters), `description` (0-200), `kind` (`spending`, `income` or `transfer`) and `sort_order`. The migration seeds 22 starter rows.
+- `categories`: `name` (unique ignoring case, 1-40 characters), `description` (0-200), `kind` (`spending`, `income` or `transfer`), `sort_order` and `built_in` (0/1; at most one row with `built_in = 1`, enforced by a partial unique index). The migration seeds 22 starter rows.
+- Built-in category: `0008_transfer_links.sql` adds **Account transfer** (kind `transfer`, `built_in = 1`). If a category was already named Account transfer (any case), the migration first renames it to `Account transfer (<id>)`, keeping its kind, description and rows. The backend refuses to rename, re-describe, change the kind of or delete a built-in row; it is hidden from every picker and from the model's category list and build examples.
 - `nicknames.default_category_id`: optional; `ON DELETE SET NULL`.
 - `transaction_categories`: at most one row per raw transaction (`ON DELETE CASCADE`, so a revert removes it). It holds `user_category_id`, `model_category_id`, `model_build_id`, `model_reviewed`, `note` (1-500 characters or NULL) and `updated_at`. A category delete sets its columns to NULL. It never holds a nickname default.
 - `model_builds`: one row per build; `name` is `zeni-<id>`, `sent` is the JSON body sent to Ollama's `/api/create`. A partial unique index allows at most one `active` row.
-- `effective_categories` (view): per raw transaction, `category_id` (user, else the enabled winning nickname's default, else model), `set_by` (`user`, `nickname`, `model` or NULL), `reviewed` (always 1 for user and nickname), `model_build_id`, `note` and `nickname`. Every reader uses it.
+- `effective_categories` (view): per raw transaction, `category_id` (the built-in Account transfer when the row is in a linked pair, else user, else the enabled winning nickname's default, else model), `set_by` (`transfer`, `user`, `nickname`, `model` or NULL), `reviewed` (always 1 for transfer, user and nickname), `model_build_id`, `note`, `nickname` and `linked_with` (the other row's `raw_transaction_id` in a linked pair, else NULL). Rebuilt in `0008`. Every reader uses it.
 - Triggers `categories_out_of_date_insert`, `_update` and `_delete` set `out_of_date = 1` on every build after any category change.
 - `nicknames::rebuild` clears the model columns of rows whose enabled winning nickname has a default.
 - `app_meta` keys: `ollama_port` (absent means 11434), `ollama_base_model` (absent means none), `auto_categorize` (absent means on, `0` off) and `build_examples` (examples per category, 1-20; absent means 5) and `build_over_window` (`1` builds use every example past Ollama's window, `0` trims to it; absent means off).
+
+## Transfer links
+
+Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#transfers-between-your-accounts).
+
+- `transfer_links`: `outflow_id` (the negative row) and `inflow_id`, both `raw_transactions` with `ON DELETE CASCADE`, so a revert or an account delete removes its links. `status` is `suggested`, `linked`, `unlinked` or `dismissed` (a `CHECK`); `created_at` and `updated_at`. `UNIQUE (outflow_id, inflow_id)`: one row per pair, whatever its status. `outflow_id` and `inflow_id` can't be equal.
+- A raw row is in at most one `linked` pair: partial unique indexes on `outflow_id` and on `inflow_id` where `status = 'linked'`.
+- Statuses: **suggested** (found, not acted on), **linked** (a transfer, from import or by you), **unlinked** (you said it isn't one), **dismissed** (a suggestion whose row is linked to another row).
+- The import writes only `linked`, `suggested` and `dismissed`, and never changes a pair that already exists. `unlinked` is written only by the user.
+- The matching plan is the pure `transfers::plan`; `transfers::link_pair` is the one place that links a pair, and it dismisses every suggested pair sharing one of its rows.
+- `app_meta.transfer_auto_link`: `0` off, `1` on; absent means on. When off, the import saves every candidate as suggested and links nothing.
+- Raw rows are never changed; a restore brings the links back with the database.

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO transfer_links (outflow_id, inflow_id, status) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "4c65fff6b6e26c9143dd0fec901dd4b384837764274ec51c3832fb7bb118d717"
+}

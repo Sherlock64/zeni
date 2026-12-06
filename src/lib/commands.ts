@@ -28,6 +28,7 @@ import type { MarkReviewedRequest } from "@/types/bindings/MarkReviewedRequest";
 import type { ModelBuild } from "@/types/bindings/ModelBuild";
 import type { NewCategory } from "@/types/bindings/NewCategory";
 import type { Nickname } from "@/types/bindings/Nickname";
+import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
@@ -154,6 +155,9 @@ export const updateNicknameRule = (request: UpdateNicknameRuleRequest) =>
   call<Nickname>("update_nickname_rule", { request });
 export const deleteNicknameRule = (request: DeleteNicknameRuleRequest) =>
   call<null>("delete_nickname_rule", { request });
+export const transferSettings = () => call<TransferSettings>("transfer_settings");
+export const setTransferSettings = (request: TransferSettings) =>
+  call<TransferSettings>("set_transfer_settings", { request });
 export const nicknameSettings = () => call<NicknameSettings>("nickname_settings");
 export const setNicknameStaleDays = (request: NicknameSettings) =>
   call<NicknameSettings>("set_nickname_stale_days", { request });

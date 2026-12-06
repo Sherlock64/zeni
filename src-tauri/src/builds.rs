@@ -8,6 +8,7 @@ use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, BuildPlan, BuildPreview, BuildRequest, JobKind, JobOutcome, JobStatus,
     LedgerFilter, LedgerOrder, ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
+    SetBy,
 };
 use crate::{jobs, ledger, security};
 
@@ -54,7 +55,10 @@ async fn examples(
     )
     .await?;
     let mut picked = Vec::new();
-    let mut rows = rows.into_iter().peekable();
+    let mut rows = rows
+        .into_iter()
+        .filter(|row| row.transaction.set_by != Some(SetBy::Transfer))
+        .peekable();
     while let Some(first) = rows.next() {
         let category_id = first.transaction.category_id;
         let mut group = vec![first];
@@ -141,7 +145,7 @@ async fn build_plan<C: OllamaClient>(
         ));
     }
     let categories: Vec<PromptCategory> = sqlx::query_as(
-        "SELECT id, name, kind, description FROM categories ORDER BY sort_order, id",
+        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order, id",
     )
     .fetch_all(pool)
     .await?;
@@ -856,5 +860,34 @@ mod tests {
             run(delete(&state, request())),
             Err(AppError::Database(_))
         ));
+    }
+
+    #[test]
+    fn examples_drop_transfer_set_rows_and_the_category_list_omits_the_built_in_one() {
+        let f = fixture("transfer-examples");
+        f.account("Savings");
+        f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
+        f.reviewed(2, "2026-10-02", "Move out", "Groceries");
+        f.row()
+            .id(3)
+            .account(2)
+            .date("2026-10-02")
+            .amount(Cents::new(1234))
+            .desc("Move in")
+            .original("o")
+            .insert();
+        f.link(2, 3);
+        f.built_in_id();
+        assert_eq!(
+            f.picked(5),
+            [("Corner Shop".to_string(), "Groceries".to_string())]
+        );
+        f.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini')");
+        run(start_with(&f.state, ollama(8192).connect())).unwrap();
+        assert_eq!(f.wait_until_idle().last.unwrap().error, None);
+        let sent: String =
+            run(sqlx::query_scalar("SELECT sent FROM model_builds").fetch_one(&f.pool())).unwrap();
+        assert!(!sent.contains("Account transfer"), "{sent}");
+        assert!(sent.contains("Corner Shop") && sent.contains("Savings transfer"));
     }
 }

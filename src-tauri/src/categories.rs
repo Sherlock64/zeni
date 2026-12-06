@@ -13,7 +13,7 @@ const MAX_DESCRIPTION_CHARS: usize = 200;
 macro_rules! select {
     ($clause:literal) => {
         concat!(
-            "SELECT c.id, c.name, c.description, c.kind, c.sort_order, \
+            "SELECT c.id, c.name, c.description, c.kind, c.sort_order, c.built_in, \
              COALESCE(r.n, 0) AS row_count, \
              (SELECT COUNT(*) FROM nicknames WHERE default_category_id = c.id) AS nickname_count \
              FROM categories c LEFT JOIN (SELECT category_id, COUNT(*) AS n \
@@ -32,6 +32,7 @@ fn category(row: SqliteRow) -> Result<Category, AppError> {
         sort_order: row.try_get("sort_order")?,
         row_count: row.try_get("row_count")?,
         nickname_count: row.try_get("nickname_count")?,
+        built_in: row.try_get("built_in")?,
     })
 }
 
@@ -124,6 +125,7 @@ pub async fn update(
 ) -> Result<Category, AppError> {
     jobs::refuse_while_categorizing(&state.jobs)?;
     let mut tx = security::pool(state)?.begin().await?;
+    refuse_built_in(&mut tx, request.id).await?;
     let (name, description) = validate(
         &mut tx,
         Some(request.id),
@@ -145,6 +147,21 @@ pub async fn update(
     let category = by_id(&mut tx, request.id).await?;
     tx.commit().await?;
     Ok(category)
+}
+
+async fn refuse_built_in(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
+    let built_in: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ? AND built_in = 1)",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?;
+    if built_in {
+        return Err(AppError::Validation(
+            "Account transfer is built in and cannot be changed.".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub async fn reorder(
@@ -184,9 +201,11 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
     }
     let mut tx = security::pool(state)?.begin().await?;
     exists(&mut tx, request.id).await?;
+    refuse_built_in(&mut tx, request.id).await?;
     match request.replacement_id {
         Some(replacement) => {
             exists(&mut tx, replacement).await?;
+            refuse_built_in(&mut tx, replacement).await?;
             for sql in [
                 "UPDATE transaction_categories SET user_category_id = ?1 WHERE user_category_id = ?2",
                 "UPDATE transaction_categories SET model_category_id = ?1 WHERE model_category_id = ?2",
@@ -341,9 +360,9 @@ mod tests {
     fn a_fresh_database_lists_the_starter_categories_in_order() {
         run("categories-starter", async |state, _| {
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 22);
+            assert_eq!(categories.len(), 23);
             let orders: Vec<u32> = categories.iter().map(|c| c.sort_order).collect();
-            assert_eq!(orders, (1..=22).collect::<Vec<u32>>());
+            assert_eq!(orders, (1..=23).collect::<Vec<u32>>());
             assert_eq!(categories[0].name, "Housing");
             assert!(categories.iter().all(|c| !c.description.is_empty()));
             assert!(
@@ -373,7 +392,7 @@ mod tests {
             assert_eq!(added.name, "Side gig");
             assert_eq!(added.description, "Freelance work");
             assert_eq!(added.kind, CategoryKind::Income);
-            assert_eq!(added.sort_order, 23);
+            assert_eq!(added.sort_order, 24);
             let last = list(state).await.unwrap().pop().unwrap();
             assert_eq!((last.id, last.name.as_str()), (added.id, "Side gig"));
         });
@@ -394,7 +413,7 @@ mod tests {
             for (request, message) in cases {
                 assert_eq!(validation(add(state, request).await), message);
             }
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
             add(
                 state,
                 new(&format!(" {} ", "é".repeat(40)), &"d".repeat(200)),
@@ -514,7 +533,7 @@ mod tests {
             assert_eq!(listed, ids);
             assert_eq!(reordered.iter().map(|c| c.id).collect::<Vec<_>>(), ids);
             assert_eq!(reordered[0].sort_order, 1);
-            assert_eq!(reordered[0].name, "Credit card payment");
+            assert_eq!(reordered[0].name, "Account transfer");
         });
     }
 
@@ -572,7 +591,7 @@ mod tests {
                 ]
             );
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 21);
+            assert_eq!(categories.len(), 22);
             assert!(categories.iter().all(|c| c.id != groceries));
             let moved = categories.iter().find(|c| c.id == dining).unwrap();
             assert_eq!((moved.row_count, moved.nickname_count), (4, 1));
@@ -616,7 +635,7 @@ mod tests {
                 count(pool, "SELECT COUNT(*) FROM raw_transactions").await,
                 5
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 21);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
         });
     }
 
@@ -654,7 +673,7 @@ mod tests {
                 );
             }
             assert_eq!(effective(pool).await, before);
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
         });
     }
 
@@ -725,7 +744,7 @@ mod tests {
                 .await,
                 1
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
         });
     }
 
@@ -761,6 +780,76 @@ mod tests {
                 delete(&state, delete_request).await,
                 Err(AppError::Database(_))
             ));
+        });
+    }
+
+    #[test]
+    fn the_list_shows_the_built_in_category_and_only_that_one() {
+        run("categories-built-in-list", async |state, _| {
+            let built_in: Vec<String> = list(state)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|c| c.built_in)
+                .map(|c| c.name)
+                .collect();
+            assert_eq!(built_in, ["Account transfer"]);
+        });
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_be_updated_or_deleted() {
+        run("categories-built-in-guard", async |state, pool| {
+            let id = id_of(state, "Account transfer").await;
+            let update = update(
+                state,
+                UpdateCategoryRequest {
+                    id,
+                    name: "Moves".into(),
+                    description: "x".into(),
+                    kind: CategoryKind::Spending,
+                },
+            )
+            .await;
+            assert!(matches!(update, Err(AppError::Validation(_))), "{update:?}");
+            for replacement_id in [None, Some(id_of(state, "Groceries").await)] {
+                let delete = delete(state, DeleteCategoryRequest { id, replacement_id }).await;
+                assert!(matches!(delete, Err(AppError::Validation(_))), "{delete:?}");
+            }
+            assert_eq!(
+                count(
+                    pool,
+                    "SELECT COUNT(*) FROM categories WHERE name = 'Account transfer' \
+                     AND kind = 'transfer'"
+                )
+                .await,
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_replace_a_deleted_one() {
+        run("categories-built-in-replacement", async |state, pool| {
+            let groceries = seed_rows(state, pool).await;
+            let built_in = id_of(state, "Account transfer").await;
+            let delete = delete(
+                state,
+                DeleteCategoryRequest {
+                    id: groceries,
+                    replacement_id: Some(built_in),
+                },
+            )
+            .await;
+            assert!(matches!(delete, Err(AppError::Validation(_))), "{delete:?}");
+            assert_eq!(
+                count(
+                    pool,
+                    "SELECT COUNT(*) FROM categories WHERE name = 'Groceries'"
+                )
+                .await,
+                1
+            );
         });
     }
 }

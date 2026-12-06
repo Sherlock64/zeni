@@ -57,6 +57,7 @@ import type { UpdateCategoryRequest } from "@/types/bindings/UpdateCategoryReque
 import type { UpdateCsvLayoutRequest } from "@/types/bindings/UpdateCsvLayoutRequest";
 import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameRequest";
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
+import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 import type { FakeBackend, FakeHandler } from "@/types/command";
 
@@ -181,7 +182,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
 
     add_category: (request: NewCategory) => {
       const list = categories();
-      const added: Category = { ...request, id: nextId(list), sortOrder: list.length + 1, rowCount: 0, nicknameCount: 0 };
+      const added: Category = { ...request, id: nextId(list), sortOrder: list.length + 1, rowCount: 0, nicknameCount: 0, builtIn: false };
       state.list_categories = [...list, added];
       return added;
     },
@@ -232,6 +233,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.list_nicknames = list.filter((n) => n.rules.length > 0);
       return null;
     },
+    set_transfer_settings: (request: TransferSettings) => (state.transfer_settings = request),
     set_nickname_stale_days: (request: NicknameSettings) => (state.nickname_settings = request),
 
     update_csv_layout: (request: UpdateCsvLayoutRequest) => {

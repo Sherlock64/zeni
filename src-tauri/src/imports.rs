@@ -13,7 +13,7 @@ use crate::types::{
     PendingImport, PendingStep, PriorBalance, RevertImportRequest, ReviewRow, RowPlan,
     SaveCsvLayoutRequest, SuspectedDuplicate,
 };
-use crate::{accounts, backup, csv_import, csv_layouts, nicknames, ofx, security};
+use crate::{accounts, backup, csv_import, csv_layouts, nicknames, ofx, security, transfers};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const PREVIEW_ROWS: usize = 5;
@@ -566,6 +566,7 @@ async fn import_statement(
     statement: &ParsedStatement,
     skip_rows: &[u32],
 ) -> Result<ImportSummary, AppError> {
+    let auto_link = transfers::auto_link(pool).await?;
     let mut tx = pool.begin().await?;
     let existing = existing_rows(&mut tx, account_id, statement).await?;
     let plan = plan_rows(statement, skip_rows, &existing)?;
@@ -607,6 +608,7 @@ async fn import_statement(
         .await?;
     }
     nicknames::match_import(&mut tx, import_id).await?;
+    transfers::match_import(&mut tx, import_id, auto_link).await?;
     tx.commit().await?;
 
     Ok(ImportSummary {

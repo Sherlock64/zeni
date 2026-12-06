@@ -15,9 +15,10 @@ use crate::keyring::Keyring;
 use crate::ollama::{OllamaClient, not_running};
 use crate::types::{
     AccountKind, AppError, AppState, Cents, DataKey, ImportFormat, ImportStep, InstalledModel,
-    JobCtx, KeyringLoad, LockReason, NewAccount, SetupRequest, SystemClock,
+    JobCtx, KeyringLoad, LinkStatus, LockReason, NewAccount, SetupRequest, SystemClock,
+    TransferPair,
 };
-use crate::{accounts, db, imports, security};
+use crate::{accounts, db, imports, security, transfers};
 
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -209,6 +210,28 @@ impl TestDb {
 
     pub fn row(&self) -> RowBuilder {
         raw_row(&self.pool())
+    }
+
+    pub fn link(&self, outflow_id: i64, inflow_id: i64) {
+        let pool = self.pool();
+        run(async {
+            let mut conn = pool.acquire().await?;
+            let pair = TransferPair {
+                outflow_id,
+                inflow_id,
+            };
+            transfers::insert(&mut conn, pair, LinkStatus::Linked).await
+        })
+        .unwrap();
+    }
+
+    pub fn built_in_id(&self) -> i64 {
+        run(
+            sqlx::query_scalar("SELECT id FROM categories WHERE name = 'Account transfer'")
+                .fetch_optional(&self.pool()),
+        )
+        .unwrap()
+        .expect("the built-in Account transfer category exists")
     }
 }
 

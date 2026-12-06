@@ -15,6 +15,7 @@ mod spending;
 mod startup;
 mod state;
 mod transactions;
+mod transfers;
 mod updates;
 
 pub use accounts::*;
@@ -34,4 +35,5 @@ pub use spending::*;
 pub use startup::*;
 pub use state::*;
 pub use transactions::*;
+pub use transfers::*;
 pub use updates::*;

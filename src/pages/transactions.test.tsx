@@ -31,6 +31,7 @@ const row: Transaction = {
   setBy: null,
   reviewed: false,
   note: null,
+  linkedAccount: null,
 };
 const category = (id: number, name: string): Category => ({
   id,
@@ -40,6 +41,7 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out")];
 const renderPage = () => renderWithClient(<TransactionsPage />).client;
@@ -614,4 +616,26 @@ test("sort_header_buttons_do_not_overhang_the_header_cell_padding", async () => 
     expect(button.className).toMatch(/(^|\s)-mx-2(\s|$)/);
     expect(button.className).not.toContain("-mx-2.5");
   }
+});
+
+test("a linked row shows a chain badge naming the other account instead of the set-by badge", async () => {
+  backend.set("list_transactions", {
+    rows: [{ ...row, categoryId: 9, category: "Account transfer", setBy: "transfer", reviewed: true, linkedAccount: "Savings" }],
+    total: 1,
+  });
+  renderPage();
+  const cell = within((await screen.findByText("CORNER COFFEE")).closest("tr")!);
+  expect(cell.getByText("Linked to Savings")).toBeTruthy();
+  expect(cell.getByRole("button", { name: /Account transfer.*Linked to Savings/ }).querySelector("svg.lucide-link")).not.toBeNull();
+  expect(cell.queryByText("Transfer")).toBeNull();
+  expect(cell.queryByText("You")).toBeNull();
+});
+
+test("the category filter still offers Account transfer", async () => {
+  backend.set("list_categories", [...categories, { ...category(9, "Account transfer"), kind: "transfer", builtIn: true }]);
+  backend.set("list_transactions", { rows: [row], total: 1 });
+  renderPage();
+  await screen.findByText("CORNER COFFEE");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Category" }), { key: "ArrowDown" });
+  expect(within(screen.getByRole("listbox")).getByRole("option", { name: "Account transfer" })).toBeTruthy();
 });

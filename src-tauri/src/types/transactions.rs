@@ -94,6 +94,8 @@ pub struct Transaction {
     /// Set by the user or a nickname, or a model answer marked reviewed.
     pub reviewed: bool,
     pub note: Option<String>,
+    /// The other account's name when the row is a linked transfer.
+    pub linked_account: Option<String>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -168,6 +170,7 @@ mod tests {
                     set_by: None,
                     reviewed: false,
                     note: None,
+                    linked_account: Some("Savings".into()),
                 }],
                 total: 57,
             })
@@ -189,7 +192,8 @@ mod tests {
                     "category": null,
                     "setBy": null,
                     "reviewed": false,
-                    "note": null
+                    "note": null,
+                    "linkedAccount": "Savings"
                 }],
                 "total": 57
             })

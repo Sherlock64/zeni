@@ -20,6 +20,12 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **CSV layout**: a saved CSV column mapping, reused for files with the same header fingerprint (`csv_layouts.rs`).
 - **Header fingerprint**: a CSV header's names, each whitespace-collapsed and lowercased, joined with `\n` (`csv_import::fingerprint`).
 
+## Transfers
+
+- **Transfer link**: a pair of raw rows, one negative (outflow) and one positive (inflow), in two different accounts, that are the same money moving between them; one row in `transfer_links`, with a status of suggested, linked, unlinked or dismissed ([importing.md](importing.md#transfers-between-your-accounts)).
+- **Suggested pair**: a candidate transfer link Zeni found but didn't link, because the row had more than one possible other side or auto-link is off.
+- **Linked transfer**: a transfer link with status `linked`; both rows show Account transfer and count as transfers in spending (`transfers.rs`).
+
 ## Nicknames
 
 - **Nickname**: a short name shown in place of a transaction's bank text; one row in `nicknames`, with one or more rules ([nicknames.md](nicknames.md)).
@@ -32,8 +38,9 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 
 - **Category**: one entry of the user's flat category list, with a kind ([categories.md](categories.md)).
 - **Kind**: `spending`, `income` or `transfer`; decides how a category counts in the spending query (`CategoryKind`).
-- **Effective category**: the category a row shows: set by user, else the enabled nickname's default, else the model's, else uncategorized (`effective_categories` view).
-- **Set by**: who set a row's category: `model`, `nickname` or `user` (`SetBy`).
+- **Effective category**: the category a row shows: Account transfer for a linked transfer, else set by user, else the enabled nickname's default, else the model's, else uncategorized (`effective_categories` view).
+- **Set by**: who set a row's category: `transfer`, `model`, `nickname` or `user` (`SetBy`).
+- **Account transfer**: the built-in transfer category, kind `transfer`, that every row in a transfer link shows; the user can't rename, edit, delete or pick it (`categories.built_in`, [categories.md](categories.md#account-transfer)).
 - **Reviewed**: a model answer the user confirmed; user- and nickname-set rows count as reviewed.
 - **Categorizer**: the backend that picks a category for a row; the Ollama one is `OllamaCategorizer` (`categorize.rs`).
 - **Base model**: the installed Ollama model chosen in Settings.

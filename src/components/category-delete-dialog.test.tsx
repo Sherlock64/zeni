@@ -11,6 +11,7 @@ const category = (id: number, name: string, rowCount = 0, nicknameCount = 0): Ca
   sortOrder: id,
   rowCount,
   nicknameCount,
+  builtIn: false,
 });
 const housing = category(1, "Housing", 3, 1);
 const groceries = category(2, "Groceries", 1, 0);

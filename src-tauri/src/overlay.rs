@@ -30,6 +30,17 @@ pub async fn set_category(
         ));
     }
     check_category(&mut tx, request.category_id).await?;
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM effective_categories WHERE raw_transaction_id = ? AND set_by = 'transfer')",
+    )
+    .bind(request.transaction_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if linked {
+        return Err(AppError::Validation(
+            "This transaction is part of a linked transfer; unlink it first.".into(),
+        ));
+    }
     sqlx::query(
         "INSERT INTO transaction_categories (raw_transaction_id, user_category_id, note) \
          VALUES (?, ?, ?) \
@@ -72,6 +83,7 @@ pub async fn set_many(
     let changed = sqlx::query(
         "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
          SELECT r.id, ? FROM raw_transactions r WHERE r.id IN (SELECT value FROM json_each(?)) \
+         AND NOT EXISTS (SELECT 1 FROM effective_categories e WHERE e.raw_transaction_id = r.id AND e.set_by = 'transfer') \
          ON CONFLICT (raw_transaction_id) DO UPDATE SET \
          user_category_id = excluded.user_category_id, model_category_id = NULL, \
          model_build_id = NULL, model_reviewed = 0, updated_at = CURRENT_TIMESTAMP",
@@ -92,14 +104,17 @@ async fn check_category(
     let Some(category_id) = category_id else {
         return Ok(());
     };
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?)")
+    let built_in: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
         .bind(category_id)
-        .fetch_one(conn)
+        .fetch_optional(conn)
         .await?;
-    if !exists {
-        return Err(AppError::NotFound("That category no longer exists.".into()));
+    match built_in {
+        None => Err(AppError::NotFound("That category no longer exists.".into())),
+        Some(true) => Err(AppError::Validation(
+            "Account transfer is set by linking transfers.".into(),
+        )),
+        Some(false) => Ok(()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -421,5 +436,73 @@ mod tests {
             run(set_many(&state, request)),
             Err(AppError::Database(_))
         ));
+    }
+
+    fn linked_rows(f: &Fixture) -> (i64, i64) {
+        let other = f
+            .row()
+            .account(2)
+            .date("2026-10-01")
+            .amount(Cents::new(450))
+            .desc("Coffee in")
+            .insert();
+        f.link(1, other);
+        (1, other)
+    }
+
+    fn fixture_with_savings(name: &str) -> Fixture {
+        let f = fixture(name);
+        f.account("Savings");
+        f
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_be_picked() {
+        let f = fixture("built-in-pick");
+        let built_in = f.built_in_id();
+        let single = set(&f, 1, Some(built_in), None);
+        assert!(matches!(single, Err(AppError::Validation(_))), "{single:?}");
+        let many = run(set_many(
+            &f.state,
+            SetTransactionsCategoryRequest {
+                transaction_ids: vec![1, 2],
+                category_id: Some(built_in),
+            },
+        ));
+        assert!(matches!(many, Err(AppError::Validation(_))), "{many:?}");
+        assert_eq!(overlay(&f, 1), None);
+        assert_eq!(overlay(&f, 2), None);
+    }
+
+    #[test]
+    fn a_linked_rows_category_cannot_be_set_even_to_none_or_a_note() {
+        let f = fixture_with_savings("linked-single");
+        let (outflow, inflow) = linked_rows(&f);
+        for id in [outflow, inflow] {
+            for (category, note) in [(Some(4), None), (None, None), (None, Some("n"))] {
+                let result = set(&f, id, category, note);
+                assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
+            }
+            assert_eq!(overlay(&f, id), None);
+        }
+    }
+
+    #[test]
+    fn set_many_skips_linked_rows_and_counts_only_the_others() {
+        let f = fixture_with_savings("linked-many");
+        let (outflow, inflow) = linked_rows(&f);
+        let changed = run(set_many(
+            &f.state,
+            SetTransactionsCategoryRequest {
+                transaction_ids: vec![outflow, inflow, 2, 3],
+                category_id: Some(4),
+            },
+        ))
+        .unwrap();
+        assert_eq!(changed, 2);
+        assert_eq!(overlay(&f, outflow), None);
+        assert_eq!(overlay(&f, inflow), None);
+        assert_eq!(effective(&f, 2).0, Some(4));
+        assert_eq!(effective(&f, 3).0, Some(4));
     }
 }

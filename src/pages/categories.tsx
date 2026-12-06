@@ -11,7 +11,7 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { GripVerticalIcon, ListIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { GripVerticalIcon, ListIcon, LockIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { CategoryDeleteDialog } from "@/components/category-delete-dialog";
 import { CategoryForm, kindLabels } from "@/components/category-form";
@@ -61,30 +61,40 @@ function CategoryRow({ category, position, total, locked, lockId, onEdit, onDele
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium wrap-anywhere">{category.name}</span>
           <Badge variant={category.kind === "spending" ? "outline" : "secondary"}>{kindLabels[category.kind]}</Badge>
+          {category.builtIn && (
+            <Badge variant="outline">
+              <LockIcon aria-hidden="true" />
+              Built in
+            </Badge>
+          )}
         </span>
         {category.description && <span className="text-sm text-muted-foreground wrap-anywhere">{category.description}</span>}
       </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Edit ${category.name}`}
-        aria-disabled={locked}
-        aria-describedby={lockId}
-        onClick={(event) => !locked && onEdit(event.currentTarget)}
-      >
-        <PencilIcon aria-hidden="true" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Delete ${category.name}`}
-        aria-disabled={locked}
-        aria-describedby={lockId}
-        data-category-delete={category.id}
-        onClick={(event) => !locked && onDelete(event.currentTarget)}
-      >
-        <Trash2Icon aria-hidden="true" />
-      </Button>
+      {!category.builtIn && (
+        <>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Edit ${category.name}`}
+          aria-disabled={locked}
+          aria-describedby={lockId}
+          onClick={(event) => !locked && onEdit(event.currentTarget)}
+        >
+          <PencilIcon aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Delete ${category.name}`}
+          aria-disabled={locked}
+          aria-describedby={lockId}
+          data-category-delete={category.id}
+          onClick={(event) => !locked && onDelete(event.currentTarget)}
+        >
+          <Trash2Icon aria-hidden="true" />
+        </Button>
+        </>
+      )}
     </li>
   );
 }

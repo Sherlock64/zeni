@@ -17,6 +17,7 @@ const category = (id: number, name: string, extra: Partial<Category> = {}): Cate
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
   ...extra,
 });
 const housing = category(1, "Housing", { rowCount: 3, nicknameCount: 1 });
@@ -281,4 +282,15 @@ test("a download does not lock the categories", async () => {
   await settle();
   expect(screen.queryByText(/^Wait for categorizing to finish\./)).toBeNull();
   expect(screen.getByRole("button", { name: "Edit Housing" }).getAttribute("aria-disabled")).toBe("false");
+});
+
+test("the built-in Account transfer shows Built in and has no Edit or Delete button", async () => {
+  backend.set("list_categories", [groceries, category(9, "Account transfer", { kind: "transfer", builtIn: true })]);
+  renderPage();
+  await screen.findByText("Account transfer");
+  expect(screen.getByText("Built in")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit Account transfer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete Account transfer" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Edit Groceries" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete Groceries" })).toBeTruthy();
 });

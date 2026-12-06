@@ -17,4 +17,8 @@ rowCount: number,
 /**
  * Nicknames defaulting to it.
  */
-nicknameCount: number, };
+nicknameCount: number, 
+/**
+ * The app's own category; it can't be renamed, edited or deleted.
+ */
+builtIn: boolean, };

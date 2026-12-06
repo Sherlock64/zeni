@@ -142,13 +142,17 @@ fn rule_not_found() -> AppError {
 
 async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<(), AppError> {
     let Some(id) = id else { return Ok(()) };
-    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM categories WHERE id = ?")
+    let found: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
-    found
-        .map(drop)
-        .ok_or_else(|| AppError::NotFound("That category no longer exists.".into()))
+    match found {
+        None => Err(AppError::NotFound("That category no longer exists.".into())),
+        Some(true) => Err(AppError::Validation(
+            "Account transfer is set by linking transfers, not by a nickname.".into(),
+        )),
+        Some(false) => Ok(()),
+    }
 }
 
 async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppError> {
@@ -1474,6 +1478,47 @@ mod tests {
             },
         ));
         assert_eq!(not_found(update), "That category no longer exists.");
+        assert_eq!(f.by_name("Coffee").default_category_id, None);
+    }
+
+    #[test]
+    fn a_nickname_default_cannot_be_the_built_in_category() {
+        let f = fixture("default-built-in");
+        let built_in = f.built_in_id();
+        let saved = run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Coffee".into(),
+                rule: input(Contains, Description, "coffee"),
+                default_category_id: Some(built_in),
+            },
+        ));
+        assert!(matches!(saved, Err(AppError::Validation(_))), "{saved:?}");
+        assert!(f.list().is_empty());
+        run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Coffee".into(),
+                rule: input(Contains, Description, "coffee"),
+                default_category_id: None,
+            },
+        ))
+        .unwrap();
+        let n = f.by_name("Coffee");
+        let updated = run(update(
+            &f.state,
+            UpdateNicknameRequest {
+                id: n.id,
+                name: n.name.clone(),
+                enabled: true,
+                stale_exempt: false,
+                default_category_id: Some(built_in),
+            },
+        ));
+        assert!(
+            matches!(updated, Err(AppError::Validation(_))),
+            "{updated:?}"
+        );
         assert_eq!(f.by_name("Coffee").default_category_id, None);
     }
 }

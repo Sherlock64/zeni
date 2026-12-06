@@ -29,4 +29,8 @@ category: string | null, setBy: SetBy | null,
 /**
  * Set by the user or a nickname, or a model answer marked reviewed.
  */
-reviewed: boolean, note: string | null, };
+reviewed: boolean, note: string | null, 
+/**
+ * The other account's name when the row is a linked transfer.
+ */
+linkedAccount: string | null, };
