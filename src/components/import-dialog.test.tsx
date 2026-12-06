@@ -117,3 +117,60 @@ test("saving_existing_numbers_selects_that_account", async () => {
   expect(accounts().map((a) => a.name)).toEqual(["Checking"]);
   expect(imports()).toEqual([{ fileName: "savings.qfx", accountId: 1 }]);
 });
+
+test("cancelling_the_picker_leaves_no_stale_moved_note", async () => {
+  backend.set("import_file", { step: "imported", data: { ...qfx, accountId: 1 } });
+  const dialog = await openImport();
+  await pick(await dialog.findByRole("combobox", { name: "Account" }), /Checking/);
+  chooseFile(dialog);
+  await screen.findByText("Imported savings.qfx");
+
+  // A second import picks another account, then the file picker is cancelled.
+  backend.set("import_file", null);
+  const release = backend.hold("import_file");
+  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  const again = within(await screen.findByRole("dialog", { name: "Import a file" }));
+  await pick(await again.findByRole("combobox", { name: "Account" }), /Joint savings/);
+  chooseFile(again);
+  release();
+  await settle();
+
+  expect(screen.queryByText(/file belongs to/i)).toBeNull();
+});
+
+test("duplicate_review_says_which_account_the_file_went_to", async () => {
+  backend.set("import_file", {
+    step: "review",
+    data: {
+      fileName: "savings.qfx",
+      accountId: 2,
+      format: "qfx",
+      pairs: [
+        {
+          rowIndex: 4,
+          newRow: { postedDate: "2026-10-05", amountCents: -4500, description: "CITY WATER UTILITY" },
+          existing: { postedDate: "2026-10-03", amountCents: -4500, description: "CITY WATER" },
+          existingFileName: "savings.csv",
+          existingFormat: "csv",
+        },
+      ],
+    },
+  });
+  const dialog = await openImport();
+  await pick(await dialog.findByRole("combobox", { name: "Account" }), /Checking/);
+  chooseFile(dialog);
+
+  const review = await screen.findByRole("dialog", { name: "Check possible duplicates" });
+  expect(review.textContent).toContain("Joint savings");
+});
+
+test("import_mutations_drop_their_data_on_unmount", async () => {
+  backend.set("import_file", needsAccount("savings.qfx", "5550001111"));
+  const { client, unmount } = renderWithClient(<ImportControls />);
+  fireEvent.click(screen.getByRole("button", { name: "Import file" }));
+  chooseFile(within(await screen.findByRole("dialog", { name: "Import a file" })));
+  await screen.findByRole("dialog", { name: "Add an account" });
+  expect(client.getMutationCache().getAll().length).toBeGreaterThan(0);
+  unmount();
+  await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+});
