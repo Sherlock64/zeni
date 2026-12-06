@@ -159,8 +159,8 @@ export function ModelBuildsSection() {
   const rebuild = Boolean(active && issuesOf(active).length > 0);
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4">
-      <h3 ref={heading} id={`${id}-heading`} tabIndex={-1} className="text-sm font-medium">
+    <section aria-labelledby="setting-model-builds" className="flex flex-col gap-4">
+      <h3 ref={heading} id="setting-model-builds" tabIndex={-1} className="text-sm font-medium">
         Model builds
       </h3>
       <p className="text-sm text-muted-foreground">

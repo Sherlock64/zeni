@@ -172,7 +172,7 @@ export function CsvLayoutsCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 ref={heading} tabIndex={-1}>
+          <h2 ref={heading} id="setting-csv-layouts" tabIndex={-1}>
             CSV layouts
           </h2>
         </CardTitle>

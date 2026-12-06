@@ -295,3 +295,18 @@ export type TextSize = 90 | 100 | 115 | 130 | 150;
 export type BuildIssue = { title: string; detail: string };
 
 export type BuildIssuesDialogProps = { name: string; active: boolean; issues: BuildIssue[] };
+
+export type SettingsTab = "appearance" | "data" | "ai" | "security" | "system";
+
+export type SettingId =
+  | "text-size"
+  | "backups"
+  | "csv-layouts"
+  | "transfers"
+  | "nicknames"
+  | "ollama"
+  | "model-builds"
+  | "security"
+  | "system";
+
+export type SettingsSearch = { tab?: SettingsTab; setting?: SettingId };

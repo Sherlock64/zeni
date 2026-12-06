@@ -23,7 +23,9 @@ export function TransfersCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Transfers</h2>
+          <h2 id="setting-transfers" tabIndex={-1}>
+            Transfers
+          </h2>
         </CardTitle>
         <CardDescription>
           Money moved between your own accounts shows up on both sides. Zeni links the two rows so neither counts as spending.

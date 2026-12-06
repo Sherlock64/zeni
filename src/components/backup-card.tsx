@@ -162,7 +162,7 @@ export function BackupCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 ref={heading} tabIndex={-1}>
+          <h2 ref={heading} id="setting-backups" tabIndex={-1}>
             Backups
           </h2>
         </CardTitle>

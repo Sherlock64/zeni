@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AboutCard, InfoRow } from "@/components/about-card";
@@ -25,32 +26,71 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSecurityStatus } from "@/hooks/use-security-status";
 import { nicknameSettings, regenerateRecoveryCodes, setNicknameStaleDays } from "@/lib/commands";
 import { STALE_DAYS_MAX, STALE_DAYS_MIN } from "@/lib/nickname-limits";
 import { invalidate, NICKNAME_SETTINGS_KEY } from "@/lib/query-keys";
+import { SETTINGS_TABS } from "@/lib/settings-tabs";
 import type { CommandError } from "@/types/command";
+import type { SettingsTab } from "@/types/ui";
+
+const route = getRouteApi("/settings");
+const panel = "flex flex-col gap-6 rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export function SettingsPage() {
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const current = SETTINGS_TABS.find((tab) => tab.id === search.tab) ?? SETTINGS_TABS[0];
+  const setting = current.settings.find((id) => id === search.setting);
+
+  useEffect(() => {
+    if (!setting) return;
+    const show = () => {
+      const heading = document.getElementById(`setting-${setting}`);
+      heading?.scrollIntoView();
+      heading?.focus();
+      return Boolean(heading);
+    };
+    if (show()) return;
+    const observer = new MutationObserver(() => show() && observer.disconnect());
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [current.id, setting]);
+
   return (
-    <Page title="Settings" description="Security, text size, backups, saved CSV layouts, nicknames, Ollama and details of this installation of Zeni.">
-      <div className="flex w-full max-w-4xl flex-col gap-6">
-        <SecurityCard />
-
-        <TextSizeCard />
-
-        <BackupCard />
-
-        <CsvLayoutsCard />
-
-        <TransfersCard />
-
-        <NicknamesCard />
-
-        <OllamaCard />
-
-        <AboutCard />
-      </div>
+    <Page title="Settings" description="Appearance, data, AI, security and system.">
+      <Tabs
+        value={current.id}
+        onValueChange={(value) => navigate({ search: { tab: value as SettingsTab }, replace: true })}
+        className="w-full max-w-4xl gap-6"
+      >
+        <TabsList>
+          {SETTINGS_TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id} className="px-3">
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="appearance" className={panel}>
+          <TextSizeCard />
+        </TabsContent>
+        <TabsContent value="data" className={panel}>
+          <BackupCard />
+          <CsvLayoutsCard />
+          <TransfersCard />
+          <NicknamesCard />
+        </TabsContent>
+        <TabsContent value="ai" className={panel}>
+          <OllamaCard />
+        </TabsContent>
+        <TabsContent value="security" className={panel}>
+          <SecurityCard />
+        </TabsContent>
+        <TabsContent value="system" className={panel}>
+          <AboutCard />
+        </TabsContent>
+      </Tabs>
     </Page>
   );
 }
@@ -64,7 +104,9 @@ function SecurityCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Security</h2>
+          <h2 id="setting-security" tabIndex={-1}>
+            Security
+          </h2>
         </CardTitle>
         <CardDescription>How Zeni protects the key to your encrypted account numbers.</CardDescription>
       </CardHeader>
@@ -141,7 +183,7 @@ function NicknamesCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 ref={heading} tabIndex={-1}>
+          <h2 ref={heading} id="setting-nicknames" tabIndex={-1}>
             Nicknames
           </h2>
         </CardTitle>

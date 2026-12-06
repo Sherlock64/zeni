@@ -159,7 +159,7 @@ export function OllamaCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 ref={heading} tabIndex={-1}>
+          <h2 ref={heading} id="setting-ollama" tabIndex={-1}>
             Ollama
           </h2>
         </CardTitle>
