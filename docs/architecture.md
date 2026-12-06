@@ -59,7 +59,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 ### Everything else
 
 - `src-tauri/migrations/`: SQL migrations
-- `src-tauri/deb/postrm`: `.deb` post-remove script; on purge it only prints where the data is. `src-tauri/icons/zeni-icon.svg`: the app icon source (the `-alt-` SVGs are unused backups); regenerate PNGs with `pnpm tauri icon`
+- `src-tauri/deb/postrm`: `.deb` post-remove script; on purge it only prints where the data is. `src-tauri/icons/zeni-icon.svg`: the app icon source (the `-alt-` SVGs are unused backups), also imported with `?no-inline` by the sidebar header in `components/app-shell.tsx`; regenerate PNGs with `pnpm tauri icon`
 - `.github/workflows/`: `ci.yml` (workflow `CI`: `scripts/check.sh integration` plus `pnpm tauri build`, on pushes to `main` too so its cargo cache holds the release build; a `light` pull request, per `scripts/check.sh scope`, runs only the script, board, worktree, run log and tally self-tests), `intake.yml` (workflow `Intake`: adds `state:intake` to a newly opened issue with no `state:` label), `door.yml` (workflow `Door`: exactly one `door:` label per PR) and `release.yml` (on a `v*.*.*` tag: `scripts/release-check.sh`, build the `.deb`, `gh release create`); first-party `actions/*` only
 - `CHANGELOG.md`: `## Unreleased` on top (each PR adds its `- ` bullet there), then one `## <version>` heading per version, newest first; the Release station renames `## Unreleased` to the version. The release notes and the in-app What's new dialog read it and skip `## Unreleased`
 - `src-tauri/tests/fixtures/`: fake OFX/QFX/CSV files; their README lists the expected import results
