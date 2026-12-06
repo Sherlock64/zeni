@@ -197,3 +197,22 @@ test.each([
   await settle();
   expect(screen.queryByText("Categorizing…")).toBeNull();
 });
+
+test("joins the page toolbar: its buttons sit directly in the toolbar, and the reason spans the row", async () => {
+  backend.set("ollama_status", { ...reachable, reachable: false });
+  const rootRoute = createRootRoute({
+    component: () => (
+      <div data-testid="bar" className="flex flex-wrap">
+        <CategorizeActions />
+      </div>
+    ),
+  });
+  const routeTree = rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: "/settings" })]);
+  const router = createMemoryHistory({ initialEntries: ["/"] });
+  renderWithClient(<RouterProvider router={createRouter({ routeTree, history: router })} />);
+  await waitFor(() => expect(screen.getByText("Start Ollama to categorize.")).toBeTruthy());
+  const bar = screen.getByTestId("bar");
+  expect(button("Categorize now").parentElement).toBe(bar);
+  expect(button("Recategorize all").parentElement).toBe(bar);
+  expect(screen.getByText("Start Ollama to categorize.").closest("p")!.classList.contains("basis-full")).toBe(true);
+});

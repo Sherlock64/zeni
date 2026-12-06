@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Transactions: import and categorize buttons share one left-aligned row with Filters, closing the gap above the table (#318).
+
 ## 9.0.1
 
 - Internal: code comments are removed and new ones are not allowed; nothing changes in the app.

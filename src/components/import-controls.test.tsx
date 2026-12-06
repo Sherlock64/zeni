@@ -702,3 +702,15 @@ test("import_history_shows_each_imports_account", async () => {
   expect(items[0].textContent).not.toContain("Checking");
   expect(items[1].textContent).toContain("Checking");
 });
+
+test("joins the page toolbar: its buttons sit directly in the toolbar, and the status block spans the row", async () => {
+  renderWithClient(
+    <div data-testid="bar" className="flex flex-wrap">
+      <ImportControls />
+    </div>,
+  );
+  const bar = screen.getByTestId("bar");
+  expect((await screen.findByRole("button", { name: "Import history" })).parentElement).toBe(bar);
+  expect(screen.getByRole("button", { name: "Import file" }).parentElement).toBe(bar);
+  expect(screen.getByRole("status").classList.contains("basis-full")).toBe(true);
+});

@@ -109,28 +109,30 @@ export function ImportControls() {
   const reverted = (importId: number) => setSummary((current) => (current?.importId === importId ? null : current));
 
   return (
-    <div className="flex flex-col items-end gap-3">
-      <div className="flex flex-wrap gap-2">
-        <ImportHistory onReverted={reverted} />
-        <Button
-          ref={importButton}
-          onClick={() => {
-            if (mutation.isPending) return;
-            mutation.reset();
-            setChoosing(true);
-          }}
-          aria-disabled={mutation.isPending}
-        >
-          <UploadIcon aria-hidden="true" />
-          {mutation.isPending ? "Importing…" : "Import file"}
-        </Button>
-      </div>
-      <div role="status" className="w-full empty:hidden">
+    <>
+      <ImportHistory onReverted={reverted} />
+      <Button
+        ref={importButton}
+        onClick={() => {
+          if (mutation.isPending) return;
+          mutation.reset();
+          setChoosing(true);
+        }}
+        aria-disabled={mutation.isPending}
+      >
+        <UploadIcon aria-hidden="true" />
+        {mutation.isPending ? "Importing…" : "Import file"}
+      </Button>
+      <div role="status" className="basis-full order-last empty:hidden">
         {summary && <ImportSummaryAlert summary={summary} movedTo={movedTo} onDismiss={dismiss} />}
         {cancelled && <ImportCancelled fileName={cancelled} onDismiss={dismiss} />}
       </div>
-      {mutation.isError && <CommandErrorAlert title="Couldn't import the file" error={mutation.error} onDismiss={dismissError} />}
-      {cancel.isError && <CommandErrorAlert title="Couldn't cancel the import" error={cancel.error} onDismiss={dismissError} />}
+      {(mutation.isError || cancel.isError) && (
+        <div className="flex basis-full order-last flex-col gap-3">
+          {mutation.isError && <CommandErrorAlert title="Couldn't import the file" error={mutation.error} onDismiss={dismissError} />}
+          {cancel.isError && <CommandErrorAlert title="Couldn't cancel the import" error={cancel.error} onDismiss={dismissError} />}
+        </div>
+      )}
       {(choosing || needed?.accountNumber === null) && (
         <ImportDialog
           needed={needed}
@@ -173,7 +175,7 @@ export function ImportControls() {
           onCloseAutoFocus={returnFocus}
         />
       )}
-    </div>
+    </>
   );
 }
 
