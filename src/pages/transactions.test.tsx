@@ -631,3 +631,15 @@ test("row_tooltip_wraps_long_unbroken_description_and_memo", async () => {
   expect(tooltip.className).toMatch(/(^|\s)(wrap-anywhere|break-all)(\s|$)/);
   expect(tooltip.className).toMatch(/(^|\s)max-w-/);
 });
+
+test("sort_header_buttons_do_not_overhang_the_header_cell_padding", async () => {
+  setRows([row]);
+  renderPage();
+  await screen.findByText(row.description);
+  // th has px-2 (8px); -mx-2.5 stuck out 2px and scrolled the table sideways.
+  for (const name of ["Date", "Description", "Amount"]) {
+    const button = screen.getByRole("button", { name });
+    expect(button.className).toMatch(/(^|\s)-mx-2(\s|$)/);
+    expect(button.className).not.toContain("-mx-2.5");
+  }
+});
