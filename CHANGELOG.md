@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 9.1.0
+
 - Transactions: import and categorize buttons share one left-aligned row with Filters, closing the gap above the table (#318).
 
 ## 9.0.1
