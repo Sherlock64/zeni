@@ -393,7 +393,7 @@ function SortHeader({ column, label, query, onSort, className }: SortHeaderProps
       aria-sort={active ? (query.direction === "asc" ? "ascending" : "descending") : undefined}
       className={className}
     >
-      <Button variant="ghost" size="sm" className="-mx-2.5 text-sm" onClick={() => onSort(column)}>
+      <Button variant="ghost" size="sm" className="-mx-2 text-sm" onClick={() => onSort(column)}>
         {label}
         <Icon aria-hidden="true" className={active ? "" : "text-muted-foreground"} />
       </Button>
