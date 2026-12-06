@@ -17,6 +17,7 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
 });
 const row = (id: number, description: string, categoryId: number, extra: Partial<Transaction> = {}): Transaction => ({
   id,
@@ -35,6 +36,7 @@ const row = (id: number, description: string, categoryId: number, extra: Partial
   setBy: "model",
   reviewed: false,
   note: null,
+  linkedAccount: null,
   ...extra,
 });
 const greenleaf = row(99, "GREENLEAF MARKET #42", 4, { note: "Weekly shop" });

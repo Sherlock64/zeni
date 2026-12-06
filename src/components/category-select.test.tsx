@@ -12,6 +12,7 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
 });
 const categories = [category(1, "Housing"), category(4, "Groceries"), category(5, "Dining out")];
 beforeEach(() => backend.set("list_categories", categories));
@@ -97,4 +98,20 @@ test("shows the error when categories fail to load", async () => {
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Couldn't load categories")).toBeTruthy();
   expect(within(alert).getByText("Unlock Zeni first.")).toBeTruthy();
+});
+
+const builtIn: Category = { ...category(9, "Account transfer"), kind: "transfer", builtIn: true };
+
+test("leaves built-in categories out of the picker", async () => {
+  backend.set("list_categories", [...categories, builtIn]);
+  renderSelect({ uncategorizedLabel: "Leave uncategorized" });
+  await screen.findByRole("combobox", { name: "Category" });
+  expect(openOptions().map((option) => option.textContent)).toEqual(["Leave uncategorized", "Housing", "Groceries", "Dining out"]);
+});
+
+test("the filter form, with an all option, still lists built-in categories", async () => {
+  backend.set("list_categories", [...categories, builtIn]);
+  renderSelect({ allLabel: "All categories", value: undefined });
+  await screen.findByRole("combobox", { name: "Category" });
+  expect(openOptions().map((option) => option.textContent)).toEqual(["All categories", "Housing", "Groceries", "Dining out", "Account transfer"]);
 });

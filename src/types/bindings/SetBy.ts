@@ -3,4 +3,4 @@
 /**
  * Who set a row's effective category.
  */
-export type SetBy = "model" | "nickname" | "user";
+export type SetBy = "model" | "nickname" | "user" | "transfer";

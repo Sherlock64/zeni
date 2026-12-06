@@ -5,7 +5,7 @@ use sqlx::SqliteConnection;
 use crate::types::{
     AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
     LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, PromptRow, SetBy, SetByFilter,
-    SortDirection, Transaction, TransactionSort,
+    SortDirection, Transaction, TransactionSort, TransferRow,
 };
 
 struct Binds {
@@ -171,10 +171,18 @@ pub async fn rows(
                 set_by: row.set_by,
                 reviewed: row.reviewed,
                 note: row.note,
+                linked_account: None,
             },
             bank_category: row.bank_category,
         })
         .collect())
+}
+
+pub async fn transfer_pool(
+    conn: &mut SqliteConnection,
+    import_id: i64,
+) -> Result<Vec<TransferRow>, AppError> {
+    todo!()
 }
 
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {

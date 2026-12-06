@@ -28,6 +28,7 @@ mod startup;
 #[cfg(test)]
 mod testkit;
 mod transactions;
+mod transfers;
 mod types;
 mod updates;
 mod version;

@@ -12,6 +12,7 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
 });
 const categories = [category(1, "Housing"), category(4, "Groceries")];
 const rule = (id: number, nicknameId: number, pattern: string, matchCount: number, lastMatched: string | null) => ({

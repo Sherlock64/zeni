@@ -422,4 +422,72 @@ mod tests {
             Err(AppError::Database(_))
         ));
     }
+
+    fn linked_rows(f: &Fixture) -> (i64, i64) {
+        let other = f
+            .row()
+            .account(2)
+            .date("2026-10-01")
+            .amount(Cents::new(450))
+            .desc("Coffee in")
+            .insert();
+        f.link(1, other);
+        (1, other)
+    }
+
+    fn fixture_with_savings(name: &str) -> Fixture {
+        let f = fixture(name);
+        f.account("Savings");
+        f
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_be_picked() {
+        let f = fixture("built-in-pick");
+        let built_in = f.built_in_id();
+        let single = set(&f, 1, Some(built_in), None);
+        assert!(matches!(single, Err(AppError::Validation(_))), "{single:?}");
+        let many = run(set_many(
+            &f.state,
+            SetTransactionsCategoryRequest {
+                transaction_ids: vec![1, 2],
+                category_id: Some(built_in),
+            },
+        ));
+        assert!(matches!(many, Err(AppError::Validation(_))), "{many:?}");
+        assert_eq!(overlay(&f, 1), None);
+        assert_eq!(overlay(&f, 2), None);
+    }
+
+    #[test]
+    fn a_linked_rows_category_cannot_be_set_even_to_none_or_a_note() {
+        let f = fixture_with_savings("linked-single");
+        let (outflow, inflow) = linked_rows(&f);
+        for id in [outflow, inflow] {
+            for (category, note) in [(Some(4), None), (None, None), (None, Some("n"))] {
+                let result = set(&f, id, category, note);
+                assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
+            }
+            assert_eq!(overlay(&f, id), None);
+        }
+    }
+
+    #[test]
+    fn set_many_skips_linked_rows_and_counts_only_the_others() {
+        let f = fixture_with_savings("linked-many");
+        let (outflow, inflow) = linked_rows(&f);
+        let changed = run(set_many(
+            &f.state,
+            SetTransactionsCategoryRequest {
+                transaction_ids: vec![outflow, inflow, 2, 3],
+                category_id: Some(4),
+            },
+        ))
+        .unwrap();
+        assert_eq!(changed, 2);
+        assert_eq!(overlay(&f, outflow), None);
+        assert_eq!(overlay(&f, inflow), None);
+        assert_eq!(effective(&f, 2).0, Some(4));
+        assert_eq!(effective(&f, 3).0, Some(4));
+    }
 }

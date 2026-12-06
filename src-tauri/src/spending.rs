@@ -169,4 +169,44 @@ mod tests {
             )
         }
     }
+
+    #[test]
+    fn a_linked_row_counts_as_a_transfer_whatever_its_stored_category() {
+        let f = fixture("linked");
+        f.account("Savings");
+        let out = f
+            .row()
+            .account(1)
+            .date("2026-10-10")
+            .amount(Cents::new(-9000))
+            .insert();
+        let inflow = f
+            .row()
+            .account(2)
+            .date("2026-10-10")
+            .amount(Cents::new(9000))
+            .insert();
+        for id in [out, inflow] {
+            run(sqlx::query(
+                "INSERT INTO transaction_categories (raw_transaction_id, user_category_id)
+                 SELECT ?, id FROM categories WHERE name = ?",
+            )
+            .bind(id)
+            .bind(if id == out { "Groceries" } else { "Paycheck" })
+            .execute(&f.pool()))
+            .unwrap();
+        }
+        f.link(out, inflow);
+        let after = october(&f);
+        let transfer = category(&after, "Account transfer").values();
+        assert_eq!(transfer, (CategoryKind::Transfer, 2, 0, 0));
+        assert_eq!(
+            category(&after, "Groceries").values(),
+            (CategoryKind::Spending, 2, 4000, 0)
+        );
+        assert_eq!(
+            category(&after, "Paycheck").values(),
+            (CategoryKind::Income, 2, 0, 280000)
+        );
+    }
 }

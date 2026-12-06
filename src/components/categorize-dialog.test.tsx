@@ -13,6 +13,7 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  builtIn: false,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out")];
 const row: Transaction = {
@@ -32,6 +33,7 @@ const row: Transaction = {
   setBy: "user",
   reviewed: true,
   note: "Team breakfast",
+  linkedAccount: null,
 };
 beforeEach(() => backend.set("list_categories", categories).set("list_transactions", { rows: [row], total: 1 }));
 const saved = () => (backend.get("list_transactions") as TransactionPage).rows[0];
@@ -136,3 +138,16 @@ test("Cancel closes without saving", async () => {
   expect(saved()).toEqual(row);
 });
 
+
+test("a linked row's dialog says its category can't change and has nothing to save", async () => {
+  const setCategory = vi.fn();
+  backend.on("set_transaction_category", setCategory);
+  const linked = { ...row, categoryId: 9, category: "Account transfer", setBy: "transfer" as const, linkedAccount: "Savings" };
+  backend.set("list_transactions", { rows: [linked], total: 1 });
+  const { dialog } = renderDialog(linked);
+  expect(within(dialog).getByText(/can't be changed/)).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+  expect(within(dialog).queryByRole("combobox", { name: "Category" })).toBeNull();
+  expect(setCategory).not.toHaveBeenCalled();
+  expect(saved()).toEqual(linked);
+});

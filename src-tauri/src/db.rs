@@ -566,6 +566,84 @@ mod tests {
     }
 
     #[test]
+    fn transfer_migration_renames_a_users_account_transfer_and_adds_the_built_in_one() {
+        let dir = temp_dir("migrate-0008");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("zeni.db");
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let mut v7 = sqlx::migrate!("./migrations");
+            v7.migrations = v7
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 7)
+                .cloned()
+                .collect();
+            let options = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            v7.run(&pool).await.unwrap();
+            for sql in [
+                "INSERT INTO categories (id, name, description, kind, sort_order) \
+                 VALUES (23, 'account TRANSFER', 'mine', 'spending', 23)",
+                "INSERT INTO accounts (id, name, owner, bank_name, account_number, routing_number) \
+                 VALUES (1, 'Checking', 'Sam', 'Bank', x'00', x'00')",
+                "INSERT INTO imports (id, account_id, file_name, format, balance_check) \
+                 VALUES (1, 1, 'a.ofx', 'ofx', 'baseline')",
+                "INSERT INTO raw_transactions (id, import_id, account_id, fitid, posted_date, \
+                 amount_cents, raw_description, original_row) VALUES \
+                 (1, 1, 1, 'A1', '2026-10-01', -100, 'x', 'o')",
+                "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
+                 VALUES (1, 23)",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            pool.close().await;
+
+            let pool = open(&path).await.unwrap();
+            let mine: (String, String, String) =
+                sqlx::query_as("SELECT name, description, kind FROM categories WHERE id = 23")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                mine,
+                (
+                    "Account transfer (23)".into(),
+                    "mine".into(),
+                    "spending".into()
+                )
+            );
+            let effective: (i64, String) = sqlx::query_as(
+                "SELECT category_id, set_by FROM effective_categories WHERE raw_transaction_id = 1",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(effective, (23, "user".into()));
+            let built_in: Vec<(String, String, bool)> = sqlx::query_as(
+                "SELECT name, kind, built_in FROM categories WHERE built_in ORDER BY id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                built_in,
+                [("Account transfer".into(), "transfer".into(), true)]
+            );
+            let mine_built_in: bool =
+                sqlx::query_scalar("SELECT built_in FROM categories WHERE id = 23")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert!(!mine_built_in);
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn connect_describes_failure_with_path() {
         let blocker = temp_dir("blocker");
         fs::write(&blocker, "").unwrap();

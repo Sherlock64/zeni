@@ -1476,4 +1476,45 @@ mod tests {
         assert_eq!(not_found(update), "That category no longer exists.");
         assert_eq!(f.by_name("Coffee").default_category_id, None);
     }
+
+    #[test]
+    fn a_nickname_default_cannot_be_the_built_in_category() {
+        let f = fixture("default-built-in");
+        let built_in = f.built_in_id();
+        let saved = run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Coffee".into(),
+                rule: input(Contains, Description, "coffee"),
+                default_category_id: Some(built_in),
+            },
+        ));
+        assert!(matches!(saved, Err(AppError::Validation(_))), "{saved:?}");
+        assert!(f.list().is_empty());
+        run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Coffee".into(),
+                rule: input(Contains, Description, "coffee"),
+                default_category_id: None,
+            },
+        ))
+        .unwrap();
+        let n = f.by_name("Coffee");
+        let updated = run(update(
+            &f.state,
+            UpdateNicknameRequest {
+                id: n.id,
+                name: n.name.clone(),
+                enabled: true,
+                stale_exempt: false,
+                default_category_id: Some(built_in),
+            },
+        ));
+        assert!(
+            matches!(updated, Err(AppError::Validation(_))),
+            "{updated:?}"
+        );
+        assert_eq!(f.by_name("Coffee").default_category_id, None);
+    }
 }

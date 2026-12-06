@@ -1177,4 +1177,45 @@ mod tests {
         let status = jobs::status(&fixture.state.jobs);
         assert!(status.running.is_none() && status.last.is_none());
     }
+
+    fn with_linked_pair(fixture: &Fixture, import: i64) {
+        for (id, account, cents, description) in [(8, 1, -50000, "Out"), (9, 2, 50000, "In")] {
+            fixture
+                .row()
+                .id(id)
+                .import(import)
+                .account(account)
+                .date("2026-11-02")
+                .amount(Cents::new(cents))
+                .desc(description)
+                .original("l")
+                .insert();
+        }
+        fixture.link(8, 9);
+        fixture.built_in_id();
+    }
+
+    #[test]
+    fn no_run_sends_a_linked_row_to_the_model() {
+        for (target, expected) in [
+            (RunTarget::Uncategorized, vec![4, 5, 6, 7]),
+            (RunTarget::NotUserSet, vec![3, 4, 5, 6, 7]),
+            (RunTarget::Import(2), vec![7]),
+        ] {
+            let fixture = fixture("linked-skipped");
+            with_linked_pair(&fixture, 2);
+            let fake = FakeCategorizer::new(groceries);
+            let outcome = fixture.run(&fake, target, &ctx());
+            assert_eq!(outcome.error, None);
+            assert_eq!(fake.sent(), expected, "{target:?}");
+            assert_eq!(
+                fixture
+                    .model_rows()
+                    .into_iter()
+                    .filter(|row| row.0 > 7)
+                    .count(),
+                0
+            );
+        }
+    }
 }

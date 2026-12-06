@@ -23,7 +23,7 @@ import type { SetBy } from "@/types/bindings/SetBy";
 import type { Transaction } from "@/types/bindings/Transaction";
 import type { SortHeaderProps } from "@/types/ui";
 
-const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You" };
+const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You", transfer: "Transfer" };
 const categoryLabel = (row: Transaction) =>
   [
     row.category ?? "Uncategorized",

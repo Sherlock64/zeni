@@ -32,6 +32,7 @@ fn category(row: SqliteRow) -> Result<Category, AppError> {
         sort_order: row.try_get("sort_order")?,
         row_count: row.try_get("row_count")?,
         nickname_count: row.try_get("nickname_count")?,
+        built_in: false,
     })
 }
 
@@ -761,6 +762,76 @@ mod tests {
                 delete(&state, delete_request).await,
                 Err(AppError::Database(_))
             ));
+        });
+    }
+
+    #[test]
+    fn the_list_shows_the_built_in_category_and_only_that_one() {
+        run("categories-built-in-list", async |state, _| {
+            let built_in: Vec<String> = list(state)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|c| c.built_in)
+                .map(|c| c.name)
+                .collect();
+            assert_eq!(built_in, ["Account transfer"]);
+        });
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_be_updated_or_deleted() {
+        run("categories-built-in-guard", async |state, pool| {
+            let id = id_of(state, "Account transfer").await;
+            let update = update(
+                state,
+                UpdateCategoryRequest {
+                    id,
+                    name: "Moves".into(),
+                    description: "x".into(),
+                    kind: CategoryKind::Spending,
+                },
+            )
+            .await;
+            assert!(matches!(update, Err(AppError::Validation(_))), "{update:?}");
+            for replacement_id in [None, Some(id_of(state, "Groceries").await)] {
+                let delete = delete(state, DeleteCategoryRequest { id, replacement_id }).await;
+                assert!(matches!(delete, Err(AppError::Validation(_))), "{delete:?}");
+            }
+            assert_eq!(
+                count(
+                    pool,
+                    "SELECT COUNT(*) FROM categories WHERE name = 'Account transfer' \
+                     AND kind = 'transfer'"
+                )
+                .await,
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn the_built_in_category_cannot_replace_a_deleted_one() {
+        run("categories-built-in-replacement", async |state, pool| {
+            let groceries = seed_rows(state, pool).await;
+            let built_in = id_of(state, "Account transfer").await;
+            let delete = delete(
+                state,
+                DeleteCategoryRequest {
+                    id: groceries,
+                    replacement_id: Some(built_in),
+                },
+            )
+            .await;
+            assert!(matches!(delete, Err(AppError::Validation(_))), "{delete:?}");
+            assert_eq!(
+                count(
+                    pool,
+                    "SELECT COUNT(*) FROM categories WHERE name = 'Groceries'"
+                )
+                .await,
+                1
+            );
         });
     }
 }
