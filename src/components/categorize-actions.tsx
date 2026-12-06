@@ -84,53 +84,56 @@ export function CategorizeActions() {
 
   if (status.isPending && !statusError) return null;
 
+  // A fragment: its buttons sit directly in the page toolbar; the reason and errors wrap onto their own lines below it.
   return (
-    <div className="flex flex-col items-end gap-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {reason && (
-          <p className="text-sm text-muted-foreground">
-            <span id={reasonId}>{reason}</span>
-            {unreachable && (
-              <>
-                {" "}
-                <Link to="/settings" className={settingsLink}>
-                  Set it up in Settings.
-                </Link>
-              </>
-            )}
-          </p>
-        )}
-        <Button
-          ref={categorizeButton}
-          variant="outline"
-          aria-disabled={blocked}
-          aria-describedby={reason ? reasonId : undefined}
-          onClick={categorizeNow}
-        >
-          <SparklesIcon aria-hidden="true" />
-          Categorize now
-        </Button>
-        <Button
-          ref={recategorizeButton}
-          variant="outline"
-          aria-disabled={blocked}
-          aria-describedby={reason ? reasonId : undefined}
-          onClick={askRecategorize}
-        >
-          Recategorize all
-        </Button>
-      </div>
-      {statusError && (
-        <div className="flex flex-col items-end gap-3">
-          <CommandErrorAlert key={status.errorUpdatedAt} title="Couldn't check Ollama" error={statusError} />
-          <Button variant="outline" aria-disabled={status.isFetching} onClick={retryStatus}>
-            {status.isFetching ? "Trying again…" : "Try again"}
-          </Button>
+    <>
+      {reason && (
+        <p className="basis-full order-last text-sm text-muted-foreground">
+          <span id={reasonId}>{reason}</span>
+          {unreachable && (
+            <>
+              {" "}
+              <Link to="/settings" className={settingsLink}>
+                Set it up in Settings.
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+      <Button
+        ref={categorizeButton}
+        variant="outline"
+        aria-disabled={blocked}
+        aria-describedby={reason ? reasonId : undefined}
+        onClick={categorizeNow}
+      >
+        <SparklesIcon aria-hidden="true" />
+        Categorize now
+      </Button>
+      <Button
+        ref={recategorizeButton}
+        variant="outline"
+        aria-disabled={blocked}
+        aria-describedby={reason ? reasonId : undefined}
+        onClick={askRecategorize}
+      >
+        Recategorize all
+      </Button>
+      {(statusError || settings.isError || job.isError || start.isError) && (
+        <div className="flex basis-full order-last flex-col items-start gap-3">
+          {statusError && (
+            <div className="flex flex-col items-start gap-3">
+              <CommandErrorAlert key={status.errorUpdatedAt} title="Couldn't check Ollama" error={statusError} />
+              <Button variant="outline" aria-disabled={status.isFetching} onClick={retryStatus}>
+                {status.isFetching ? "Trying again…" : "Try again"}
+              </Button>
+            </div>
+          )}
+          {settings.isError && <CommandErrorAlert title="Couldn't load Ollama settings" error={settings.error} />}
+          {job.isError && <CommandErrorAlert title="Couldn't check for a running job" error={job.error} />}
+          {start.isError && <CommandErrorAlert title="Couldn't start categorizing" error={start.error} />}
         </div>
       )}
-      {settings.isError && <CommandErrorAlert title="Couldn't load Ollama settings" error={settings.error} />}
-      {job.isError && <CommandErrorAlert title="Couldn't check for a running job" error={job.error} />}
-      {start.isError && <CommandErrorAlert title="Couldn't start categorizing" error={start.error} />}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent
@@ -152,6 +155,6 @@ export function CategorizeActions() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

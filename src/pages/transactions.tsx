@@ -309,8 +309,32 @@ export function TransactionsPage() {
 
   return (
     <Page title="Transactions" description="Every payment in and out of your accounts.">
-      <ImportControls />
-      {!noData && <CategorizeActions />}
+      <div className="flex flex-wrap items-center gap-2">
+        {!noData && (
+          <>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="xl:hidden">
+                  <SlidersHorizontalIcon aria-hidden="true" />
+                  Filters
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" aria-describedby={undefined}>
+                <DialogHeader>
+                  <DialogTitle>Filters</DialogTitle>
+                </DialogHeader>
+                <TransactionFilters {...filterProps} />
+              </DialogContent>
+            </Dialog>
+            <Button variant="outline" size="sm" className="hidden xl:inline-flex" onClick={() => setSidebar(!sidebar)}>
+              <SlidersHorizontalIcon aria-hidden="true" />
+              {sidebar ? "Hide filters" : "Show filters"}
+            </Button>
+          </>
+        )}
+        <ImportControls />
+        {!noData && <CategorizeActions />}
+      </div>
       <p role="status" className="sr-only">
         {status}
       </p>
@@ -319,26 +343,6 @@ export function TransactionsPage() {
       ) : (
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <div className="flex justify-end">
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="xl:hidden">
-                    <SlidersHorizontalIcon aria-hidden="true" />
-                    Filters
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" aria-describedby={undefined}>
-                  <DialogHeader>
-                    <DialogTitle>Filters</DialogTitle>
-                  </DialogHeader>
-                  <TransactionFilters {...filterProps} />
-                </DialogContent>
-              </Dialog>
-              <Button variant="outline" size="sm" className="hidden xl:inline-flex" onClick={() => setSidebar(!sidebar)}>
-                <SlidersHorizontalIcon aria-hidden="true" />
-                {sidebar ? "Hide filters" : "Show filters"}
-              </Button>
-            </div>
             {content()}
           </div>
           {sidebar && (
