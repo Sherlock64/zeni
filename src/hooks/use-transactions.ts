@@ -51,17 +51,22 @@ export function useTransactions() {
       filter({ direction: query.direction === "asc" ? "desc" : "asc" });
       return;
     }
-    filter({ sort: column, direction: column === "description" ? "asc" : "desc" });
+    filter({ sort: column, direction: column === "date" || column === "amount" ? "desc" : "asc" });
   }
 
   function clearFilters() {
     setSearchText("");
     setRange({ from: "", to: "" });
-    filter({ from: null, to: null, search: null, categoryId: undefined, uncategorized: undefined });
+    const { sort, direction, from, to, search } = initialQuery;
+    filter({
+      from, to, search, sort, direction,
+      categoryId: undefined, uncategorized: undefined, accountId: undefined, accountKind: undefined, owner: undefined,
+    });
   }
 
   const filtered = Boolean(
-    query.from || query.to || query.search || searchText.trim() || query.categoryId !== undefined || query.uncategorized,
+    query.from || query.to || query.search || searchText.trim() || query.categoryId !== undefined || query.uncategorized ||
+      query.accountId !== undefined || query.accountKind !== undefined || query.owner !== undefined,
   );
   const data = transactions.data;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));

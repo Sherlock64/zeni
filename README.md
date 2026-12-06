@@ -26,6 +26,8 @@ To import bank transactions from OFX, QFX or CSV files: [docs/importing.md](docs
 
 To back up and restore your data: [docs/backup.md](docs/backup.md).
 
+To filter and sort the Transactions list: [docs/transactions.md](docs/transactions.md).
+
 To give transactions short names: [docs/nicknames.md](docs/nicknames.md).
 
 To categorize transactions, with or without a local Ollama model: [docs/categories.md](docs/categories.md).

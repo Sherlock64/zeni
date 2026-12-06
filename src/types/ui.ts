@@ -95,6 +95,27 @@ export type SortHeaderProps = {
   className?: string;
 };
 
+export type TransactionFiltersProps = {
+  query: TransactionQuery;
+  range: { from: string; to: string };
+  backwards: boolean;
+  searchText: string;
+  setSearchText: (text: string) => void;
+  changeRange: (change: Partial<{ from: string; to: string }>) => void;
+  filter: (change: Partial<TransactionQuery>) => void;
+  sortBy: (column: TransactionSort) => void;
+  clearFilters: () => void;
+};
+
+export type FilterSelectProps = {
+  label: string;
+  value: string;
+  // [value, shown text]
+  options: [string, string][];
+  placeholder?: string;
+  onChange: (value: string) => void;
+};
+
 export type ImportSummaryAlertProps = { summary: ImportSummary; onDismiss: () => void };
 
 export type ImportListProps = { onReverted: (importId: number) => void };

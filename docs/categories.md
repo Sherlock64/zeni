@@ -26,7 +26,7 @@ The row shows the category with a marker for who set it: **You**, **Nickname** o
 
 Pick **Uncategorized** to clear your category. The note stays, and the row is open to the model again.
 
-Use the category filter on Transactions to show one category or **Uncategorized**.
+Use the **Category** filter on Transactions to show one category or **Uncategorized**. It sits in the filters sidebar on wide windows, or behind the **Filters** button on narrower ones. See [transactions.md](transactions.md#filters).
 
 ## Connect Ollama
 

@@ -1,8 +1,8 @@
 //! The transaction list: sorting, date filtering, search and paging, read through the ledger.
 
 use crate::types::{
-    AppError, AppState, CategoryFilter, LedgerFilter, LedgerOrder, LedgerPage, TransactionPage,
-    TransactionQuery,
+    AccountScope, AppError, AppState, CategoryFilter, LedgerFilter, LedgerOrder, LedgerPage,
+    TransactionPage, TransactionQuery,
 };
 use crate::{ledger, security};
 
@@ -55,6 +55,11 @@ fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
         to,
         category,
         search: (!search.is_empty()).then(|| search.to_string()),
+        scope: query
+            .account_id
+            .map_or(AccountScope::All, AccountScope::One),
+        kind: query.account_kind,
+        owner: query.owner.clone(),
         ..LedgerFilter::default()
     })
 }

@@ -10,9 +10,9 @@ use sqlx::Sqlite;
 use sqlx::SqliteConnection;
 
 use crate::types::{
-    AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter, LedgerGroup,
-    LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, PromptRow, SetBy, SetByFilter, SortDirection,
-    Transaction, TransactionSort,
+    AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
+    LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, PromptRow, SetBy, SetByFilter,
+    SortDirection, Transaction, TransactionSort,
 };
 
 /// The account every import goes into: the first one added; `None` before any.
@@ -24,7 +24,7 @@ pub async fn import_account(conn: &mut SqliteConnection) -> Result<Option<i64>, 
     )
 }
 
-/// The filter as bind values, in the `?1`-`?8` order every ledger query uses.
+/// The filter as bind values, in the `?1`-`?11` order every ledger query uses.
 struct Binds {
     /// `None` reads every account.
     account: Option<i64>,
@@ -38,6 +38,8 @@ struct Binds {
     import_id: Option<i64>,
     /// A LIKE pattern matching the search text literally.
     search: Option<String>,
+    kind: Option<AccountKind>,
+    owner: Option<String>,
 }
 
 fn binds(filter: &LedgerFilter) -> Binds {
@@ -68,13 +70,15 @@ fn binds(filter: &LedgerFilter) -> Binds {
                 .replace('_', "\\_");
             format!("%{escaped}%")
         }),
+        kind: filter.kind,
+        owner: filter.owner.clone(),
     }
 }
 
-/// The `?11` value that picks the ORDER BY terms in `rows`.
+/// The `?12` value that picks the ORDER BY terms in `rows`.
 fn order_key(order: LedgerOrder) -> &'static str {
     use SortDirection::{Asc, Desc};
-    use TransactionSort::{Amount, Date, Description};
+    use TransactionSort::{AccountKind, AccountName, Amount, Date, Description, Owner};
     match order {
         LedgerOrder::Id => "id",
         LedgerOrder::CategoryNewestFirst => "category",
@@ -84,10 +88,12 @@ fn order_key(order: LedgerOrder) -> &'static str {
         LedgerOrder::Sort(Amount, Desc) => "amountDesc",
         LedgerOrder::Sort(Description, Asc) => "descriptionAsc",
         LedgerOrder::Sort(Description, Desc) => "descriptionDesc",
-        LedgerOrder::Sort(
-            TransactionSort::AccountName | TransactionSort::AccountKind | TransactionSort::Owner,
-            _,
-        ) => todo!("account sorts"),
+        LedgerOrder::Sort(AccountName, Asc) => "accountNameAsc",
+        LedgerOrder::Sort(AccountName, Desc) => "accountNameDesc",
+        LedgerOrder::Sort(AccountKind, Asc) => "accountKindAsc",
+        LedgerOrder::Sort(AccountKind, Desc) => "accountKindDesc",
+        LedgerOrder::Sort(Owner, Asc) => "ownerAsc",
+        LedgerOrder::Sort(Owner, Desc) => "ownerDesc",
     }
 }
 
@@ -109,13 +115,14 @@ pub async fn rows(
     // Inactive CASE terms are NULL for every row, so only the chosen order's terms sort.
     // LIKE is case-insensitive for ASCII only (SQLite without ICU).
     let rows = sqlx::query!(
-        r#"SELECT r.id, r.import_id, r.posted_date, r.amount_cents AS "amount_cents: Cents",
+        r#"SELECT r.id, r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
              r.raw_description, r.memo, r.transaction_type,
              r.running_balance_cents AS "running_balance_cents: Cents", r.bank_category,
              e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
              c.name AS "category?: String", e.set_by AS "set_by?: SetBy",
              e.reviewed AS "reviewed!: bool", e.note AS "note?: String"
            FROM raw_transactions r
+           JOIN accounts a ON a.id = r.account_id
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
            WHERE (?1 IS NULL OR r.account_id = ?1)
@@ -128,21 +135,30 @@ pub async fn rows(
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
                   OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+             AND (?10 IS NULL OR a.kind = ?10)
+             AND (?11 IS NULL OR a.owner = ?11)
            ORDER BY
-             CASE WHEN ?10 = 'category' THEN c.sort_order END,
-             CASE WHEN ?10 = 'category' THEN c.id END,
-             CASE WHEN ?10 IN ('category', 'dateDesc') THEN r.posted_date END DESC,
-             CASE WHEN ?10 = 'dateAsc' THEN r.posted_date END,
-             CASE WHEN ?10 = 'amountAsc' THEN r.amount_cents END,
-             CASE WHEN ?10 = 'amountDesc' THEN r.amount_cents END DESC,
-             CASE WHEN ?10 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END
+             CASE WHEN ?12 = 'accountNameAsc' THEN a.name END COLLATE NOCASE,
+             CASE WHEN ?12 = 'accountNameDesc' THEN a.name END COLLATE NOCASE DESC,
+             CASE WHEN ?12 = 'accountKindAsc' THEN a.kind END,
+             CASE WHEN ?12 = 'accountKindDesc' THEN a.kind END DESC,
+             CASE WHEN ?12 = 'ownerAsc' THEN a.owner END COLLATE NOCASE,
+             CASE WHEN ?12 = 'ownerDesc' THEN a.owner END COLLATE NOCASE DESC,
+             CASE WHEN ?12 = 'category' THEN c.sort_order END,
+             CASE WHEN ?12 = 'category' THEN c.id END,
+             CASE WHEN ?12 IN ('category', 'dateDesc', 'accountNameAsc', 'accountNameDesc',
+               'accountKindAsc', 'accountKindDesc', 'ownerAsc', 'ownerDesc') THEN r.posted_date END DESC,
+             CASE WHEN ?12 = 'dateAsc' THEN r.posted_date END,
+             CASE WHEN ?12 = 'amountAsc' THEN r.amount_cents END,
+             CASE WHEN ?12 = 'amountDesc' THEN r.amount_cents END DESC,
+             CASE WHEN ?12 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END
                COLLATE NOCASE,
-             CASE WHEN ?10 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END
+             CASE WHEN ?12 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END
                COLLATE NOCASE DESC,
-             CASE WHEN ?10 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END
+             CASE WHEN ?12 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END
                DESC,
              r.id
-           LIMIT ?11 OFFSET ?12"#,
+           LIMIT ?13 OFFSET ?14"#,
         b.account,
         b.from,
         b.to,
@@ -152,6 +168,8 @@ pub async fn rows(
         b.reviewed,
         b.import_id,
         b.search,
+        b.kind,
+        b.owner,
         order_key(order),
         limit,
         offset,
@@ -164,8 +182,8 @@ pub async fn rows(
             transaction: Transaction {
                 id: row.id,
                 import_id: row.import_id,
-                account_id: 0,
-                account_name: String::new(),
+                account_id: row.account_id,
+                account_name: row.account_name,
                 posted_date: row.posted_date,
                 amount_cents: row.amount_cents,
                 description: row.raw_description,
@@ -190,6 +208,7 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
     Ok(sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!: u32"
            FROM raw_transactions r
+           JOIN accounts a ON a.id = r.account_id
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
            WHERE (?1 IS NULL OR r.account_id = ?1)
@@ -201,7 +220,9 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')"#,
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+             AND (?10 IS NULL OR a.kind = ?10)
+             AND (?11 IS NULL OR a.owner = ?11)"#,
         b.account,
         b.from,
         b.to,
@@ -211,6 +232,8 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
         b.reviewed,
         b.import_id,
         b.search,
+        b.kind,
+        b.owner,
     )
     .fetch_one(conn)
     .await?)
@@ -231,6 +254,7 @@ pub async fn totals(
                  c.kind AS "kind?: CategoryKind", COUNT(*) AS "count!: u32",
                  SUM(r.amount_cents) AS "total!: Cents"
                FROM raw_transactions r
+               JOIN accounts a ON a.id = r.account_id
                JOIN effective_categories e ON e.raw_transaction_id = r.id
                LEFT JOIN categories c ON c.id = e.category_id
                WHERE (?1 IS NULL OR r.account_id = ?1)
@@ -243,6 +267,8 @@ pub async fn totals(
                  AND (?8 IS NULL OR r.import_id = ?8)
                  AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
                       OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                 AND (?10 IS NULL OR a.kind = ?10)
+                 AND (?11 IS NULL OR a.owner = ?11)
                GROUP BY c.id
                ORDER BY c.sort_order"#,
             b.account,
@@ -254,6 +280,8 @@ pub async fn totals(
             b.reviewed,
             b.import_id,
             b.search,
+            b.kind,
+            b.owner,
         )
         .fetch_all(conn)
         .await?),

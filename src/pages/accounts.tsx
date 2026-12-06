@@ -10,14 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listAccounts, revealAccountNumbers } from "@/lib/commands";
+import { revealAccountNumbers } from "@/lib/commands";
 import type { Account } from "@/types/bindings/Account";
 import type { CommandError } from "@/types/command";
 import type { AccountCardProps, SecretValueProps } from "@/types/ui";
-import { ACCOUNTS_KEY } from "@/lib/query-keys";
+import { accountsQuery } from "@/lib/queries";
 
 export function AccountsPage() {
-  const accounts = useQuery({ queryKey: ACCOUNTS_KEY, queryFn: listAccounts });
+  const accounts = useQuery(accountsQuery);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [dialog, setDialog] = useState<{ open: boolean; editing: Account | null }>({ open: false, editing: null });
   const [deleting, setDeleting] = useState<{ open: boolean; account: Account | null }>({ open: false, account: null });

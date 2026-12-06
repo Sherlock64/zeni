@@ -43,6 +43,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 ### React UI (`src/`)
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
+- `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters); `pages/transactions.tsx` shows it in a right sidebar at `xl` (Hide/Show filters) or in a Filters dialog below `xl`
 - `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`
 - `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)

@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import { buildPreview, listBuilds, listCategories, listNicknames, ollamaSettings, ollamaStatus, releaseNotes } from "@/lib/commands";
+import { buildPreview, listAccounts, listBuilds, listCategories, listNicknames, ollamaSettings, ollamaStatus, releaseNotes } from "@/lib/commands";
 import {
+  ACCOUNTS_KEY,
   BUILD_PREVIEW_KEY,
   BUILDS_KEY,
   CATEGORIES_KEY,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/query-keys";
 
 // Queries read in more than one component: every reader uses the same options.
+export const accountsQuery = queryOptions({ queryKey: ACCOUNTS_KEY, queryFn: listAccounts });
 export const categoriesQuery = queryOptions({ queryKey: CATEGORIES_KEY, queryFn: listCategories });
 export const nicknamesQuery = queryOptions({ queryKey: NICKNAMES_KEY, queryFn: listNicknames });
 export const ollamaSettingsQuery = queryOptions({ queryKey: OLLAMA_SETTINGS_KEY, queryFn: ollamaSettings });

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add more checking and savings accounts from the Accounts page, and edit an account's name, type, owner and bank. Owner is now optional, and the page groups accounts by type (#292).
+- Transactions can be filtered by account name, account type and owner, and sorted by account name, type or owner from a Sort by menu in a filters sidebar (or a Filters button on narrower windows); Transactions and Review show each row's account (#308).
 - Transactions, Review, categorizing and model builds read every account by default, ready for more than one account; with one account nothing changes.
 - Delete an account from the Accounts page, after a pre-delete backup; its imports and transactions go with it, and the only account can't be deleted (#294).
 - The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
