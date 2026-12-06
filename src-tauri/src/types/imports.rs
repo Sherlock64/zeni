@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use super::Cents;
 
-/// A file read by `import_file` but not stored yet (Rust only). Holds file text, never secrets.
+/// A file read by `import_file` but not stored yet (Rust only). Holds file text, which may include the file's account number, so it has no `Debug`.
 pub struct PendingImport {
     pub file_name: String,
     pub step: PendingStep,
@@ -13,10 +13,13 @@ pub struct PendingImport {
 
 /// What a pending import waits for (Rust only).
 pub enum PendingStep {
-    /// A CSV whose header matches no saved layout: its text, until `save_csv_layout`.
-    Mapping { text: String },
+    /// A CSV whose header matches no saved layout: its account and text, until `save_csv_layout`.
+    Mapping { account_id: i64, text: String },
+    /// A file that needs an account: its format and text, until `choose_import_account`.
+    NeedsAccount { format: ImportFormat, text: String },
     /// A parsed file with suspected duplicates, until `commit_import`. `skipRows` index its transactions.
     Review {
+        account_id: i64,
         format: ImportFormat,
         csv_layout_id: Option<i64>,
         statement: ParsedStatement,
@@ -139,17 +142,62 @@ pub struct CommitImportRequest {
     pub skip_rows: Vec<u32>,
 }
 
-/// What `import_file` (or `save_csv_layout`) did next.
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportFileRequest {
+    /// The account picked in the import dialog; an OFX/QFX file's own account wins.
+    #[ts(type = "number | null")]
+    pub account_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChooseImportAccountRequest {
+    #[ts(type = "number")]
+    pub account_id: i64,
+}
+
+/// A file that needs an account before it can go on.
+// No `Debug`: it holds an account number.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AccountNeeded {
+    pub file_name: String,
+    /// An OFX/QFX file's `ACCTID` that matched no account, to prefill the new account form; `None` for a CSV.
+    pub account_number: Option<String>,
+}
+
+/// What `import_file` (or `save_csv_layout`, `choose_import_account`) did next.
+// `Debug` is hand-written so `NeedsAccount` never prints its account number.
+#[derive(Serialize, TS)]
 #[serde(tag = "step", content = "data", rename_all = "camelCase")]
 #[ts(export)]
 pub enum ImportStep {
+    /// No account picked for a CSV, or an OFX/QFX file whose account number matches no account.
+    NeedsAccount(AccountNeeded),
     /// A CSV whose header matches no saved layout.
     NeedsMapping(CsvMappingNeeded),
     /// Suspected duplicates to confirm before `commit_import`.
     Review(ImportReview),
     /// Stored straight away.
     Imported(ImportSummary),
+}
+
+impl std::fmt::Debug for ImportStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NeedsAccount(needed) => f
+                .debug_struct("NeedsAccount")
+                .field("file_name", &needed.file_name)
+                .finish_non_exhaustive(),
+            Self::NeedsMapping(needed) => f.debug_tuple("NeedsMapping").field(needed).finish(),
+            Self::Review(review) => f.debug_tuple("Review").field(review).finish(),
+            Self::Imported(summary) => f.debug_tuple("Imported").field(summary).finish(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -191,6 +239,9 @@ pub struct CsvPreviewRow {
 #[ts(export)]
 pub struct ImportReview {
     pub file_name: String,
+    /// The account the file goes into.
+    #[ts(type = "number")]
+    pub account_id: i64,
     pub format: ImportFormat,
     pub pairs: Vec<SuspectedDuplicate>,
 }
@@ -252,6 +303,9 @@ pub struct ImportSummary {
     #[ts(type = "number")]
     pub import_id: i64,
     pub file_name: String,
+    /// The account the rows went into; an OFX/QFX file's own account may differ from the picked one.
+    #[ts(type = "number")]
+    pub account_id: i64,
     pub format: ImportFormat,
     pub added: u32,
     pub duplicates: u32,
@@ -392,6 +446,7 @@ mod tests {
             serde_json::to_value(ImportSummary {
                 import_id: 4,
                 file_name: "checking.qfx".into(),
+                account_id: 2,
                 format: ImportFormat::Qfx,
                 added: 12,
                 duplicates: 3,
@@ -407,6 +462,7 @@ mod tests {
             serde_json::json!({
                 "importId": 4,
                 "fileName": "checking.qfx",
+                "accountId": 2,
                 "format": "qfx",
                 "added": 12,
                 "duplicates": 3,
@@ -529,6 +585,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(ImportStep::Review(ImportReview {
                 file_name: "a.csv".into(),
+                account_id: 3,
                 format: ImportFormat::Csv,
                 pairs: vec![SuspectedDuplicate {
                     row_index: 2,
@@ -543,6 +600,7 @@ mod tests {
                 "step": "review",
                 "data": {
                     "fileName": "a.csv",
+                    "accountId": 3,
                     "format": "csv",
                     "pairs": [{
                         "rowIndex": 2,
@@ -558,5 +616,34 @@ mod tests {
             serde_json::to_value(FileBalanceCheck::Mismatch).unwrap(),
             "mismatch"
         );
+    }
+
+    #[test]
+    fn account_step_types_match_contract_json() {
+        let picked: ImportFileRequest =
+            serde_json::from_value(serde_json::json!({ "accountId": 2 })).unwrap();
+        assert_eq!(picked.account_id, Some(2));
+        let none: ImportFileRequest =
+            serde_json::from_value(serde_json::json!({ "accountId": null })).unwrap();
+        assert_eq!(none.account_id, None);
+        let chosen: ChooseImportAccountRequest =
+            serde_json::from_value(serde_json::json!({ "accountId": 5 })).unwrap();
+        assert_eq!(chosen.account_id, 5);
+
+        let step = ImportStep::NeedsAccount(AccountNeeded {
+            file_name: "savings.qfx".into(),
+            account_number: Some("1111111111".into()),
+        });
+        assert_eq!(
+            serde_json::to_value(&step).unwrap(),
+            serde_json::json!({
+                "step": "needsAccount",
+                "data": { "fileName": "savings.qfx", "accountNumber": "1111111111" }
+            })
+        );
+        // Debug output (panics, logs) never shows the account number.
+        let printed = format!("{step:?}");
+        assert!(printed.contains("savings.qfx"), "{printed}");
+        assert!(!printed.contains("1111111111"), "{printed}");
     }
 }

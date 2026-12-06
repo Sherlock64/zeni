@@ -26,6 +26,7 @@ const bankMapping = {
 export const csvSummary = {
   importId: 4,
   fileName: "checking-2026-10.csv",
+  accountId: 1,
   format: "csv",
   added: 25,
   duplicates: 0,
@@ -52,6 +53,7 @@ export const importSteps: Record<string, unknown> = {
     step: "review",
     data: {
       fileName: "checking-2026-10.csv",
+      accountId: 1,
       format: "csv",
       pairs: [
         {
@@ -102,6 +104,7 @@ export const fixtures: Record<string, unknown> = {
     data: {
       importId: 3,
       fileName: "checking-2026-10.qfx",
+      accountId: 1,
       format: "qfx",
       added: 12,
       duplicates: 3,
@@ -114,6 +117,8 @@ export const fixtures: Record<string, unknown> = {
       categorizeNotice: null,
     },
   },
+  // The answer once an account is chosen; the fake fills in its id.
+  choose_import_account: { step: "imported", data: csvSummary },
   list_imports: [
     {
       id: 3,

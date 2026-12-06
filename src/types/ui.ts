@@ -1,3 +1,4 @@
+import type { AccountNeeded } from "@/types/bindings/AccountNeeded";
 import type { ComponentProps, ReactNode } from "react";
 import type { Account } from "@/types/bindings/Account";
 import type { BackupFile } from "@/types/bindings/BackupFile";
@@ -83,6 +84,22 @@ export type AccountDialogProps = {
   editing: Account | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Prefills the add form.
+  initial?: { accountNumber: string };
+  // Replaces closing after a save: the caller gets the saved account and closes the dialog itself.
+  onSaved?: (account: Account) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+};
+
+export type ImportDialogProps = {
+  // Set when a chosen file still needs an account.
+  needed: AccountNeeded | null;
+  busy: boolean;
+  cancelling: boolean;
+  onChoose: (accountId: number | null) => void;
+  onContinue: (accountId: number) => void;
+  onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 };
 
 export type SecretValueProps = { value?: string };
@@ -116,7 +133,7 @@ export type FilterSelectProps = {
   onChange: (value: string) => void;
 };
 
-export type ImportSummaryAlertProps = { summary: ImportSummary; onDismiss: () => void };
+export type ImportSummaryAlertProps = { summary: ImportSummary; movedTo?: string; onDismiss: () => void };
 
 export type ImportListProps = { onReverted: (importId: number) => void };
 

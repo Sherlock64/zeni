@@ -9,6 +9,7 @@ import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
 import type { Category } from "@/types/bindings/Category";
+import type { ChooseImportAccountRequest } from "@/types/bindings/ChooseImportAccountRequest";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
 import type { DeleteAccountRequest } from "@/types/bindings/DeleteAccountRequest";
 import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryRequest";
@@ -16,6 +17,7 @@ import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameReque
 import type { DeleteNicknameRuleRequest } from "@/types/bindings/DeleteNicknameRuleRequest";
 import type { DeleteCsvLayoutRequest } from "@/types/bindings/DeleteCsvLayoutRequest";
 import type { CommitImportRequest } from "@/types/bindings/CommitImportRequest";
+import type { ImportFileRequest } from "@/types/bindings/ImportFileRequest";
 import type { ImportRecord } from "@/types/bindings/ImportRecord";
 import type { ImportStep } from "@/types/bindings/ImportStep";
 import type { ImportSummary } from "@/types/bindings/ImportSummary";
@@ -109,10 +111,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
   // The headers of the CSV waiting for a layout.
   let pendingHeaders: string[] = [];
+  // Whether a file waits for `choose_import_account`.
+  let needsAccount = false;
   const imported = (step: ImportStep | null) => {
     if (step?.step === "imported") {
-      const { importId, fileName, format, added, ledgerBalanceCents, expectedBalanceCents, balanceCheck, fileBalanceCheck } = step.data;
-      const record: ImportRecord = { id: importId, fileName, format, importedAt: "2026-11-15 14:00:00", accountId: 1, rowCount: added, ledgerBalanceCents, balanceAsOf: "2026-10-31", expectedBalanceCents, balanceCheck, fileBalanceCheck };
+      const { importId, fileName, accountId, format, added, ledgerBalanceCents, expectedBalanceCents, balanceCheck, fileBalanceCheck } = step.data;
+      const record: ImportRecord = { id: importId, fileName, format, importedAt: "2026-11-15 14:00:00", accountId, rowCount: added, ledgerBalanceCents, balanceAsOf: "2026-10-31", expectedBalanceCents, balanceCheck, fileBalanceCheck };
       state.list_imports = [record, ...get<ImportRecord[]>("list_imports").filter((i) => i.id !== importId)];
     }
     return step;
@@ -135,6 +139,13 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     add_account: (request: NewAccount) => {
       const { accountNumber, routingNumber, ...fields } = request;
       const accounts = get<Account[]>("list_accounts");
+      // Like the backend: both numbers already saved returns that account and adds nothing.
+      const bare = (n: string) => n.replace(/\s/g, "");
+      const existing = accounts.find((a) => {
+        const saved = numbers.get(a.id) ?? get<AccountNumbers>("reveal_account_numbers");
+        return bare(saved.accountNumber) === bare(accountNumber) && bare(saved.routingNumber) === bare(routingNumber);
+      });
+      if (existing) return existing;
       const account: Account = { ...fields, id: nextId(accounts), name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
       state.list_accounts = [...accounts, account];
       numbers.set(account.id, { accountNumber, routingNumber });
@@ -249,10 +260,22 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return null;
     },
     // An import that stores rows lands in the history; a CSV that needs a layout waits with its headers.
-    import_file: () => {
-      const step = get<ImportStep | null>("import_file");
+    // A CSV goes into the picked account; an OFX/QFX answer already names the account its file matched.
+    import_file: (request: ImportFileRequest) => {
+      let step = get<ImportStep | null>("import_file");
       pendingHeaders = step?.step === "needsMapping" ? step.data.headers : [];
+      needsAccount = step?.step === "needsAccount";
+      if (step?.step === "imported" && step.data.format === "csv" && request.accountId !== null)
+        step = { step: "imported", data: { ...step.data, accountId: request.accountId } };
       return imported(step);
+    },
+    choose_import_account: ({ accountId }: ChooseImportAccountRequest) => {
+      if (!needsAccount || !get<Account[]>("list_accounts").some((a) => a.id === accountId))
+        throw { kind: "NotFound", message: errorMessages.NotFound };
+      needsAccount = false;
+      const step = get<ImportStep>("choose_import_account");
+      pendingHeaders = step.step === "needsMapping" ? step.data.headers : [];
+      return imported(step.step === "imported" || step.step === "review" ? ({ ...step, data: { ...step.data, accountId } } as ImportStep) : step);
     },
     save_csv_layout: (request: SaveCsvLayoutRequest) => {
       const layouts = get<CsvLayout[]>("list_csv_layouts");

@@ -15,15 +15,6 @@ use crate::types::{
     SortDirection, Transaction, TransactionSort,
 };
 
-/// The account every import goes into: the first one added; `None` before any.
-pub async fn import_account(conn: &mut SqliteConnection) -> Result<Option<i64>, AppError> {
-    Ok(
-        sqlx::query_scalar!(r#"SELECT MIN(id) AS "id?: i64" FROM accounts"#)
-            .fetch_one(conn)
-            .await?,
-    )
-}
-
 /// The filter as bind values, in the `?1`-`?11` order every ledger query uses.
 struct Binds {
     /// `None` reads every account.
@@ -420,21 +411,6 @@ mod tests {
         with_conn(f, |mut conn| async move {
             totals(&mut conn, &filter, LedgerGroup::Category).await
         })
-    }
-
-    #[test]
-    fn import_account_is_the_lowest_account_id() {
-        let f = TestDb::empty("scope");
-        let first =
-            |f: &TestDb| with_conn(f, |mut conn| async move { import_account(&mut conn).await });
-        assert_eq!(first(&f), None);
-        f.account("Checking");
-        f.account("Savings");
-        assert_eq!(first(&f), Some(1));
-        // Before any account, every read is empty.
-        let empty = TestDb::empty("scope-empty");
-        assert!(ids(&empty, LedgerFilter::default()).is_empty());
-        assert!(all_totals(&empty, LedgerFilter::default()).is_empty());
     }
 
     #[test]

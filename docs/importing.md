@@ -1,27 +1,38 @@
 # Importing bank files
 
-Zeni imports OFX, QFX and CSV files. Transactions go into your checking account, so add it first; without it Zeni rejects every file.
+Zeni imports OFX, QFX and CSV files. Each file goes into one account: a checking or savings account you add on the Accounts page. Zeni works out which account from the file, or asks you.
 
 ## Import a file
 
 1. Download an OFX, QFX or CSV file from your bank's website.
 2. Open **Transactions** and click **Import file**.
-3. Pick the file.
+3. In the **Import a file** dialog, pick the account the file belongs to (Zeni selects it when you have only one), then click **Choose file** and pick the file. For an OFX or QFX file, the account is decided by the file (see [Which account a file goes into](#which-account-a-file-goes-into)).
 4. For a CSV file Zeni hasn't seen before, map its columns (see [CSV files](#csv-files)).
 5. If Zeni finds possible duplicates, answer each one (see [Possible duplicates from another format](#possible-duplicates-from-another-format)).
 
-Zeni shows a summary: how many transactions it added and how many duplicates it skipped, the result of the balance check, and, when they apply, how many rows were not posted, how many you skipped in review, and the result of the running-balance check.
+Zeni shows a summary: how many transactions it added and how many duplicates it skipped, the result of the balance check, and, when they apply, how many rows were not posted, how many you skipped in review, and the result of the running-balance check. When the file's account differed from the one you picked, the summary says which account the file belongs to.
 
 Zeni rejects a file, and stores nothing, when:
 
 - it does not end in `.ofx`, `.qfx` or `.csv`,
 - it is larger than 10 MiB,
 - an OFX or QFX file holds no bank statement, or more than one,
+- an OFX or QFX file has no account number (`ACCTID`), so Zeni can't tell which account it is for,
 - an OFX or QFX file's currency is not US dollars,
 - a CSV file has no header row, or a row has a different number of columns than the header,
 - a required value, such as a date or amount, is missing or not valid.
 
 For a CSV file the error names the line, for example "Line 7: Amount 0.00500 isn't a whole number of cents." When the file was read with a saved layout, the error adds "If the saved layout is wrong, edit it in Settings > CSV layouts."
+
+## Which account a file goes into
+
+- **OFX or QFX:** the file's account number decides. Spaces in the number don't matter. If an account on the Accounts page has that number, the file goes into it, even if you picked a different account in the dialog.
+- **OFX or QFX with no match:** Zeni opens the new-account form with the file's account number filled in, and imports the file into the account you save there. The account you picked is not used. Closing the form cancels the import and stores nothing.
+- **CSV:** the account you picked. If you have more than one account and pick none, Zeni asks for one before it looks at the columns. A CSV file has no account number, so it is never matched.
+
+Matching uses the account number only. When you add an account, Zeni checks whether the account and routing numbers are already on file: if they are, it returns that account and adds nothing.
+
+Each account keeps its own transactions. Duplicate checks, possible duplicates and the balance check look only at earlier imports into the same account, so the same file imported into two accounts is not a duplicate. The import history shows the account each import went into.
 
 ## CSV files
 
@@ -80,8 +91,8 @@ If the same header means something different in another file, the saved layout i
 
 You can import overlapping date ranges. Zeni skips transactions it already has:
 
-- A transaction with a bank ID is a duplicate if an earlier import, or an earlier row in the same file, has the same ID. For OFX and QFX the ID is the `FITID`; for CSV it is the column mapped as **Transaction ID**.
-- A transaction without a bank ID is a duplicate if an earlier import has one with the same date, amount and description. Two identical rows in the same file are both kept, since they are usually two real purchases.
+- A transaction with a bank ID is a duplicate if an earlier import into the same account, or an earlier row in the same file, has the same ID. For OFX and QFX the ID is the `FITID`; for CSV it is the column mapped as **Transaction ID**.
+- A transaction without a bank ID is a duplicate if an earlier import into the same account has one with the same date, amount and description. Two identical rows in the same file are both kept, since they are usually two real purchases.
 
 A file whose transactions are all duplicates is still recorded in the import history.
 
@@ -89,7 +100,7 @@ If your bank changes its transaction IDs between downloads, re-imported rows are
 
 ## Possible duplicates from another format
 
-The same transaction in a CSV file and in an OFX or QFX file can have different IDs and descriptions. Before it stores anything, Zeni compares each new row with rows from your imports in the other format (CSV against OFX or QFX, either way round). A row is a possible duplicate when the amount is exactly the same and the dates are at most 2 days apart.
+The same transaction in a CSV file and in an OFX or QFX file can have different IDs and descriptions. Before it stores anything, Zeni compares each new row with rows from earlier imports into the same account in the other format (CSV against OFX or QFX, either way round). A row is a possible duplicate when the amount is exactly the same and the dates are at most 2 days apart.
 
 When Zeni finds any, it opens **Check possible duplicates** with each pair: the row from this file and the row already imported. For each pair choose:
 
@@ -104,7 +115,7 @@ When you cancel the mapping or the review, Zeni shows "Nothing was stored."
 
 ## Balance check
 
-Most bank files include the account balance on a given date. For a CSV file with a **Running balance** column, that is the balance on the newest posted row. Zeni compares it with what it expects: the balance from your most recent earlier import dated on or before this file's balance date, plus every transaction posted between the two dates. Importing the same file again therefore passes, and a different file with the same date but a different balance doesn't match.
+Most bank files include the account balance on a given date. For a CSV file with a **Running balance** column, that is the balance on the newest posted row. Zeni compares it with what it expects: the balance from the most recent earlier import into the same account dated on or before this file's balance date, plus every transaction posted between the two dates. Importing the same file again therefore passes, and a different file with the same date but a different balance doesn't match.
 
 | Result | Meaning |
 |---|---|

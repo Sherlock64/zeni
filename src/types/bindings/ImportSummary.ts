@@ -3,7 +3,11 @@ import type { BalanceCheck } from "./BalanceCheck";
 import type { FileBalanceCheck } from "./FileBalanceCheck";
 import type { ImportFormat } from "./ImportFormat";
 
-export type ImportSummary = { importId: number, fileName: string, format: ImportFormat, added: number, duplicates: number, balanceCheck: BalanceCheck, ledgerBalanceCents: number | null, expectedBalanceCents: number | null, 
+export type ImportSummary = { importId: number, fileName: string, 
+/**
+ * The account the rows went into; an OFX/QFX file's own account may differ from the picked one.
+ */
+accountId: number, format: ImportFormat, added: number, duplicates: number, balanceCheck: BalanceCheck, ledgerBalanceCents: number | null, expectedBalanceCents: number | null, 
 /**
  * Rows skipped because their posting status isn't `Posted`.
  */

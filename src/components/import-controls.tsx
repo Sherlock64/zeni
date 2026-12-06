@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleDotIcon, CircleMinusIcon, FileCheckIcon, HistoryIcon, TriangleAlertIcon, UploadIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { AccountDialog } from "@/components/account-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CsvMappingDialog } from "@/components/csv-mapping-dialog";
 import { DuplicateReviewDialog } from "@/components/duplicate-review-dialog";
+import { ImportDialog } from "@/components/import-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -18,8 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cancelImport, importFile, listImports, revertImport } from "@/lib/commands";
+import { cancelImport, chooseImportAccount, importFile, listImports, revertImport } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
+import { accountsQuery } from "@/lib/queries";
 import { IMPORTS_KEY, invalidate } from "@/lib/query-keys";
 import type { ImportRecord } from "@/types/bindings/ImportRecord";
 import type { ImportStep } from "@/types/bindings/ImportStep";
@@ -39,6 +42,16 @@ export function ImportControls() {
   // The file name of the import the user just cancelled, for the notice.
   const [cancelled, setCancelled] = useState<string | null>(null);
   const importButton = useRef<HTMLButtonElement>(null);
+  // Whether the import dialog is up, and the account picked in it.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  // The account chosen in the dialog; becomes `picked` only once the import result is known.
+  const choice = useRef<number | null>(null);
+  const accounts = useQuery(accountsQuery);
+  const needed = pending?.step === "needsAccount" ? pending.data : null;
+  // The file's own account won over the picked one.
+  const movedTo =
+    summary && picked !== null && summary.accountId !== picked ? accounts.data?.find((a) => a.id === summary.accountId)?.name : undefined;
 
   function handleStep(step: ImportStep) {
     if (step.step === "imported") {
@@ -50,16 +63,27 @@ export function ImportControls() {
     } else setPending(step);
   }
 
+  // Choosing the file, or the account for one already chosen.
   const mutation = useMutation({
-    mutationFn: importFile,
+    mutationFn: (run: () => Promise<ImportStep | null>) => run(),
+    // Carries the plaintext account number of an unmatched file, so it keeps no copy once done.
+    gcTime: 0,
     onMutate: () => setCancelled(null),
     onSuccess: (result) => {
       // null means the picker was cancelled: leave everything as it was.
-      if (result) handleStep(result);
+      if (!result) return;
+      setPicked(choice.current);
+      setChoosing(false);
+      handleStep(result);
     },
-    // A stale summary would reappear once this error is dismissed.
-    onError: () => setSummary(null),
+    onError: () => {
+      setChoosing(false);
+      setPending(null);
+      // A stale summary would reappear once this error is dismissed.
+      setSummary(null);
+    },
   });
+  const chooseAccount = (accountId: number) => !mutation.isPending && mutation.mutate(() => chooseImportAccount({ accountId }));
   const cancel = useMutation({
     mutationFn: cancelImport,
     onSuccess: () => {
@@ -75,6 +99,11 @@ export function ImportControls() {
     setSummary(null);
     setCancelled(null);
     importButton.current?.focus();
+  }
+
+  function closeImportDialog() {
+    if (needed) cancel.mutate();
+    else setChoosing(false);
   }
 
   function returnFocus(event: Event) {
@@ -95,18 +124,51 @@ export function ImportControls() {
     <div className="flex flex-col items-end gap-3">
       <div className="flex flex-wrap gap-2">
         <ImportHistory onReverted={reverted} />
-        <Button ref={importButton} onClick={() => !mutation.isPending && mutation.mutate()} aria-disabled={mutation.isPending}>
+        <Button
+          ref={importButton}
+          onClick={() => {
+            if (mutation.isPending) return;
+            mutation.reset();
+            setChoosing(true);
+          }}
+          aria-disabled={mutation.isPending}
+        >
           <UploadIcon aria-hidden="true" />
           {mutation.isPending ? "Importing…" : "Import file"}
         </Button>
       </div>
       {/* Always mounted, so screen readers announce the summary when it appears. */}
       <div role="status" className="w-full empty:hidden">
-        {summary && <ImportSummaryAlert summary={summary} onDismiss={dismiss} />}
+        {summary && <ImportSummaryAlert summary={summary} movedTo={movedTo} onDismiss={dismiss} />}
         {cancelled && <ImportCancelled fileName={cancelled} onDismiss={dismiss} />}
       </div>
       {mutation.isError && <CommandErrorAlert title="Couldn't import the file" error={mutation.error} onDismiss={dismissError} />}
       {cancel.isError && <CommandErrorAlert title="Couldn't cancel the import" error={cancel.error} onDismiss={dismissError} />}
+      {(choosing || needed?.accountNumber === null) && (
+        <ImportDialog
+          needed={needed}
+          busy={mutation.isPending}
+          cancelling={cancel.isPending}
+          onChoose={(accountId) => {
+            choice.current = accountId;
+            mutation.mutate(() => importFile({ accountId }));
+          }}
+          onContinue={chooseAccount}
+          onClose={closeImportDialog}
+          onCloseAutoFocus={returnFocus}
+        />
+      )}
+      {/* The file's account number matched no account. */}
+      {needed && needed.accountNumber !== null && (
+        <AccountDialog
+          editing={null}
+          open
+          initial={{ accountNumber: needed.accountNumber }}
+          onOpenChange={(open) => !open && !mutation.isPending && !cancel.isPending && cancel.mutate()}
+          onSaved={(account) => chooseAccount(account.id)}
+          onCloseAutoFocus={returnFocus}
+        />
+      )}
       {pending?.step === "needsMapping" && (
         <CsvMappingDialog
           needed={pending.data}
@@ -144,7 +206,7 @@ function ImportCancelled({ fileName, onDismiss }: ImportCancelledProps) {
   );
 }
 
-function ImportSummaryAlert({ summary, onDismiss }: ImportSummaryAlertProps) {
+function ImportSummaryAlert({ summary, movedTo, onDismiss }: ImportSummaryAlertProps) {
   const ledger = money(summary.ledgerBalanceCents);
   const balance = {
     passed: ["Balance check passed.", `The bank's balance of ${ledger} matches your previous import.`],
@@ -176,6 +238,7 @@ function ImportSummaryAlert({ summary, onDismiss }: ImportSummaryAlertProps) {
           {plural(summary.added, "transaction", "transactions")} added, {plural(summary.duplicates, "duplicate", "duplicates")}{" "}
           skipped.
         </div>
+        {movedTo && <div className="break-words">This file belongs to {movedTo}, so it was imported there.</div>}
         {summary.notPosted > 0 && <div>{plural(summary.notPosted, "row", "rows")} not posted, skipped.</div>}
         {summary.reviewSkipped > 0 && (
           <div>{plural(summary.reviewSkipped, "possible duplicate", "possible duplicates")} skipped in review.</div>
@@ -219,6 +282,7 @@ function ImportHistory({ onReverted }: ImportListProps) {
 function ImportList({ onReverted }: ImportListProps) {
   const queryClient = useQueryClient();
   const imports = useQuery({ queryKey: IMPORTS_KEY, queryFn: listImports });
+  const accounts = useQuery(accountsQuery);
   const [target, setTarget] = useState<ImportRecord | null>(null);
   const [open, setOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -292,6 +356,9 @@ function ImportList({ onReverted }: ImportListProps) {
               <li key={record.id} className="flex items-start justify-between gap-3 p-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium break-all">{record.fileName}</span>
+                  <span className="text-xs break-words text-muted-foreground">
+                    {accounts.data?.find((a) => a.id === record.accountId)?.name}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {record.format.toUpperCase()} · <time dateTime={record.importedAt}>{importedDate(record.importedAt)}</time> ·{" "}
                     {plural(record.rowCount, "transaction", "transactions")}

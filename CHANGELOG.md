@@ -7,6 +7,7 @@
 - Transactions, Review, categorizing and model builds read every account by default, ready for more than one account; with one account nothing changes.
 - Delete an account from the Accounts page, after a pre-delete backup; its imports and transactions go with it, and the only account can't be deleted (#294).
 - The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
+- Imports go into the account they belong to: an OFX or QFX file goes into the account whose number it carries (or asks you to add it with that number), a CSV file asks which account it is for, duplicates and the balance check are per account, and the import history shows each import's account; an OFX or QFX file with no account number is rejected (#295).
 
 ## 8.0.0
 

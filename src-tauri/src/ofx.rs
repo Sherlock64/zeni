@@ -69,6 +69,11 @@ pub fn parse(text: &str) -> Result<ParsedStatement, AppError> {
     })
 }
 
+/// The statement's own account number (`BANKACCTFROM/ACCTID`), if the file has one.
+pub fn account_id(text: &str) -> Option<String> {
+    leaf(aggregate(text, "BANKACCTFROM")?, "ACCTID")
+}
+
 fn error(message: impl Into<String>) -> AppError {
     AppError::Import(message.into())
 }
@@ -365,5 +370,33 @@ mod tests {
             (&a.posted_date, a.amount_cents, &a.description),
             (&b.posted_date, b.amount_cents, &b.description)
         );
+    }
+
+    #[test]
+    fn account_id_reads_bankacctfrom_in_sgml() {
+        let text = SGML.replace(
+            "<CURDEF>USD\r\n",
+            "<CURDEF>USD\r\n<BANKACCTFROM>\r\n<BANKID>021000021\r\n<ACCTID> 98765432 \r\n<ACCTTYPE>SAVINGS\r\n</BANKACCTFROM>\r\n",
+        );
+        assert_eq!(account_id(&text).as_deref(), Some("98765432"));
+    }
+
+    #[test]
+    fn account_id_reads_bankacctfrom_in_xml() {
+        let text = xml("").replace(
+            "<CURDEF>USD</CURDEF>",
+            "<CURDEF>USD</CURDEF><BANKACCTFROM><BANKID>021000021</BANKID><ACCTID>98765432</ACCTID><ACCTTYPE>SAVINGS</ACCTTYPE></BANKACCTFROM>",
+        );
+        assert_eq!(account_id(&text).as_deref(), Some("98765432"));
+    }
+
+    #[test]
+    fn account_id_ignores_transfer_targets_and_is_none_without_bankacctfrom() {
+        assert_eq!(account_id(SGML), None);
+        let transfer = xml(
+            "<STMTTRN><TRNTYPE>XFER</TRNTYPE><DTPOSTED>20261016</DTPOSTED><TRNAMT>5</TRNAMT><FITID>X1</FITID><NAME>Transfer</NAME><BANKACCTTO><BANKID>011000015</BANKID><ACCTID>55554444</ACCTID><ACCTTYPE>CHECKING</ACCTTYPE></BANKACCTTO></STMTTRN>",
+        );
+        assert_eq!(account_id(&transfer), None);
+        assert_eq!(account_id("not an ofx file"), None);
     }
 }

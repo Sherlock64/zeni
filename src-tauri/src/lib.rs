@@ -84,6 +84,7 @@ pub fn run() {
             commands::delete_account,
             commands::reveal_account_numbers,
             commands::import_file,
+            commands::choose_import_account,
             commands::preview_csv_mapping,
             commands::save_csv_layout,
             commands::commit_import,

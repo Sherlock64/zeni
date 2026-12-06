@@ -78,6 +78,7 @@ try {
 
   await (await browser.$("a=Transactions")).click();
   await (await browser.$("button=Import file")).click();
+  await (await browser.$("button=Choose file")).click();
   // Xvfb has no window manager, so nothing gives the native picker keyboard focus: focus it by title,
   // then Ctrl+L opens its location field.
   const picker = ["search", "--sync", "--onlyvisible", "--name", "Open File", "windowfocus", "--sync"];

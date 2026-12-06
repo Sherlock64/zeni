@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <SIGNONMSGSRSV1>
+    <SONRS>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <DTSERVER>20260831180000.000[-5:EST]</DTSERVER>
+      <LANGUAGE>ENG</LANGUAGE>
+      <FI>
+        <ORG>Example Community Bank</ORG>
+        <FID>00000</FID>
+      </FI>
+    </SONRS>
+  </SIGNONMSGSRSV1>
+  <BANKMSGSRSV1>
+    <STMTTRNRS>
+      <TRNUID>0</TRNUID>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <STMTRS>
+        <CURDEF>USD</CURDEF>
+        <BANKACCTFROM>
+          <BANKID>000000000</BANKID>
+          <ACCTID>1111111111</ACCTID>
+          <ACCTTYPE>SAVINGS</ACCTTYPE>
+        </BANKACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20260801</DTSTART>
+          <DTEND>20260831</DTEND>
+          <STMTTRN>
+            <TRNTYPE>INT</TRNTYPE>
+            <DTPOSTED>20260801</DTPOSTED>
+            <TRNAMT>0.39</TRNAMT>
+            <FITID>SAV20260801001</FITID>
+            <NAME>INTEREST PAID</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>XFER</TRNTYPE>
+            <DTPOSTED>20260812</DTPOSTED>
+            <TRNAMT>-200.00</TRNAMT>
+            <FITID>SAV20260812001</FITID>
+            <NAME>TRANSFER TO CHECKING</NAME>
+            <MEMO>Online transfer</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>XFER</TRNTYPE>
+            <DTPOSTED>20260818</DTPOSTED>
+            <TRNAMT>400.00</TRNAMT>
+            <FITID>SAV20260818001</FITID>
+            <NAME>TRANSFER FROM CHECKING</NAME>
+            <MEMO>Online transfer</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>INT</TRNTYPE>
+            <DTPOSTED>20260831</DTPOSTED>
+            <TRNAMT>0.44</TRNAMT>
+            <FITID>SAV20260831001</FITID>
+            <NAME>INTEREST PAID</NAME>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL>
+          <BALAMT>2200.83</BALAMT>
+          <DTASOF>20260831180000.000[-5:EST]</DTASOF>
+        </LEDGERBAL>
+      </STMTRS>
+    </STMTTRNRS>
+  </BANKMSGSRSV1>
+</OFX>

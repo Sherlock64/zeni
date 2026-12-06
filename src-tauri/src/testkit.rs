@@ -17,10 +17,10 @@ use crate::clock::Clock;
 use crate::keyring::Keyring;
 use crate::ollama::{OllamaClient, not_running};
 use crate::types::{
-    AppError, AppState, Cents, DataKey, ImportStep, InstalledModel, JobCtx, KeyringLoad,
-    LockReason, SetupRequest, SystemClock,
+    AccountKind, AppError, AppState, Cents, DataKey, ImportFormat, ImportStep, InstalledModel,
+    JobCtx, KeyringLoad, LockReason, NewAccount, SetupRequest, SystemClock,
 };
-use crate::{db, imports, security};
+use crate::{accounts, db, imports, security};
 
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -49,6 +49,28 @@ pub fn fixture_path(file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(file)
+}
+
+/// The fixtures' and samples' checking account: account `0000000000`, routing `000000000`.
+pub fn fixture_checking() -> NewAccount {
+    NewAccount {
+        name: "Checking".into(),
+        kind: AccountKind::Checking,
+        owner: "Me".into(),
+        bank_name: "Example Community Bank".into(),
+        account_number: "0000000000".into(),
+        routing_number: "000000000".into(),
+    }
+}
+
+/// The fixtures' and samples' savings account: account `1111111111`, routing `000000000`.
+pub fn fixture_savings() -> NewAccount {
+    NewAccount {
+        name: "Savings".into(),
+        kind: AccountKind::Savings,
+        account_number: "1111111111".into(),
+        ..fixture_checking()
+    }
 }
 
 /// In-memory Secret Service. `blocked` simulates a locked or unreachable keyring.
@@ -145,6 +167,13 @@ impl TestDb {
         db
     }
 
+    /// Set up like `unlocked`, with `account` as account 1.
+    pub fn unlocked_with(name: &str, account: NewAccount) -> TestDb {
+        let db = TestDb::empty(name);
+        db.set_up(PASSWORD, account);
+        db
+    }
+
     pub fn set_up(&self, password: &str, account: crate::types::NewAccount) {
         let request = SetupRequest {
             master_password: password.into(),
@@ -178,9 +207,27 @@ impl TestDb {
         .unwrap()
     }
 
-    /// Imports a fixture file through the real preview and commit (`imports::import_path`).
+    /// Adds a real account through `accounts::add` (needs an unlocked database) and returns its id.
+    pub fn add_account(&self, account: NewAccount) -> i64 {
+        run(accounts::add(&self.state, account)).unwrap().id
+    }
+
+    /// Imports a fixture file into account 1 through the real preview and commit
+    /// (`imports::import_text`, which needs no data key).
     pub fn import(&self, file: &str) -> Result<ImportStep, AppError> {
-        run(imports::import_path(&self.state, &fixture_path(file)))
+        let format = match file.rsplit('.').next() {
+            Some("csv") => ImportFormat::Csv,
+            Some("qfx") => ImportFormat::Qfx,
+            _ => ImportFormat::Ofx,
+        };
+        let text = std::fs::read_to_string(fixture_path(file)).unwrap();
+        run(imports::import_text(
+            &self.state,
+            file.into(),
+            format,
+            text,
+            Some(1),
+        ))
     }
 
     /// A raw row in account 1's first import (made if there is none); set what the test needs.

@@ -4,7 +4,8 @@ All data here is fake. "Example Community Bank", the routing number `000000000`,
 `0000000000`, every payee and every amount are made up, modelled on the examples in the public
 OFX specification. Nothing comes from a real statement.
 
-All files are for the same fake checking account. Amounts below are in cents.
+The checking files are for the same fake checking account. The savings files are for a separate
+fake savings account (see "Savings fixtures" below). Amounts below are in cents.
 
 | File | Flavor | Rows | Tests | `LEDGERBAL` (as of) |
 |---|---|---|---|---|
@@ -35,6 +36,28 @@ Re-importing `checking-sgml.qfx` after step 1 adds 0 rows and counts 8 duplicate
 `passed`, expected = ledger = 245000, because the first import's balance has the same as-of date
 and no rows fall after it. Re-importing `checking-xml.ofx` after step 2 is likewise `passed` at
 396053.
+
+## Savings fixtures
+
+A fake savings account at "Example Community Bank": routing `000000000`, account `1111111111`
+(`ACCTTYPE` SAVINGS). The account number differs from checking's `0000000000`, so an OFX/QFX
+import matches this account, not checking. Both files are in the same account; no fixture
+here is imported into checking.
+
+| File | Flavor | Rows | Tests | `LEDGERBAL` (as of) |
+|---|---|---|---|---|
+| `savings-sgml.qfx` | OFX 1.x SGML, QFX style | 3, Oct 1-15 2026 | First import, baseline | 150080 (2026-10-15) |
+| `savings-xml.ofx` | OFX 2.x XML | 3, Oct 16-31 | Balance check passes; a credit transfer | 180173 (2026-10-31) |
+
+Expected results when imported in this order (into the savings account):
+
+1. `savings-sgml.qfx`: added 3, duplicates 0, `baseline`, ledger 150080. Rows: +42 (Oct 1, INT),
+   -25000 (Oct 12, XFER), +38 (Oct 15, INT). Opening balance before Oct 1 is 175000 (not in file).
+2. `savings-xml.ofx`: added 3, duplicates 0, `passed`, expected = ledger = 180173
+   (150080 + 30093). Rows: +41 (Oct 19, INT), +30000 (Oct 26, XFER), +52 (Oct 31, INT).
+
+Re-importing `savings-sgml.qfx` after step 1 adds 0 rows and counts 3 duplicates; it is
+`passed`, expected = ledger = 150080.
 
 ## CSV fixtures (V3.1)
 

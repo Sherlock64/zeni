@@ -2,4 +2,8 @@
 import type { ImportFormat } from "./ImportFormat";
 import type { SuspectedDuplicate } from "./SuspectedDuplicate";
 
-export type ImportReview = { fileName: string, format: ImportFormat, pairs: Array<SuspectedDuplicate>, };
+export type ImportReview = { fileName: string, 
+/**
+ * The account the file goes into.
+ */
+accountId: number, format: ImportFormat, pairs: Array<SuspectedDuplicate>, };

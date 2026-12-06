@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { accountsQuery } from "@/lib/queries";
 import { commitImport } from "@/lib/commands";
 import { formatDate } from "@/lib/dates";
 import { focusFirstInvalid } from "@/lib/focus";
@@ -14,6 +15,7 @@ import type { DuplicateAnswer, DuplicateReviewDialogProps } from "@/types/ui";
 
 export function DuplicateReviewDialog({ review, onStep, onCancel, cancelling, onCloseAutoFocus }: DuplicateReviewDialogProps) {
   const id = useId();
+  const accountName = useQuery(accountsQuery).data?.find((a) => a.id === review.accountId)?.name;
   // No answer by default: either default silently drops a real transaction or double counts one.
   const [answers, setAnswers] = useState<Record<number, DuplicateAnswer>>({});
   // Failed confirm attempts; each one remounts the alert and moves focus to the first unanswered row.
@@ -49,7 +51,8 @@ export function DuplicateReviewDialog({ review, onStep, onCancel, cancelling, on
           <DialogTitle>Check possible duplicates</DialogTitle>
           <DialogDescription className="break-words">
             {review.pairs.length === 1 ? "1 row" : `${review.pairs.length} rows`} in {review.fileName} look like transactions
-            you already imported from a file in another format. Nothing is stored until you confirm.
+            you already imported from a file in another format.
+            {accountName && <> It is going into {accountName}.</>} Nothing is stored until you confirm.
           </DialogDescription>
         </DialogHeader>
         {/* Only the body scrolls, so the footer's buttons stay in view; px keeps focus rings unclipped. */}

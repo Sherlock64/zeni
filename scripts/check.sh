@@ -121,8 +121,8 @@ rules() {
     'src/*.ts' 'src/*.tsx' ':!src/types/' ':!src/components/ui/' ':!src/hooks/use-mobile.ts' ':!*.test.ts' ':!*.test.tsx'
   rule "type outside the type modules" '^pub (struct|enum|type) ' 'src-tauri/src/*.rs' ':!src-tauri/src/types/' \
     ':!src-tauri/src/keyring.rs' ':!src-tauri/src/testkit.rs'
-  # One function picks the import account (#149, #293).
-  rule "account lookup outside the ledger (use ledger::import_account)" 'MIN\(id\) FROM accounts' \
+  # The user picks the import account in the import dialog; no code guesses the first account (#149, #293, #295).
+  rule "first-account guess (the import account comes from the user or the file)" 'MIN\(id\) FROM accounts' \
     'src-tauri/src/*.rs' ':!src-tauri/src/ledger.rs'
   # The network is reached only through the two ports' adapters (#218).
   rule "reqwest outside the network ports (use OllamaClient or ReleaseSource)" '\breqwest::' \
