@@ -160,46 +160,55 @@ export function ModelBuildsSection() {
 
   return (
     <section aria-labelledby="setting-model-builds" className="flex flex-col gap-4">
-      <h3 ref={heading} id="setting-model-builds" tabIndex={-1} className="text-sm font-medium">
-        Model builds
-      </h3>
-      <p className="text-sm text-muted-foreground">
-        A build is your base model plus examples from rows you reviewed, so it learns your choices.
-      </p>
-
-      {settings.isSuccess && (
-        <form noValidate onSubmit={submitExamples} className="flex flex-col items-start gap-3">
-          <TextField
-            label="Examples per category"
-            name="examplesPerCategory"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={20}
-            className="w-32"
-            value={examplesValue}
-            hint="How many reviewed rows of each category a build learns from."
-            error={examplesError}
-            announce
-            onChange={(event) => {
-              saveExamples.reset();
-              setExamplesRangeError(false);
-              setExamples(event.target.value);
-            }}
-          />
-          <div className="flex items-center gap-3">
-            <Button type="submit" variant="outline" aria-disabled={saveExamples.isPending}>
-              {saveExamples.isPending ? "Saving…" : "Save"}
-            </Button>
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {saveExamples.isSuccess ? "Saved." : ""}
-            </p>
-          </div>
-          {saveExamples.isError && saveExamples.error.kind !== "Validation" && (
-            <CommandErrorAlert title="Couldn't save the examples per category" error={saveExamples.error} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 ref={heading} id="setting-model-builds" tabIndex={-1} className="text-sm font-medium">
+          Model builds
+        </h3>
+        <div className="flex flex-wrap items-center gap-3">
+          {settings.isSuccess && (
+            <form noValidate onSubmit={submitExamples} className="flex flex-wrap items-center gap-3 [&>div]:flex-row [&>div]:flex-wrap [&>div]:items-center">
+              <TextField
+                label="Examples per category"
+                name="examplesPerCategory"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={20}
+                className="w-20"
+                value={examplesValue}
+                error={examplesError}
+                announce
+                onChange={(event) => {
+                  saveExamples.reset();
+                  setExamplesRangeError(false);
+                  setExamples(event.target.value);
+                }}
+              />
+              <Button type="submit" variant="outline" aria-disabled={saveExamples.isPending}>
+                {saveExamples.isPending ? "Saving…" : "Save"}
+              </Button>
+              <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
+                {saveExamples.isSuccess ? "Saved." : ""}
+              </p>
+            </form>
           )}
-        </form>
+          <Button aria-disabled={buildBlocked} aria-describedby={reason ? `${id}-reason` : undefined} onClick={build}>
+            {building ? runningJobLabel(building) : start.isPending ? "Starting…" : rebuild ? "Rebuild" : "Build"}
+          </Button>
+        </div>
+      </div>
+      {reason && (
+        <p id={`${id}-reason`} className="text-sm text-muted-foreground">
+          {reason}
+        </p>
       )}
+      {saveExamples.isError && saveExamples.error.kind !== "Validation" && (
+        <CommandErrorAlert title="Couldn't save the examples per category" error={saveExamples.error} />
+      )}
+      <p className="text-sm text-muted-foreground">
+        A build is your base model plus examples from rows you reviewed, so it learns your choices. Examples per category
+        sets how many reviewed rows of each category it learns from.
+      </p>
 
       {baseModel &&
         (previewError ? (
@@ -248,16 +257,6 @@ export function ModelBuildsSection() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button aria-disabled={buildBlocked} aria-describedby={reason ? `${id}-reason` : undefined} onClick={build}>
-          {building ? runningJobLabel(building) : start.isPending ? "Starting…" : rebuild ? "Rebuild" : "Build"}
-        </Button>
-        {reason && (
-          <p id={`${id}-reason`} className="text-sm text-muted-foreground">
-            {reason}
-          </p>
-        )}
-      </div>
       {start.isError && (
         <CommandErrorAlert
           title="Couldn't start the build"
@@ -295,7 +294,7 @@ export function ModelBuildsSection() {
             const issues = issuesOf(build);
             return (
               <li key={build.id} className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-                <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-sm">{build.name}</span>
                     {build.active && <Badge>Active</Badge>}

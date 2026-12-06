@@ -167,7 +167,7 @@ export function BackupCard() {
           </h2>
         </CardTitle>
         <CardDescription>
-          Copies of your Zeni data. Zeni backs up on the first start of each day, before every import revert or account delete, and before an update changes your data.
+          Copies of your Zeni data. Zeni backs up on the first start of each day, before every import revert or account delete, and before an update changes your data. Older daily, before-revert and before-account-delete backups are deleted; manual and before-update backups and safety copies are always kept.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -203,73 +203,73 @@ export function BackupCard() {
             <Skeleton className="h-16 w-48" />
           </div>
         ) : (
-          <>
-            <div className="flex flex-col items-start gap-3">
-              <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-8 gap-y-3">
-                <dt className="text-muted-foreground">Folder</dt>
-                <dd>
-                  <span className="font-mono text-xs break-all">{settings.data.folder}</span>
-                  {settings.data.isDefaultFolder && <span className="text-muted-foreground"> (default)</span>}
-                </dd>
-              </dl>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  if (folder.isPending) return;
-                  clearStatus();
-                  folder.mutate();
-                }}
-                aria-disabled={folder.isPending}
-              >
-                {folder.isPending ? "Choosing…" : "Change folder…"}
-              </Button>
-              {folder.isError && <CommandErrorAlert title="Couldn't change the backup folder" error={folder.error} />}
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <dl className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <dt className="text-muted-foreground">Folder</dt>
+              <dd className="min-w-0">
+                <span className="font-mono text-xs break-all">{settings.data.folder}</span>
+                {settings.data.isDefaultFolder && <span className="text-muted-foreground"> (default)</span>}
+              </dd>
+            </dl>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (folder.isPending) return;
+                clearStatus();
+                folder.mutate();
+              }}
+              aria-disabled={folder.isPending}
+            >
+              {folder.isPending ? "Choosing…" : "Change folder…"}
+            </Button>
+            {folder.isError && <CommandErrorAlert title="Couldn't change the backup folder" error={folder.error} />}
+          </div>
+        )}
 
-            <form noValidate onSubmit={saveKeep} className="flex flex-col items-start gap-3">
-              <TextField
-                name="keepAutomatic"
-                label="Automatic backups to keep"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={365}
-                className="w-32"
-                announce
-                hint="Between 1 and 365. Older daily, before-revert and before-account-delete backups are deleted; manual and before-update backups and safety copies are always kept."
-                value={keep ?? String(settings.data.keepAutomatic)}
-                onChange={(event) => {
-                  if (!retention.isPending) retention.reset();
-                  setKeep(event.target.value);
-                }}
-                error={keepError}
-              />
-              {retention.isError && !keepError && (
-                <CommandErrorAlert title="Couldn't save the setting" error={retention.error} />
-              )}
-              <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end gap-3">
+            {settings.data && (
+              <form noValidate onSubmit={saveKeep} className="flex flex-wrap items-end gap-3">
+                <TextField
+                  name="keepAutomatic"
+                  label="Automatic backups to keep"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={365}
+                  className="w-32"
+                  announce
+                  hint="1 to 365"
+                  value={keep ?? String(settings.data.keepAutomatic)}
+                  onChange={(event) => {
+                    if (!retention.isPending) retention.reset();
+                    setKeep(event.target.value);
+                  }}
+                  error={keepError}
+                />
                 <Button type="submit" variant="outline" aria-disabled={retention.isPending}>
                   {retention.isPending ? "Saving…" : "Save"}
                 </Button>
-                <p aria-live="polite" className="text-sm text-muted-foreground">
+                <p aria-live="polite" className="pb-2 text-sm text-muted-foreground">
                   {retention.isSuccess ? "Saved." : ""}
                 </p>
-              </div>
-            </form>
-          </>
-        )}
-
-        <div className="flex flex-col items-start gap-3">
-          <Button
-            onClick={() => {
-              if (backUp.isPending) return;
-              clearStatus();
-              backUp.mutate();
-            }}
-            aria-disabled={backUp.isPending}
-          >
-            {backUp.isPending ? "Backing up…" : "Back up now"}
-          </Button>
+              </form>
+            )}
+            <Button
+              className="ml-auto"
+              onClick={() => {
+                if (backUp.isPending) return;
+                clearStatus();
+                backUp.mutate();
+              }}
+              aria-disabled={backUp.isPending}
+            >
+              {backUp.isPending ? "Backing up…" : "Back up now"}
+            </Button>
+          </div>
+          {retention.isError && !keepError && (
+            <CommandErrorAlert title="Couldn't save the setting" error={retention.error} />
+          )}
           <div role="status" className="w-full empty:hidden">
             {backUp.isSuccess && (
               <Alert role={undefined}>
@@ -285,7 +285,13 @@ export function BackupCard() {
         </div>
 
         <div className="flex flex-col items-start gap-3">
-          <h3 className="font-medium">Restore</h3>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <h3 className="font-medium">Restore</h3>
+            <Button variant="outline" onClick={pickFile} aria-disabled={pick.isPending}>
+              {pick.isPending ? "Choosing…" : "Restore from file…"}
+            </Button>
+          </div>
+          {pick.isError && <CommandErrorAlert title="Couldn't open the file" error={pick.error} />}
           {restoredLine && (
             <Alert role={undefined}>
               <CircleCheckIcon aria-hidden="true" />
@@ -352,10 +358,6 @@ export function BackupCard() {
               </Table>
             </div>
           )}
-          <Button variant="outline" onClick={pickFile} aria-disabled={pick.isPending}>
-            {pick.isPending ? "Choosing…" : "Restore from file…"}
-          </Button>
-          {pick.isError && <CommandErrorAlert title="Couldn't open the file" error={pick.error} />}
         </div>
 
         <AlertDialog open={confirmOpen} onOpenChange={(next) => !restore.isPending && setConfirmOpen(next)}>

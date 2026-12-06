@@ -166,66 +166,102 @@ export function OllamaCard() {
         <CardDescription>The local model that categorizes your transactions.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {settings.isError ? (
-          <CommandErrorAlert title="Couldn't load Ollama settings" error={settings.error} />
-        ) : settings.isPending ? (
-          <Skeleton role="status" aria-label="Loading Ollama settings…" className="h-16 w-64" />
-        ) : (
-          <form noValidate onSubmit={submitPort} className="flex flex-col items-start gap-3">
-            <TextField
-              label="Port"
-              name="port"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={65535}
-              className="w-32"
-              value={portValue}
-              hint="Zeni only talks to Ollama on this computer. Its default port is 11434."
-              error={portError}
-              announce
-              onChange={(event) => {
-                savePort.reset();
-                setPortRangeError(false);
-                setPort(event.target.value);
-              }}
-            />
-            <div className="flex items-center gap-3">
-              <Button type="submit" variant="outline" aria-disabled={savePort.isPending}>
-                {savePort.isPending ? "Saving…" : "Save"}
-              </Button>
-              <p aria-live="polite" className="text-sm text-muted-foreground">
-                {savePort.isSuccess ? "Saved." : ""}
-              </p>
-            </div>
-            {savePort.isError && savePort.error.kind !== "Validation" && (
-              <CommandErrorAlert title="Couldn't save the port" error={savePort.error} />
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] items-start gap-6">
+          <div className="flex min-w-0 flex-col gap-4">
+            {settings.isError ? (
+              <CommandErrorAlert title="Couldn't load Ollama settings" error={settings.error} />
+            ) : settings.isPending ? (
+              <Skeleton role="status" aria-label="Loading Ollama settings…" className="h-16 w-64" />
+            ) : (
+              <form noValidate onSubmit={submitPort} className="flex flex-col items-start gap-3">
+                <TextField
+                  label="Port"
+                  name="port"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={65535}
+                  className="w-32"
+                  value={portValue}
+                  hint="Zeni only talks to Ollama on this computer. Its default port is 11434."
+                  error={portError}
+                  announce
+                  onChange={(event) => {
+                    savePort.reset();
+                    setPortRangeError(false);
+                    setPort(event.target.value);
+                  }}
+                />
+                <div className="flex items-center gap-3">
+                  <Button type="submit" variant="outline" aria-disabled={savePort.isPending}>
+                    {savePort.isPending ? "Saving…" : "Save"}
+                  </Button>
+                  <p aria-live="polite" className="text-sm text-muted-foreground">
+                    {savePort.isSuccess ? "Saved." : ""}
+                  </p>
+                </div>
+                {savePort.isError && savePort.error.kind !== "Validation" && (
+                  <CommandErrorAlert title="Couldn't save the port" error={savePort.error} />
+                )}
+              </form>
             )}
-          </form>
-        )}
 
-        {status.isError ? (
-          <div className="flex flex-col items-start gap-3">
-            <CommandErrorAlert key={status.errorUpdatedAt} title="Couldn't check Ollama" error={status.error} />
-            {checkAgainButton}
+            {status.isError ? (
+              <div className="flex flex-col items-start gap-3">
+                <CommandErrorAlert key={status.errorUpdatedAt} title="Couldn't check Ollama" error={status.error} />
+                {checkAgainButton}
+              </div>
+            ) : status.isPending ? (
+              <Skeleton role="status" aria-label="Checking Ollama…" className="h-24 w-full" />
+            ) : (
+              <div key="status" className="flex flex-wrap items-center gap-3">
+                <p role="status" className="text-sm">
+                  {status.isFetching
+                    ? "Checking Ollama…"
+                    : status.data.reachable
+                    ? status.data.version
+                      ? `Ollama ${status.data.version} is running.`
+                      : "Ollama is running."
+                    : `Ollama isn't reachable on port ${settings.data?.port ?? 11434}.`}
+                </p>
+                {checkAgainButton}
+              </div>
+            )}
           </div>
-        ) : status.isPending ? (
-          <Skeleton role="status" aria-label="Checking Ollama…" className="h-24 w-full" />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="status" className="text-sm">
-                {status.isFetching
-                  ? "Checking Ollama…"
-                  : status.data.reachable
-                  ? status.data.version
-                    ? `Ollama ${status.data.version} is running.`
-                    : "Ollama is running."
-                  : `Ollama isn't reachable on port ${settings.data?.port ?? 11434}.`}
-              </p>
-              {checkAgainButton}
-            </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            {status.isSuccess && status.data.reachable && (
+              <div className="flex flex-col items-start gap-2">
+                <Label htmlFor={pickerId}>Base model</Label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Select
+                    value={picked}
+                    disabled={installed.length === 0}
+                    onValueChange={(name) => !saveModel.isPending && saveModel.mutate({ name })}
+                  >
+                    <SelectTrigger id={pickerId} className="w-64 max-w-full" aria-disabled={saveModel.isPending}>
+                      <SelectValue placeholder={installed.length ? "Pick a model" : "No models installed"} />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {installed.map((model) => (
+                        <SelectItem key={model.name} value={model.name}>
+                          {model.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p aria-live="polite" className="text-sm text-muted-foreground">
+                    {saveModel.isPending ? "Saving…" : saveModel.isSuccess ? "Saved." : ""}
+                  </p>
+                </div>
+                {saveModel.isError && <CommandErrorAlert title="Couldn't save the base model" error={saveModel.error} />}
+              </div>
+            )}
+            <AutoCategorizeSwitch />
+          </div>
+        </div>
 
+        {status.isSuccess && (
+          <>
             {needsHelp && (
               <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 text-sm">
                 {status.data.reachable ? (
@@ -246,34 +282,6 @@ export function OllamaCard() {
                     {copyStatus}
                   </p>
                 </div>
-              </div>
-            )}
-
-            {status.data.reachable && (
-              <div className="flex flex-col items-start gap-2">
-                <Label htmlFor={pickerId}>Base model</Label>
-                <div className="flex items-center gap-3">
-                  <Select
-                    value={picked}
-                    disabled={installed.length === 0}
-                    onValueChange={(name) => !saveModel.isPending && saveModel.mutate({ name })}
-                  >
-                    <SelectTrigger id={pickerId} className="w-64" aria-disabled={saveModel.isPending}>
-                      <SelectValue placeholder={installed.length ? "Pick a model" : "No models installed"} />
-                    </SelectTrigger>
-                    <SelectContent position="popper">
-                      {installed.map((model) => (
-                        <SelectItem key={model.name} value={model.name}>
-                          {model.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p aria-live="polite" className="text-sm text-muted-foreground">
-                    {saveModel.isPending ? "Saving…" : saveModel.isSuccess ? "Saved." : ""}
-                  </p>
-                </div>
-                {saveModel.isError && <CommandErrorAlert title="Couldn't save the base model" error={saveModel.error} />}
               </div>
             )}
 
@@ -353,7 +361,6 @@ export function OllamaCard() {
           />
         )}
 
-        <AutoCategorizeSwitch />
         <ModelBuildsSection />
       </CardContent>
 
