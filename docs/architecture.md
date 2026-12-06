@@ -22,7 +22,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `ofx.rs` (hand-written OFX 1.x SGML / 2.x XML parser)
 - `csv_import.rs` (pure CSV header, mapping preview and parse, running-balance check)
 - `csv_layouts.rs` (saved CSV layouts: mapping validation, CRUD)
-- `imports.rs` (two-step import: preview holds the parsed file in `AppState.pending_import`, then commit or cancel; dedupe, cross-format suspects, balance check, revert)
+- `imports.rs` (two-step import: preview holds the parsed file in `AppState.pending_import`, then commit or cancel; picks the account (an OFX/QFX file's number via `accounts::find_by_number`, else the chosen one, else `NeedsAccount`); dedupe, cross-format suspects, balance check, revert; all per account)
 - `transactions.rs` (paged list query)
 - `backup.rs` (`VACUUM INTO` backups, retention, daily, pre-revert and pre-delete backups, validated restore with a safety copy, undo restore)
 - `nicknames.rs` (matching engine, rule CRUD, stale setting; `match_import` is called by import commit)
@@ -44,7 +44,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
 - `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters); `pages/transactions.tsx` shows it in a right sidebar at `xl` (Hide/Show filters) or in a Filters dialog below `xl`
-- `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`
+- `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `import-dialog.tsx` (picks the account; asked for when a CSV or an unmatched OFX/QFX needs one), `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`; an unmatched OFX/QFX file opens `account-dialog.tsx` prefilled with its account number
 - `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
@@ -161,10 +161,19 @@ sequenceDiagram
   participant UI as Transactions page
   participant BE as imports.rs
   participant DB as SQLite
-  User->>UI: pick an OFX, QFX or CSV file
-  UI->>BE: import_file
+  User->>UI: pick an account (or none), then an OFX, QFX or CSV file
+  UI->>BE: import_file(accountId)
+  alt OFX or QFX
+    BE->>BE: account number matches an account: that account (picked one ignored)
+  end
+  alt no account yet (CSV, or OFX/QFX matching none)
+    BE-->>UI: needsAccount (OFX/QFX: number to prefill the new-account form)
+    Note over BE: file held in AppState.pending_import
+    User->>UI: pick or create the account
+    UI->>BE: choose_import_account(accountId)
+  end
   BE->>BE: parse (CSV: saved layout or mapping dialog)
-  BE->>DB: read earlier rows (duplicates, balance)
+  BE->>DB: read earlier rows of that account (duplicates, balance)
   BE->>BE: import plan (pure): suspects
   BE-->>UI: summary, suspected duplicates, balance check
   Note over BE: parsed file held in AppState.pending_import

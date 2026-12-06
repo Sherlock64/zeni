@@ -17,22 +17,22 @@ export const accountKindLabels: Record<AccountKind, string> = { checking: "Check
 const blank = { name: "", kind: "checking" as AccountKind, owner: "", bankName: "", accountNumber: "", routingNumber: "" };
 
 // Add an account, or edit the one passed in. Account and routing numbers can only be entered when adding.
-export function AccountDialog({ editing, open, onOpenChange }: AccountDialogProps) {
+export function AccountDialog({ editing, open, onOpenChange, onCloseAutoFocus, ...form }: AccountDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         {/* Mounted only while open, so each opening starts from the account's current values. */}
-        {open && <AccountForm editing={editing} onOpenChange={onOpenChange} />}
+        {open && <AccountForm editing={editing} onOpenChange={onOpenChange} {...form} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function AccountForm({ editing, onOpenChange }: Omit<AccountDialogProps, "open">) {
+function AccountForm({ editing, onOpenChange, initial, onSaved }: Omit<AccountDialogProps, "open" | "onCloseAutoFocus">) {
   const queryClient = useQueryClient();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [form, setForm] = useState(editing ? { ...blank, ...editing } : blank);
+  const [form, setForm] = useState(editing ? { ...blank, ...editing } : { ...blank, ...initial });
   const [submitted, setSubmitted] = useState(false);
   // Carries account and routing numbers when adding, so it keeps no copy once done.
   const save = useMutation({
@@ -41,9 +41,10 @@ function AccountForm({ editing, onOpenChange }: Omit<AccountDialogProps, "open">
         ? updateAccount({ accountId: editing.id, name: form.name, kind: form.kind, owner: form.owner, bankName: form.bankName })
         : addAccount(form),
     gcTime: 0,
-    onSuccess: async () => {
+    onSuccess: async (account) => {
       await invalidate(queryClient, "accounts");
-      onOpenChange(false);
+      if (onSaved) onSaved(account);
+      else onOpenChange(false);
     },
   });
 

@@ -11,10 +11,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { revealAccountNumbers } from "@/lib/commands";
+import { accountsQuery } from "@/lib/queries";
 import type { Account } from "@/types/bindings/Account";
 import type { CommandError } from "@/types/command";
 import type { AccountCardProps, SecretValueProps } from "@/types/ui";
-import { accountsQuery } from "@/lib/queries";
 
 export function AccountsPage() {
   const accounts = useQuery(accountsQuery);

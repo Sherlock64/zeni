@@ -103,8 +103,23 @@ pub async fn find_by_number(
     number: &str,
     routing: Option<&str>,
 ) -> Result<Option<i64>, AppError> {
-    let _ = (connection, key, number, routing);
-    todo!()
+    let bare = |value: &str| -> String { value.chars().filter(|c| !c.is_whitespace()).collect() };
+    let (number, routing) = (bare(number), routing.map(bare));
+    let rows: Vec<(i64, Vec<u8>, Vec<u8>)> =
+        sqlx::query_as("SELECT id, account_number, routing_number FROM accounts ORDER BY id")
+            .fetch_all(connection)
+            .await?;
+    for (id, account_number, routing_number) in rows {
+        if bare(&decrypt_text(key, ACCOUNT_NUMBER_AAD, &account_number)?) != number {
+            continue;
+        }
+        match &routing {
+            Some(routing)
+                if bare(&decrypt_text(key, ROUTING_NUMBER_AAD, &routing_number)?) != *routing => {}
+            _ => return Ok(Some(id)),
+        }
+    }
+    Ok(None)
 }
 
 /// The plain-text fields of every account, by id. Works locked or unlocked.
@@ -119,11 +134,28 @@ pub async fn list(state: &AppState) -> Result<Vec<Account>, AppError> {
 }
 
 /// Validates and adds an account, encrypting its numbers. Needs the data key in memory.
+/// An account with both numbers already saved is returned as it is; nothing is added.
 pub async fn add(state: &AppState, account: NewAccount) -> Result<Account, AppError> {
     let account = validate(account)?;
     let pool = security::pool(state)?;
     let key = security::session_key(state)?;
-    let id = insert(&mut *pool.acquire().await?, &key, &account).await?;
+    let mut connection = pool.acquire().await?;
+    let existing = find_by_number(
+        &mut connection,
+        &key,
+        &account.account_number,
+        Some(&account.routing_number),
+    )
+    .await?;
+    if let Some(id) = existing {
+        drop(connection);
+        return list(state)
+            .await?
+            .into_iter()
+            .find(|a| a.id == id)
+            .ok_or_else(|| AppError::NotFound("That account doesn't exist.".into()));
+    }
+    let id = insert(&mut connection, &key, &account).await?;
     Ok(Account {
         id,
         name: account.name,

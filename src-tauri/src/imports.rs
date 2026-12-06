@@ -10,13 +10,13 @@ use std::sync::{MutexGuard, PoisonError};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, BalanceCheck, Cents, ChooseImportAccountRequest, CommitImportRequest,
-    CsvMapping, CsvMappingNeeded, CsvPreviewRow, ExistingRows, ImportFormat, ImportRecord,
-    ImportReview, ImportStep, ImportSummary, ParsedStatement, ParsedTransaction, PendingImport,
-    PendingStep, PriorBalance, RevertImportRequest, ReviewRow, RowPlan, SaveCsvLayoutRequest,
-    SuspectedDuplicate,
+    AccountNeeded, AppError, AppState, BalanceCheck, Cents, ChooseImportAccountRequest,
+    CommitImportRequest, CsvMapping, CsvMappingNeeded, CsvPreviewRow, ExistingRows, ImportFormat,
+    ImportRecord, ImportReview, ImportStep, ImportSummary, ParsedStatement, ParsedTransaction,
+    PendingImport, PendingStep, PriorBalance, RevertImportRequest, ReviewRow, RowPlan,
+    SaveCsvLayoutRequest, SuspectedDuplicate,
 };
-use crate::{backup, csv_import, csv_layouts, ledger, nicknames, ofx, security};
+use crate::{accounts, backup, csv_import, csv_layouts, nicknames, ofx, security};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 /// Data rows shown while mapping a CSV.
@@ -82,7 +82,37 @@ pub async fn import_path(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let account_id = match format {
+        ImportFormat::Csv => account_id,
+        ImportFormat::Ofx | ImportFormat::Qfx => file_account(state, &text).await?,
+    };
     import_text(state, file_name, format, text, account_id).await
+}
+
+/// The account whose number an OFX/QFX file carries; `None` when none does. A file without
+/// an account number is rejected.
+async fn file_account(state: &AppState, text: &str) -> Result<Option<i64>, AppError> {
+    let Some(number) = ofx::account_id(text) else {
+        return Err(AppError::Import(
+            "This file doesn't say which account it is for, so Zeni can't import it.".into(),
+        ));
+    };
+    let key = security::session_key(state)?;
+    let mut conn = security::pool(state)?.acquire().await?;
+    accounts::find_by_number(&mut conn, &key, &number, None).await
+}
+
+/// NotFound unless the account exists.
+async fn check_account(pool: &SqlitePool, account_id: i64) -> Result<(), AppError> {
+    let found: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)")
+        .bind(account_id)
+        .fetch_one(pool)
+        .await?;
+    if found {
+        Ok(())
+    } else {
+        Err(AppError::NotFound("That account doesn't exist.".into()))
+    }
 }
 
 /// Previews a file's text into `account_id`. An OFX/QFX file goes into the account its number
@@ -96,10 +126,22 @@ pub async fn import_text(
     account_id: Option<i64>,
 ) -> Result<ImportStep, AppError> {
     let pool = &security::pool(state)?;
+    let Some(account_id) = account_id else {
+        let account_number = match format {
+            ImportFormat::Csv => None,
+            ImportFormat::Ofx | ImportFormat::Qfx => ofx::account_id(&text),
+        };
+        *pending(state) = Some(PendingImport {
+            file_name: file_name.clone(),
+            step: PendingStep::NeedsAccount { format, text },
+        });
+        return Ok(ImportStep::NeedsAccount(AccountNeeded {
+            file_name,
+            account_number,
+        }));
+    };
+    check_account(pool, account_id).await?;
     *pending(state) = None;
-    // Stub until #295: still the lowest-id account.
-    let _ = account_id;
-    let account_id = checking_account(&mut *pool.acquire().await?).await?;
     if format != ImportFormat::Csv {
         let statement = ofx::parse(&text)?;
         return import_or_review(state, file_name, format, None, account_id, statement).await;
@@ -182,8 +224,19 @@ pub async fn choose_import_account(
     state: &AppState,
     request: ChooseImportAccountRequest,
 ) -> Result<ImportStep, AppError> {
-    let _ = (state, request);
-    todo!()
+    let pool = &security::pool(state)?;
+    // An unknown account keeps the file waiting, so another can be chosen.
+    check_account(pool, request.account_id).await?;
+    let taken = pending(state).take();
+    let Some(PendingImport {
+        file_name,
+        step: PendingStep::NeedsAccount { format, text },
+    }) = taken
+    else {
+        *pending(state) = taken;
+        return Err(nothing_pending());
+    };
+    import_text(state, file_name, format, text, Some(request.account_id)).await
 }
 
 /// Stores the file under review, without the rows answered "Yes, duplicate".
@@ -305,13 +358,6 @@ async fn import_or_review(
         },
     });
     Ok(ImportStep::Review(review))
-}
-
-/// The account every import goes into, from the ledger.
-async fn checking_account(conn: &mut SqliteConnection) -> Result<i64, AppError> {
-    ledger::import_account(conn)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Add a checking account before importing.".into()))
 }
 
 /// Most days between a new row and a stored row from the other format family for a suspect.

@@ -71,8 +71,7 @@ pub fn parse(text: &str) -> Result<ParsedStatement, AppError> {
 
 /// The statement's own account number (`BANKACCTFROM/ACCTID`), if the file has one.
 pub fn account_id(text: &str) -> Option<String> {
-    let _ = text;
-    todo!()
+    leaf(aggregate(text, "BANKACCTFROM")?, "ACCTID")
 }
 
 fn error(message: impl Into<String>) -> AppError {
