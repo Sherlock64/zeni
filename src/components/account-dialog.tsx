@@ -20,7 +20,7 @@ const blank = { name: "", kind: "checking" as AccountKind, owner: "", bankName: 
 export function AccountDialog({ editing, open, onOpenChange, onCloseAutoFocus, ...form }: AccountDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         {/* Mounted only while open, so each opening starts from the account's current values. */}
         {open && <AccountForm editing={editing} onOpenChange={onOpenChange} {...form} />}
       </DialogContent>

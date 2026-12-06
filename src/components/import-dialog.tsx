@@ -40,7 +40,7 @@ export function ImportDialog({ needed, busy, cancelling, onChoose, onContinue, o
           <DialogDescription className="break-words">
             {needed
               ? `Pick an account to import ${needed.fileName} into.`
-              : "Pick the account this file belongs to. An OFX or QFX file's own account number wins."}
+              : "Pick the account to import this file into. An OFX or QFX file's own account number wins."}
           </DialogDescription>
         </DialogHeader>
         {accounts.isError ? (

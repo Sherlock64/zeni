@@ -45,6 +45,8 @@ export function ImportControls() {
   // Whether the import dialog is up, and the account picked in it.
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  // The account chosen in the dialog; becomes `picked` only once the import result is known.
+  const choice = useRef<number | null>(null);
   const accounts = useQuery(accountsQuery);
   const needed = pending?.step === "needsAccount" ? pending.data : null;
   // The file's own account won over the picked one.
@@ -64,10 +66,13 @@ export function ImportControls() {
   // Choosing the file, or the account for one already chosen.
   const mutation = useMutation({
     mutationFn: (run: () => Promise<ImportStep | null>) => run(),
+    // Carries the plaintext account number of an unmatched file, so it keeps no copy once done.
+    gcTime: 0,
     onMutate: () => setCancelled(null),
     onSuccess: (result) => {
       // null means the picker was cancelled: leave everything as it was.
       if (!result) return;
+      setPicked(choice.current);
       setChoosing(false);
       handleStep(result);
     },
@@ -145,7 +150,7 @@ export function ImportControls() {
           busy={mutation.isPending}
           cancelling={cancel.isPending}
           onChoose={(accountId) => {
-            setPicked(accountId);
+            choice.current = accountId;
             mutation.mutate(() => importFile({ accountId }));
           }}
           onContinue={chooseAccount}

@@ -1,4 +1,5 @@
 use sqlx::{SqliteConnection, SqlitePool};
+use zeroize::Zeroizing;
 
 use crate::crypto::{self, ACCOUNT_NUMBER_AAD, ROUTING_NUMBER_AAD};
 use crate::types::{
@@ -103,19 +104,22 @@ pub async fn find_by_number(
     number: &str,
     routing: Option<&str>,
 ) -> Result<Option<i64>, AppError> {
-    let bare = |value: &str| -> String { value.chars().filter(|c| !c.is_whitespace()).collect() };
+    let bare = |value: &str| -> Zeroizing<String> {
+        Zeroizing::new(value.chars().filter(|c| !c.is_whitespace()).collect())
+    };
     let (number, routing) = (bare(number), routing.map(bare));
     let rows: Vec<(i64, Vec<u8>, Vec<u8>)> =
         sqlx::query_as("SELECT id, account_number, routing_number FROM accounts ORDER BY id")
             .fetch_all(connection)
             .await?;
     for (id, account_number, routing_number) in rows {
-        if bare(&decrypt_text(key, ACCOUNT_NUMBER_AAD, &account_number)?) != number {
+        let stored =
+            |aad, blob: &[u8]| decrypt_text(key, aad, blob).map(|text| bare(&Zeroizing::new(text)));
+        if stored(ACCOUNT_NUMBER_AAD, &account_number)? != number {
             continue;
         }
         match &routing {
-            Some(routing)
-                if bare(&decrypt_text(key, ROUTING_NUMBER_AAD, &routing_number)?) != *routing => {}
+            Some(routing) if stored(ROUTING_NUMBER_AAD, &routing_number)? != *routing => {}
             _ => return Ok(Some(id)),
         }
     }

@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use super::Cents;
 
-/// A file read by `import_file` but not stored yet (Rust only). Holds file text, never secrets.
+/// A file read by `import_file` but not stored yet (Rust only). Holds file text, which may include the file's account number, so it has no `Debug`.
 pub struct PendingImport {
     pub file_name: String,
     pub step: PendingStep,
