@@ -121,6 +121,22 @@ test("lists Accounts between Nicknames and Settings and opens the page", async (
   expect(nav.getByRole("link", { name: "Accounts" }).getAttribute("aria-current")).toBe("page");
 });
 
+test("shows the app icon next to the name in the sidebar header", async () => {
+  renderApp();
+  await screen.findByRole("heading", { level: 1, name: "Transactions" });
+  const header = document.querySelector("[data-sidebar=header]") as HTMLElement;
+  expect(header).not.toBeNull();
+
+  const icon = header.querySelector("img");
+  expect(icon).not.toBeNull();
+  expect(icon?.getAttribute("src")).toContain("zeni-icon.svg");
+  expect(icon?.getAttribute("alt")).toBe("");
+  expect(icon?.getAttribute("aria-hidden")).toBe("true");
+  expect(within(header).queryByRole("img")).toBeNull();
+  expect(within(header).getByText("Zeni")).toBeTruthy();
+  expect(within(header).queryByText("Z")).toBeNull();
+});
+
 test("collapsing the sidebar takes its links out of the tab order", async () => {
   renderApp();
   const toggle = await screen.findByRole("button", { name: "Toggle Sidebar" });
@@ -131,6 +147,9 @@ test("collapsing the sidebar takes its links out of the tab order", async () => 
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(link.closest("[inert]")).not.toBeNull();
+  const icon = document.querySelector("[data-sidebar=header] img");
+  expect(icon).not.toBeNull();
+  expect(icon?.closest("[inert]")).not.toBeNull();
 });
 
 test("blocks the app with a full-page screen when the database fails to open", async () => {
