@@ -99,6 +99,57 @@ test.each([
   scroll.mockRestore();
 });
 
+async function openModelBuildsWhileOllamaLoads() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      private mutations: MutationObserver;
+      constructor(callback: ResizeObserverCallback) {
+        this.mutations = new MutationObserver(() => callback([], this as unknown as ResizeObserver));
+      }
+      observe() {
+        this.mutations.observe(document.body, { childList: true, subtree: true });
+      }
+      unobserve() {}
+      disconnect() {
+        this.mutations.disconnect();
+      }
+    },
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const status = deferred();
+  const loaded = backend.get("ollama_status");
+  backend.on("ollama_status", () => status.promise);
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  renderPage("?tab=ai&setting=model-builds");
+  const heading = await screen.findByRole("heading", { name: "Model builds", level: 3 });
+  await settle();
+  scroll.mockClear();
+  const finishLoading = async () => {
+    status.resolve(loaded);
+    await screen.findByRole("heading", { name: "Recommended models" });
+    await settle();
+  };
+  return { heading, scroll, finishLoading };
+}
+
+test("a deep link scrolls to the setting again once the content above it has loaded", async () => {
+  const { heading, scroll, finishLoading } = await openModelBuildsWhileOllamaLoads();
+  await finishLoading();
+  await waitFor(() => expect(scroll.mock.contexts).toContain(heading));
+});
+
+test.each([
+  ["scrolls with the wheel", (target: Element) => fireEvent.wheel(target)],
+  ["presses a key", (target: Element) => fireEvent.keyDown(target, { key: "PageUp" })],
+  ["presses the pointer", (target: Element) => fireEvent.pointerDown(target)],
+])("a deep link stops scrolling once the user %s", async (_, interact) => {
+  const { heading, scroll, finishLoading } = await openModelBuildsWhileOllamaLoads();
+  interact(heading);
+  await finishLoading();
+  expect(scroll).not.toHaveBeenCalled();
+});
+
 test.each([
   ["?tab=data", "Data"],
   ["?tab=data&setting=ollama", "Data"],
