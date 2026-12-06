@@ -18,7 +18,7 @@ export function ImportDialog({ needed, busy, cancelling, onChoose, onContinue, o
   const [creating, setCreating] = useState(false);
   const [missing, setMissing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const accountId = picked ?? (accounts.data?.length === 1 ? accounts.data[0].id : null);
+  const accountId = picked ?? needed?.defaultAccountId ?? (accounts.data?.length === 1 ? accounts.data[0].id : null);
 
   function submit() {
     if (busy || cancelling) return;
@@ -85,6 +85,10 @@ export function ImportDialog({ needed, busy, cancelling, onChoose, onContinue, o
                 Choose an account.
               </p>
             )}
+            <Button variant="outline" className="self-start" onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden="true" />
+              Create account
+            </Button>
           </div>
         )}
         <DialogFooter>

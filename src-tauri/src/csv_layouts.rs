@@ -15,7 +15,12 @@ macro_rules! select {
             "SELECT id, name, header_fingerprint, date_format, posted_date_column, \
              description_column, amount_column, debit_column, credit_column, transaction_id_column, \
              memo_column, transaction_type_column, running_balance_column, posting_status_column, \
-             bank_category_column FROM csv_layouts ",
+             bank_category_column, \
+             (SELECT CASE WHEN COUNT(DISTINCT account_id) = 1 THEN MIN(account_id) END \
+              FROM imports WHERE csv_layout_id = csv_layouts.id) AS account_id, \
+             (SELECT COUNT(DISTINCT account_id) > 1 FROM imports \
+              WHERE csv_layout_id = csv_layouts.id) AS several_accounts \
+             FROM csv_layouts ",
             $clause
         )
     };
@@ -109,8 +114,8 @@ fn layout(row: SqliteRow) -> Result<CsvLayout, AppError> {
             posting_status: row.try_get("posting_status_column")?,
             bank_category: row.try_get("bank_category_column")?,
         },
-        account_id: None,
-        several_accounts: false,
+        account_id: row.try_get("account_id")?,
+        several_accounts: row.try_get("several_accounts")?,
     })
 }
 

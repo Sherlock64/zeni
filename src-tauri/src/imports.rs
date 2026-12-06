@@ -113,9 +113,13 @@ pub async fn import_text(
 ) -> Result<ImportStep, AppError> {
     let pool = &security::pool(state)?;
     let Some(account_id) = account_id else {
-        let account_number = match format {
-            ImportFormat::Csv => None,
-            ImportFormat::Ofx | ImportFormat::Qfx => ofx::account_id(&text),
+        let (account_number, default_account_id) = match format {
+            ImportFormat::Csv => {
+                let fingerprint = csv_import::fingerprint(&csv_import::read_header(&text)?);
+                let layout = csv_layouts::find(pool, &fingerprint).await?;
+                (None, layout.and_then(|layout| layout.account_id))
+            }
+            ImportFormat::Ofx | ImportFormat::Qfx => (ofx::account_id(&text), None),
         };
         *pending(state) = Some(PendingImport {
             file_name: file_name.clone(),
@@ -124,7 +128,7 @@ pub async fn import_text(
         return Ok(ImportStep::NeedsAccount(AccountNeeded {
             file_name,
             account_number,
-            default_account_id: None,
+            default_account_id,
         }));
     };
     check_account(pool, account_id).await?;

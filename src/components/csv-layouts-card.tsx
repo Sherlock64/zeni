@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { accountsQuery } from "@/lib/queries";
 import { deleteCsvLayout, listCsvLayouts, updateCsvLayout } from "@/lib/commands";
 import { focusFirstInvalid } from "@/lib/focus";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
@@ -37,6 +38,7 @@ function summary({ headers, mapping }: CsvLayout) {
 export function CsvLayoutsCard() {
   const queryClient = useQueryClient();
   const layouts = useQuery({ queryKey: CSV_LAYOUTS_KEY, queryFn: listCsvLayouts });
+  const accounts = useQuery(accountsQuery);
   const heading = useRef<HTMLHeadingElement>(null);
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const layoutsError = layouts.error ?? retriedError;
@@ -166,6 +168,13 @@ export function CsvLayoutsCard() {
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium break-words">{layout.name}</span>
                   <span className="text-xs text-muted-foreground">{summary(layout)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {layout.severalAccounts
+                      ? "Several accounts"
+                      : layout.accountId === null
+                        ? "No account yet"
+                        : (accounts.data?.find((account) => account.id === layout.accountId)?.name ?? "")}
+                  </span>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button variant="outline" size="sm" onClick={(event) => startEdit(layout, event)} aria-label={`Edit ${layout.name}`}>
