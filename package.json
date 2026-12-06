@@ -1,7 +1,7 @@
 {
   "name": "zeni",
   "private": true,
-  "version": "9.0.1",
+  "version": "9.1.0",
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "scripts": {
