@@ -604,3 +604,30 @@ test("description_account_and_category_stay_truncated_at_every_width", async () 
   expect(category.className).toMatch(/(^|\s)truncate(\s|$)/);
   for (const element of [description, account, category]) expect(element.className).not.toContain("max-w-none");
 });
+
+test("category_cell_shrinks_inside_the_table_at_the_narrowest_width", async () => {
+  setRows([{ ...row, category: "Groceries", setBy: "model", reviewed: false }]);
+  renderPage();
+  // 800x600 scrolled sideways by 2px: the category wrapper (max-w-64) never shrinks and the button's -mx-2.5 overhangs it.
+  const wrapper = (await screen.findByText("Groceries", { selector: "button span" })).closest("button")!.parentElement!;
+  expect(wrapper.className).toMatch(/(^|\s)min-w-0(\s|$)/);
+  expect(wrapper.closest("td")!.className).toMatch(/(^|\s)max-w-(0|\d+)(\s|$)/);
+});
+
+test("category_label_has_its_full_text_as_title_even_when_uncategorized", async () => {
+  setRows([{ ...row, categoryId: null, category: null }]);
+  renderPage();
+  const label = (await screen.findByText("Uncategorized", { selector: "button span" })) as HTMLElement;
+  expect(label.getAttribute("title")).toBe("Uncategorized");
+});
+
+test("row_tooltip_wraps_long_unbroken_description_and_memo", async () => {
+  const description = "X".repeat(200);
+  const memo = "Y".repeat(200);
+  setRows([{ ...row, description, memo }]);
+  renderPage();
+  fireEvent.focus((await screen.findByText(description)).closest("tr")!);
+  const tooltip = await screen.findByRole("tooltip");
+  expect(tooltip.className).toMatch(/(^|\s)(wrap-anywhere|break-all)(\s|$)/);
+  expect(tooltip.className).toMatch(/(^|\s)max-w-/);
+});
