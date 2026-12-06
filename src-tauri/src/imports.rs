@@ -1603,6 +1603,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn csv_with_an_unreadable_header_asks_for_an_account_before_failing() {
+        let db = TestDb::unlocked("imports-csv-empty-needs-account");
+        let savings = db.add_account(fixture_savings());
+        let csv = db.dir.join("empty.csv");
+        std::fs::write(&csv, "").unwrap();
+        let asked = needed(run(import_path(&db.state, &csv, None)).unwrap());
+        assert_eq!(asked.default_account_id, None);
+        assert!(matches!(
+            run(import_path(&db.state, &csv, Some(savings))),
+            Err(AppError::Import(_))
+        ));
+    }
+
     fn choose_after_asking(db: &TestDb, csv: &Path, account_id: i64) {
         needed(run(import_path(&db.state, csv, None)).unwrap());
         choose(&db.state, account_id).unwrap();
