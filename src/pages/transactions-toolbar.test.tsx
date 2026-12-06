@@ -3,7 +3,6 @@ import { TransactionsPage } from "@/pages/transactions";
 import type { Transaction } from "@/types/bindings/Transaction";
 import { backend, renderWithClient } from "@/test-setup";
 
-// Real ImportControls and CategorizeActions here (the page test mocks them), to check the one toolbar they share.
 const row: Transaction = {
   id: 1,
   importId: 1,
