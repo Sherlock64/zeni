@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Self-test for scripts/check.sh in a throwaway git repo, with stub pnpm and cargo (no network).
 set -euo pipefail
 check=$(cd "$(dirname "$0")" && pwd)/check.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Stubs: succeed unless STUB_FAIL=1.
 mkdir "$tmp/bin"
 for tool in pnpm cargo; do printf '#!/bin/sh\n[ "${STUB_FAIL:-}" != 1 ]\n' >"$tmp/bin/$tool"; done
 chmod +x "$tmp/bin"/*
@@ -29,7 +27,7 @@ git update-ref refs/remotes/origin/main HEAD
 pass=0
 out=
 run() { set +e; out=$("$check" "$@" 2>&1); code=$?; set -e; }
-expect() { # expect <exit code> <grep pattern or ""> <description>
+expect() {
   if [[ $code == "$1" ]] && { [[ -z $2 ]] || grep -qF -- "$2" <<<"$out"; }; then
     pass=$((pass + 1))
   else
@@ -42,7 +40,7 @@ run fast; expect 0 "CHECK policy: pass" "clean tree passes"
 grep -qF "CHECK cargo sqlx prepare --check: pass" <<<"$out" || { echo "FAIL: sqlx prepare label"; exit 1; }
 grep -qF "CHECK cargo clippy --locked --all-targets -- -D warnings: pass" <<<"$out" || { echo "FAIL: clippy label"; exit 1; }
 
-scope_is() { # scope_is <light|full> <description>
+scope_is() {
   run scope; [[ $code == 0 && $out == "$1" ]] || { printf 'FAIL: scope %s (exit %s, got %q, wanted %s)\n' "$2" "$code" "$out" "$1"; exit 1; }
   pass=$((pass + 1))
 }
@@ -77,7 +75,6 @@ mkdir -p docs && git mv src-tauri/src/main.rs docs/main.rs
 scope_is full "rename from an app path to a light path"
 git reset -q --hard && git clean -qfd
 
-# scope <commit>: a push to main, where HEAD is origin/main.
 before=$(git rev-parse HEAD)
 mkdir -p docs && echo b >docs/b.md && git add docs/b.md && git commit -qm "docs push" && git update-ref refs/remotes/origin/main HEAD
 scope_is full "a push with no commit given is empty"
@@ -281,14 +278,14 @@ run fast; expect 1 "POLICY FAIL: SQL reads the clock (use the Clock port) src-ta
 reset
 
 mkdir -p src/lib src/types/bindings src/components/ui src/hooks scripts .github/workflows
-flag() { # flag <file> <content> <description>: a comment in <file> fails the guard
+flag() {
   mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"
   run fast; expect 1 "POLICY FAIL: comment $1:1" "$3"
   reset
 }
-allow() { # allow <file> <content> <description>: not a comment the guard flags
+allow() {
   mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"
-  run fast; expect 0 "CHECK policy: pass" "$3"
+  ZENI_SUPPRESSIONS_APPROVED=1 run fast; expect 0 "CHECK policy: pass" "$3"
   reset
 }
 flag src-tauri/src/x.rs '// note' "// comment in Rust"

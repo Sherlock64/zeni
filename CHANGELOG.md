@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Internal: code comments are removed and new ones are not allowed; nothing changes in the app.
+
 ## 9.0.0
 
 - Zeni now handles more than one account. Add checking and savings accounts from the Accounts page, edit an account's name, type, owner (now optional) and bank, and delete an account after a pre-delete backup; its imports and transactions go with it, and the only account can't be deleted (#292, #294).
