@@ -45,7 +45,6 @@ const kindLabels: Record<BackupKind, string> = {
   other: "Other file",
 };
 
-// The kind in a restore button's name: "Restore the safety copy from …".
 const kindNouns: Record<BackupKind, string> = {
   manual: "manual backup",
   daily: "daily backup",
@@ -61,7 +60,6 @@ export function BackupCard() {
   const settings = useQuery({ queryKey: BACKUP_SETTINGS_KEY, queryFn: backupSettings });
   const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: listBackups });
   const heading = useRef<HTMLHeadingElement>(null);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedSettingsError, setRetriedSettingsError] = useState<CommandError | null>(null);
   const settingsError = settings.error ?? retriedSettingsError;
   const [retriedListError, setRetriedListError] = useState<CommandError | null>(null);
@@ -69,12 +67,10 @@ export function BackupCard() {
   const [keep, setKeep] = useState<string | null>(null);
   const [target, setTarget] = useState<RestoreTarget | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // The button that opened the confirm dialog, to return focus to.
   const opener = useRef<HTMLElement | null>(null);
 
   const settled = (data: BackupSettings) => {
     queryClient.setQueryData(BACKUP_SETTINGS_KEY, data);
-    // A new folder or a smaller N changes the list.
     invalidate(queryClient, "backups");
   };
   const folder = useMutation({ mutationFn: chooseBackupFolder, onSuccess: (data) => data && settled(data) });
@@ -95,7 +91,6 @@ export function BackupCard() {
   });
   const restore = useMutation({
     mutationFn: restoreBackup,
-    // Everything may have changed, including whether Zeni is locked, so the shell re-reads it all.
     onSuccess: async () => {
       setConfirmOpen(false);
       await invalidate(queryClient, "restore");
@@ -107,7 +102,6 @@ export function BackupCard() {
     setRetriedSettingsError(settings.error);
     const result = await settings.refetch();
     setRetriedSettingsError(null);
-    // The retry button unmounts on success, so move focus to the card heading.
     if (result.isSuccess) heading.current?.focus();
   }
 
@@ -116,11 +110,9 @@ export function BackupCard() {
     setRetriedListError(backups.error);
     const result = await backups.refetch();
     setRetriedListError(null);
-    // The retry button unmounts on success, so move focus to the card heading.
     if (result.isSuccess) heading.current?.focus();
   }
 
-  // A finished action's message goes stale once another action in the card starts.
   function clearStatus() {
     for (const mutation of [folder, retention, backUp, restore]) if (mutation.isSuccess) mutation.reset();
   }
@@ -146,7 +138,6 @@ export function BackupCard() {
 
   function saveKeep(event: FormEvent) {
     event.preventDefault();
-    // The backend checks the range and answers with a Validation error, shown on the field.
     if (retention.isPending || keep === null) return;
     clearStatus();
     retention.mutate({ keepAutomatic: Number(keep) });
@@ -180,7 +171,6 @@ export function BackupCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="sr-only">
           {status()}
         </p>
@@ -249,7 +239,6 @@ export function BackupCard() {
                 hint="Between 1 and 365. Older daily, before-revert and before-account-delete backups are deleted; manual and before-update backups and safety copies are always kept."
                 value={keep ?? String(settings.data.keepAutomatic)}
                 onChange={(event) => {
-                  // An edit makes "Saved." stale; a save in flight keeps its busy state.
                   if (!retention.isPending) retention.reset();
                   setKeep(event.target.value);
                 }}
@@ -281,7 +270,6 @@ export function BackupCard() {
           >
             {backUp.isPending ? "Backing up…" : "Back up now"}
           </Button>
-          {/* A wrapper status announces the result politely; the Alert's own role is assertive. */}
           <div role="status" className="w-full empty:hidden">
             {backUp.isSuccess && (
               <Alert role={undefined}>
@@ -299,7 +287,6 @@ export function BackupCard() {
         <div className="flex flex-col items-start gap-3">
           <h3 className="font-medium">Restore</h3>
           {restoredLine && (
-            // Announced by the status region above, so drop the Alert's assertive role.
             <Alert role={undefined}>
               <CircleCheckIcon aria-hidden="true" />
               <AlertTitle>Backup restored</AlertTitle>
@@ -387,7 +374,6 @@ export function BackupCard() {
                 {target?.source.kind === "pickedFile" && `Zeni will restore ${target.file.fileName}. `}
                 Your current data will be replaced. A safety copy is kept first.
               </AlertDialogDescription>
-              {/* Outside the description, so screen readers don't read the full path as part of the dialog. */}
               {target?.source.kind === "pickedFile" && (
                 <p className="font-mono text-xs break-all text-muted-foreground">{target.file.path}</p>
               )}
@@ -401,7 +387,6 @@ export function BackupCard() {
             )}
             <AlertDialogFooter>
               <AlertDialogCancel aria-disabled={restore.isPending}>Cancel</AlertDialogCancel>
-              {/* A plain button, not AlertDialogAction, so the dialog stays open to show a failure. */}
               <Button
                 variant="destructive"
                 aria-disabled={restore.isPending}

@@ -1,6 +1,3 @@
-// The fake backend: one in-memory stand-in for the Rust commands, shared by UI tests (src/test-setup.ts) and
-// snapshots (src/snapshot.ts). It starts from the snapshot fixtures and keeps state, so a write shows up in the
-// next read. Tests change it only for errors and unusual states: `set` a command's answer, `on` a command's handler.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { errorMessages, fixtures, securityStatus } from "@/lib/snapshot-fixtures";
 import type { Account } from "@/types/bindings/Account";
@@ -63,22 +60,18 @@ import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameR
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
 import type { FakeBackend, FakeHandler } from "@/types/command";
 
-/** The fake's master password until setup or recovery sets another. */
 export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
 const nextId = (items: { id: number }[]) => Math.max(0, ...items.map((item) => item.id)) + 1;
 
 export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBackend {
-  // Each command's current answer; reads return it, writes change it.
   const state: Record<string, unknown> = structuredClone({
     ...fixtures,
     security_status: securityStatus(new URLSearchParams()),
     ...initial,
   });
-  // Account numbers saved by setup, by account id; other accounts reveal the fixture's numbers.
   const numbers = new Map<number, AccountNumbers>();
   const get = <T>(command: string) => state[command] as T;
-  // The master password and the unused recovery codes (upper case, no dashes).
   let password = FAKE_MASTER_PASSWORD;
   const plain = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, "");
   let codes = (fixtures.complete_setup as SetupResponse).recoveryCodes.map(plain);
@@ -103,15 +96,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       }),
     };
   };
-  // Takes rows out of the review and its count.
   const review = (ids: number[]) => {
     const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
     state.review_groups = groups.filter((g) => g.rows.length > 0);
     state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
   };
-  // The headers of the CSV waiting for a layout.
   let pendingHeaders: string[] = [];
-  // Whether a file waits for `choose_import_account`.
   let needsAccount = false;
   const imported = (step: ImportStep | null) => {
     if (step?.step === "imported") {
@@ -139,7 +129,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     add_account: (request: NewAccount) => {
       const { accountNumber, routingNumber, ...fields } = request;
       const accounts = get<Account[]>("list_accounts");
-      // Like the backend: both numbers already saved returns that account and adds nothing.
       const bare = (n: string) => n.replace(/\s/g, "");
       const existing = accounts.find((a) => {
         const saved = numbers.get(a.id) ?? get<AccountNumbers>("reveal_account_numbers");
@@ -156,7 +145,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.list_accounts = get<Account[]>("list_accounts").map((a) => (a.id === accountId ? account : a));
       return account;
     },
-    // Takes the account's imports with it; the last account is refused. Its counts are the fixture's.
     delete_account: (request: DeleteAccountRequest) => {
       const accounts = get<Account[]>("list_accounts");
       if (accounts.length === 1) throw { kind: "Validation", message: "You can't delete your only account." };
@@ -170,7 +158,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.security_status = unlocked();
       return null;
     },
-    // A code works once, written in any case with or without dashes.
     recover: (request: RecoverRequest) => {
       if (!codes.includes(plain(request.recoveryCode))) throw { kind: "InvalidRecoveryCode", message: errorMessages.InvalidRecoveryCode };
       codes = codes.filter((code) => code !== plain(request.recoveryCode));
@@ -205,7 +192,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     },
     reorder_categories: (request: ReorderCategoriesRequest) =>
       (state.list_categories = request.ids.map((id, index) => ({ ...categories().find((c) => c.id === id)!, sortOrder: index + 1 }))),
-    // Its rows and nicknames move to the replacement.
     delete_category: (request: DeleteCategoryRequest) => {
       const gone = categories().find((c) => c.id === request.id)!;
       state.list_categories = categories()
@@ -241,7 +227,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       setNicknames(nicknames().map((n) => (n.id === owner.id ? updated : n)));
       return updated;
     },
-    // The backend deletes a nickname with its last rule.
     delete_nickname_rule: (request: DeleteNicknameRuleRequest) => {
       const list = nicknames().map((n) => ({ ...n, rules: n.rules.filter((r) => r.id !== request.id) }));
       state.list_nicknames = list.filter((n) => n.rules.length > 0);
@@ -259,8 +244,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.list_csv_layouts = get<CsvLayout[]>("list_csv_layouts").filter((l) => l.id !== request.layoutId);
       return null;
     },
-    // An import that stores rows lands in the history; a CSV that needs a layout waits with its headers.
-    // A CSV goes into the picked account; an OFX/QFX answer already names the account its file matched.
     import_file: (request: ImportFileRequest) => {
       let step = get<ImportStep | null>("import_file");
       pendingHeaders = step?.step === "needsMapping" ? step.data.headers : [];
@@ -299,7 +282,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       if (chosen) state.backup_settings = chosen;
       return chosen;
     },
-    // The current data goes to a safety copy first; `restored` records what came back, for tests.
     restore_backup: (request: RestoreBackupRequest) => {
       const now = "2026-11-15 14:10:00";
       const folder = get<BackupSettings>("backup_settings").folder;
@@ -314,8 +296,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return file;
     },
 
-    // Filters, sorts and pages the stored rows like the backend. A stored total above the row count stands for
-    // rows the fixtures leave out, so an unfiltered list keeps it.
     list_transactions: (query: TransactionQuery) => {
       const { rows, total } = page();
       const search = query.search?.toLowerCase();
@@ -331,7 +311,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
           (query.categoryId === undefined || row.categoryId === query.categoryId) &&
           (!query.uncategorized || row.categoryId === null),
       );
-      // Text ignores case. Account sorts break ties newest first, whatever the direction.
       const keys: Record<TransactionQuery["sort"], (row: TransactionPage["rows"][number]) => number | string> = {
         date: (row) => row.postedDate,
         amount: (row) => row.amountCents,
@@ -352,13 +331,11 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const start = query.page * query.pageSize;
       return { rows: matches.slice(start, start + query.pageSize), total: filtered ? matches.length : Math.max(total, rows.length) };
     },
-    // A category the user sets also counts as reviewed, so the row leaves the review.
     set_transaction_category: (request: SetTransactionCategoryRequest) => {
       setRows([request.transactionId], () => ({ categoryId: request.categoryId, note: request.note }));
       review([request.transactionId]);
       return null;
     },
-    // Answers how many of the rows still existed.
     set_transactions_category: (request: SetTransactionsCategoryRequest) => {
       const known = new Set([...page().rows, ...get<ReviewGroup[]>("review_groups").flatMap((g) => g.rows)].map((r) => r.id));
       setRows(request.transactionIds, () => ({ categoryId: request.categoryId }));
@@ -393,7 +370,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     check_for_updates: () => (state.update_status = get("check_for_updates")),
     acknowledge_release_notes: () => (state.release_notes = { ...get<ReleaseNotes>("release_notes"), pending: [] }) && null,
   };
-  // Each Ollama setting's request field, by command.
   const ollamaSetters: Record<string, (value: never) => Partial<OllamaSettings>> = {
     set_ollama_port: (request: SetOllamaPortRequest) => ({ port: request.port }),
     set_base_model: (request: SetBaseModelRequest) => ({ baseModel: request.name }),
@@ -414,7 +390,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const request = (args as { request?: unknown } | undefined)?.request;
       if (!handler && !(command in state)) throw { kind: "Invoke", message: `No fake for ${command}` };
       const answer = handler ? await handler(request as never) : state[command];
-      // IPC serializes, so the UI never shares an object with the fake.
       return answer === undefined ? null : structuredClone(answer);
     },
     set(command, answer) {
@@ -451,7 +426,6 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
 }
 
-/** Answers every command from a fresh fake backend and returns it. */
 export function installFakeBackend(initial?: Record<string, unknown>): FakeBackend {
   const backend = createFakeBackend(initial);
   mockIPC((command, args) => backend.handle(command, args));

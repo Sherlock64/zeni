@@ -1,4 +1,3 @@
-// Types for the verify-zeni driver (scripts/verify/run.ts).
 
 export type VerifySize = { width: number; height: number };
 
@@ -11,5 +10,4 @@ export type VerifyReport = {
   screenshots: string[];
 };
 
-// A running private X server (scripts/verify/xvfb.ts).
 export type Xvfb = { display: string; pid: number; stop: () => Promise<void> };

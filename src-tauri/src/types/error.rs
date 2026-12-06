@@ -49,7 +49,6 @@ impl From<std::io::Error> for AppError {
     }
 }
 
-/// Turns a JSON encode or decode failure on stored data into a database error.
 impl From<serde_json::Error> for AppError {
     fn from(error: serde_json::Error) -> Self {
         use serde_json::error::Category;

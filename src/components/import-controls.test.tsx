@@ -46,9 +46,7 @@ const record = (overrides: Partial<ImportRecord>): ImportRecord => ({
 
 beforeEach(() => backend.set("list_imports", []).set("list_csv_layouts", []));
 const renderControls = () => renderWithClient(<ImportControls />);
-// The mapping or review dialog, not the import dialog that opens them.
 const stepDialog = /^(Map the columns|Check possible duplicates)/;
-// Opens the import dialog and presses its Choose file button.
 async function chooseFile() {
   fireEvent.click(screen.getByRole("button", { name: "Import file" }));
   fireEvent.click(await screen.findByRole("button", { name: "Choose file" }));
@@ -97,7 +95,6 @@ test("does nothing when the file picker is cancelled", async () => {
   expect(history()).toEqual([]);
 });
 
-// Stand-in for the rows on the Transactions page around the controls.
 function Ledger() {
   return <output aria-label="Unreviewed">{useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount }).data}</output>;
 }
@@ -116,7 +113,6 @@ test("an import shows up in the history and refreshes the rows around it", async
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(screen.getByRole("status", { name: "Unreviewed" }).textContent).toBe("0"));
 
-  // The import adds rows the model then answers.
   backend.set("unreviewed_count", 12);
   await chooseFile();
   await screen.findByText("Imported checking-2026-10.qfx");
@@ -397,7 +393,6 @@ test("maps a new CSV layout with guessed columns, previews it and imports", asyn
   await chooseFile();
 
   const dialog = within(await screen.findByRole("dialog", { name: "Map the columns of checking-2026-10.csv" }));
-  // The guessed columns, by header name.
   const mapping: CsvMapping = {
     dateFormat: "MM/DD/YYYY",
     postedDate: 1,
@@ -418,7 +413,6 @@ test("maps a new CSV layout with guessed columns, previews it and imports", asyn
   expect(within(rows[1]).getByText("$10,297.91")).toBeTruthy();
   expect(within(rows[2]).getByText("Amount: 0.00500 isn't a whole number of cents.")).toBeTruthy();
 
-  // The name is required.
   fireEvent.click(dialog.getByRole("button", { name: "Save and import" }));
   expect(dialog.getByText("Enter a layout name.")).toBeTruthy();
   await settle();
@@ -518,7 +512,6 @@ test("maps a layout, then reviews possible duplicates and imports the answers", 
   ]);
   expect(within(pairs[0]).getByRole("radiogroup", { name: "Is it the same transaction? CITY WATER UTILITY" })).toBeTruthy();
 
-  // Every pair needs an answer.
   fireEvent.click(within(pairs[0]).getByRole("radio", { name: "Yes, duplicate (skip it)" }));
   fireEvent.click(within(pairs[1]).getByRole("radio", { name: "No (import it)" }));
   fireEvent.click(dialog.getByRole("button", { name: "Confirm and import" }));
@@ -541,7 +534,6 @@ test("maps a layout, then reviews possible duplicates and imports the answers", 
   release();
   await screen.findByText("Imported checking-2026-10.csv");
   expect(screen.queryByRole("dialog")).toBeNull();
-  // Two of the three were answered as duplicates.
   expect(within(screen.getByRole("status")).getByText("2 possible duplicates skipped in review.")).toBeTruthy();
   expect(layouts().map((layout) => layout.name)).toEqual(["Example Bank"]);
   expect(history()).toEqual(["checking-2026-10.csv"]);
@@ -600,7 +592,6 @@ test.each([
 
 test("changing a column previews the new mapping", async () => {
   backend.set("import_file", needsMapping);
-  // The preview shows which column the memo comes from.
   backend.on("preview_csv_mapping", (mapping: CsvMapping) => [previewRow({ memo: `From column ${mapping.memo}` })]);
   renderControls();
   await chooseFile();
@@ -694,7 +685,6 @@ test("shows the after-import run in the banner once the import commits", async (
     </>,
   );
   await settle();
-  // The commit starts categorizing the new rows.
   backend.set("job_status", { running: { kind: "afterImport", label: "Categorizing new rows", done: 0, total: 12 }, last: null });
 
   await chooseFile();

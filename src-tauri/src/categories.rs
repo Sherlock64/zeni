@@ -1,5 +1,3 @@
-//! Categories: validation, CRUD, reorder and delete with a replacement.
-
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
@@ -12,7 +10,6 @@ use crate::{jobs, security};
 const MAX_NAME_CHARS: usize = 40;
 const MAX_DESCRIPTION_CHARS: usize = 200;
 
-/// Every category with its usage counts, followed by a fixed clause.
 macro_rules! select {
     ($clause:literal) => {
         concat!(
@@ -42,7 +39,6 @@ fn not_found() -> AppError {
     AppError::NotFound("That category no longer exists.".into())
 }
 
-/// Trims both fields and checks their lengths, then that no other category has the name (ignoring case).
 async fn validate<'a>(
     conn: &mut SqliteConnection,
     id: Option<i64>,
@@ -95,7 +91,6 @@ async fn exists(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
     if found { Ok(()) } else { Err(not_found()) }
 }
 
-/// Every category by `sort_order`.
 pub async fn list(state: &AppState) -> Result<Vec<Category>, AppError> {
     sqlx::query(select!("ORDER BY c.sort_order, c.id"))
         .fetch_all(&security::pool(state)?)
@@ -105,7 +100,6 @@ pub async fn list(state: &AppState) -> Result<Vec<Category>, AppError> {
         .collect()
 }
 
-/// Adds a category after the last one.
 pub async fn add(state: &AppState, request: NewCategory) -> Result<Category, AppError> {
     jobs::refuse_while_categorizing(&state.jobs)?;
     let mut tx = security::pool(state)?.begin().await?;
@@ -124,7 +118,6 @@ pub async fn add(state: &AppState, request: NewCategory) -> Result<Category, App
     Ok(added)
 }
 
-/// Renames, redescribes or changes the kind; rows stay on the category.
 pub async fn update(
     state: &AppState,
     request: UpdateCategoryRequest,
@@ -154,7 +147,6 @@ pub async fn update(
     Ok(category)
 }
 
-/// `request.ids` lists every category once, in the new order.
 pub async fn reorder(
     state: &AppState,
     request: ReorderCategoriesRequest,
@@ -183,7 +175,6 @@ pub async fn reorder(
     list(state).await
 }
 
-/// Deletes a category, moving its rows and nicknames to `replacement_id` or leaving them uncategorized.
 pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<(), AppError> {
     jobs::refuse_while_categorizing(&state.jobs)?;
     if request.replacement_id == Some(request.id) {
@@ -196,7 +187,6 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
     match request.replacement_id {
         Some(replacement) => {
             exists(&mut tx, replacement).await?;
-            // Who set a row and its reviewed state stay as they are; only the category moves.
             for sql in [
                 "UPDATE transaction_categories SET user_category_id = ?1 WHERE user_category_id = ?2",
                 "UPDATE transaction_categories SET model_category_id = ?1 WHERE model_category_id = ?2",
@@ -210,7 +200,6 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
             }
         }
         None => {
-            // A row on it may hold a model answer elsewhere under the user's choice; drop that so the row ends uncategorized.
             sqlx::query(
                 "UPDATE transaction_categories \
                  SET model_category_id = NULL, model_build_id = NULL, model_reviewed = 0 \
@@ -222,7 +211,6 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
             .await?;
         }
     }
-    // ON DELETE SET NULL clears whatever still points at it.
     sqlx::query("DELETE FROM categories WHERE id = ?")
         .bind(request.id)
         .execute(&mut *tx)
@@ -285,8 +273,6 @@ mod tests {
         sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
     }
 
-    /// Five rows: 1 user-set, 2 model-set and reviewed, 3 model-set unreviewed, 4 via a nickname default, 5 uncategorized.
-    /// Groceries is the user/model category of rows 1-3 and the default of nickname "Fresh Mart" (row 4).
     async fn seed_rows(state: &AppState, pool: &SqlitePool) -> i64 {
         let groceries = id_of(state, "Groceries").await;
         for sql in [
@@ -409,7 +395,6 @@ mod tests {
                 assert_eq!(validation(add(state, request).await), message);
             }
             assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
-            // The limits themselves are allowed, counted in characters, after trimming.
             add(
                 state,
                 new(&format!(" {} ", "é".repeat(40)), &"d".repeat(200)),
@@ -507,7 +492,6 @@ mod tests {
             .unwrap();
             assert_eq!(updated.kind, CategoryKind::Transfer);
             assert_eq!(effective(pool).await, before);
-            // Kind is read live by joining the effective category to categories.
             let kinds: Vec<String> = sqlx::query_scalar(
                 "SELECT c.kind FROM effective_categories e JOIN categories c ON c.id = e.category_id",
             )
@@ -599,7 +583,6 @@ mod tests {
     fn delete_without_a_replacement_leaves_rows_uncategorized_and_clears_defaults() {
         run("categories-delete-clear", async |state, pool| {
             let groceries = seed_rows(state, pool).await;
-            // Row 1 also has a model answer elsewhere; it still ends up uncategorized.
             let dining = id_of(state, "Dining out").await;
             sqlx::query("UPDATE transaction_categories SET model_category_id = ? WHERE raw_transaction_id = 1")
                 .bind(dining)

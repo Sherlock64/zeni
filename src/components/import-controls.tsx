@@ -32,24 +32,19 @@ import type { BalanceFlagProps, ImportCancelledProps, ImportListProps, ImportSum
 const money = (cents: number | null) => (cents === null ? "an unknown amount" : formatCents(cents));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-// imported_at is SQLite CURRENT_TIMESTAMP: UTC "YYYY-MM-DD HH:MM:SS".
 const importedDate = (importedAt: string) => dateTime.format(new Date(`${importedAt.replace(" ", "T")}Z`));
 
 export function ImportControls() {
   const queryClient = useQueryClient();
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [pending, setPending] = useState<PendingImportStep | null>(null);
-  // The file name of the import the user just cancelled, for the notice.
   const [cancelled, setCancelled] = useState<string | null>(null);
   const importButton = useRef<HTMLButtonElement>(null);
-  // Whether the import dialog is up, and the account picked in it.
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
-  // The account chosen in the dialog; becomes `picked` only once the import result is known.
   const choice = useRef<number | null>(null);
   const accounts = useQuery(accountsQuery);
   const needed = pending?.step === "needsAccount" ? pending.data : null;
-  // The file's own account won over the picked one.
   const movedTo =
     summary && picked !== null && summary.accountId !== picked ? accounts.data?.find((a) => a.id === summary.accountId)?.name : undefined;
 
@@ -58,19 +53,15 @@ export function ImportControls() {
       setPending(null);
       setSummary(step.data);
       invalidate(queryClient, "import");
-      // The commit may have started the after-import run; polling only starts once the status says so.
       invalidate(queryClient, "job");
     } else setPending(step);
   }
 
-  // Choosing the file, or the account for one already chosen.
   const mutation = useMutation({
     mutationFn: (run: () => Promise<ImportStep | null>) => run(),
-    // Carries the plaintext account number of an unmatched file, so it keeps no copy once done.
     gcTime: 0,
     onMutate: () => setCancelled(null),
     onSuccess: (result) => {
-      // null means the picker was cancelled: leave everything as it was.
       if (!result) return;
       setPicked(choice.current);
       setChoosing(false);
@@ -79,7 +70,6 @@ export function ImportControls() {
     onError: () => {
       setChoosing(false);
       setPending(null);
-      // A stale summary would reappear once this error is dismissed.
       setSummary(null);
     },
   });
@@ -91,7 +81,6 @@ export function ImportControls() {
       setCancelled(pending?.data.fileName ?? null);
       setPending(null);
     },
-    // The dialog can't help with this; the next import replaces the waiting one anyway.
     onError: () => setPending(null),
   });
 
@@ -117,7 +106,6 @@ export function ImportControls() {
     importButton.current?.focus();
   }
 
-  // A reverted import's summary would claim the file is still imported.
   const reverted = (importId: number) => setSummary((current) => (current?.importId === importId ? null : current));
 
   return (
@@ -137,7 +125,6 @@ export function ImportControls() {
           {mutation.isPending ? "Importing…" : "Import file"}
         </Button>
       </div>
-      {/* Always mounted, so screen readers announce the summary when it appears. */}
       <div role="status" className="w-full empty:hidden">
         {summary && <ImportSummaryAlert summary={summary} movedTo={movedTo} onDismiss={dismiss} />}
         {cancelled && <ImportCancelled fileName={cancelled} onDismiss={dismiss} />}
@@ -158,7 +145,6 @@ export function ImportControls() {
           onCloseAutoFocus={returnFocus}
         />
       )}
-      {/* The file's account number matched no account. */}
       {needed && needed.accountNumber !== null && (
         <AccountDialog
           editing={null}
@@ -229,7 +215,6 @@ function ImportSummaryAlert({ summary, movedTo, onDismiss }: ImportSummaryAlertP
   const mismatch = summary.balanceCheck === "mismatch" || fileMismatch;
 
   return (
-    // role="status" on the wrapper announces it politely; drop the Alert's assertive role.
     <Alert role={undefined} className={mismatch ? "*:[svg]:text-destructive" : undefined}>
       {mismatch ? <TriangleAlertIcon aria-hidden="true" className="text-destructive" /> : <FileCheckIcon aria-hidden="true" />}
       <AlertTitle className="break-all">Imported {summary.fileName}</AlertTitle>
@@ -272,7 +257,6 @@ function ImportHistory({ onReverted }: ImportListProps) {
         </Button>
       </SheetTrigger>
       <SheetContent className="gap-0">
-        {/* Mounted only while the sheet is open, so the list is fetched when it's needed. */}
         <ImportList onReverted={onReverted} />
       </SheetContent>
     </Sheet>
@@ -314,14 +298,12 @@ function ImportList({ onReverted }: ImportListProps) {
   return (
     <>
       <SheetHeader>
-        {/* Focus target after a revert, since the reverted row's button is gone. */}
         <SheetTitle ref={title} tabIndex={-1}>
           Import history
         </SheetTitle>
         <SheetDescription>Files you imported, newest first. Revert an import to delete its transactions.</SheetDescription>
       </SheetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        {/* Always mounted, so screen readers announce each change to its text. */}
         <p role="status" className="sr-only">
           {status()}
         </p>

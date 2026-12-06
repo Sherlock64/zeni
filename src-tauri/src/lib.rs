@@ -41,7 +41,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            // Never fail startup over the database: the UI explains the problem instead.
             let prepared = match app.path().app_data_dir() {
                 Ok(dir) => {
                     tauri::async_runtime::block_on(startup::prepare(&db::data_dir(dir), false))
@@ -158,7 +157,6 @@ pub fn run() {
         });
 }
 
-/// Once the database is ready: the daily backup and the launch update check, off the setup thread.
 fn spawn_ready_tasks(handle: &tauri::AppHandle) {
     let backup_handle = handle.clone();
     tauri::async_runtime::spawn(async move {

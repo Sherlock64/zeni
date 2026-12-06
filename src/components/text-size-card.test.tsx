@@ -3,7 +3,6 @@ import { beforeEach, expect, it } from "vitest";
 import { TextSizeCard } from "@/components/text-size-card";
 import { initTextSize } from "@/hooks/use-text-size";
 
-// jsdom lacks ResizeObserver, which the radio group uses.
 globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}

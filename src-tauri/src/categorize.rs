@@ -1,5 +1,3 @@
-//! Categorize runs: the `Categorizer` seam, the run loop and the run after an import.
-
 use std::future::Future;
 
 use serde_json::{Value, json};
@@ -16,7 +14,6 @@ use crate::{imports, jobs, ledger, security};
 
 const NO_MODEL: &str = "Pick a model in Settings first.";
 
-/// Answers one row with a category name.
 pub trait Categorizer: Send + Sync {
     fn categorize(
         &self,
@@ -24,7 +21,6 @@ pub trait Categorizer: Send + Sync {
         categories: &[PromptCategory],
     ) -> impl Future<Output = Result<String, AppError>> + Send;
 
-    /// The active build's id, or `None` when the base model is used.
     fn build_id(&self) -> Option<i64>;
 }
 
@@ -36,7 +32,6 @@ fn kind_name(kind: CategoryKind) -> &'static str {
     }
 }
 
-/// The category list the model picks from; builds train on the same text.
 pub(crate) fn system_prompt(categories: &[PromptCategory]) -> String {
     let mut prompt = String::from(
         "You sort bank transactions into categories. Answer with the one category from this list \
@@ -53,7 +48,6 @@ pub(crate) fn system_prompt(categories: &[PromptCategory]) -> String {
     prompt
 }
 
-/// One row as the user message.
 pub(crate) fn user_prompt(row: &PromptRow) -> String {
     let mut message = String::new();
     if let Some(nickname) = &row.nickname {
@@ -97,7 +91,6 @@ impl<C: OllamaClient> Categorizer for OllamaCategorizer<C> {
                 schema(categories),
             )
             .await?;
-        // An unreadable reply is passed on as is: it matches no category, so it is retried.
         Ok(serde_json::from_str::<Value>(&content)
             .ok()
             .and_then(|reply| reply["category"].as_str().map(str::to_string))
@@ -117,7 +110,6 @@ fn job(target: RunTarget) -> (JobKind, &'static str) {
     }
 }
 
-/// The active build, else the base model; then checks Ollama answers.
 async fn categorizer<C: OllamaClient>(
     state: &AppState,
     pool: &SqlitePool,
@@ -158,7 +150,6 @@ fn spawn<C: OllamaClient>(
     })
 }
 
-/// Starts `Categorize now` or `Recategorize all`.
 pub async fn start(
     state: &AppState,
     request: StartCategorizeRequest,
@@ -180,7 +171,6 @@ async fn start_with<C: OllamaClient>(
     spawn(state, pool, categorizer, target)
 }
 
-/// The rows `target` takes, in every account like the list.
 async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, AppError> {
     let mut filter = LedgerFilter::default();
     match target {
@@ -195,17 +185,14 @@ async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, Ap
     Ok(rows.into_iter().map(ledger::prompt_row).collect())
 }
 
-/// A hung Ollama: retrying would only wait another two minutes.
 fn timed_out(error: &AppError) -> bool {
     matches!(error, AppError::Ollama(message) if message == ollama::CHAT_TIMEOUT)
 }
 
-/// The id of the category whose name is exactly `reply`, case included.
 fn reply_category(reply: &str, categories: &[PromptCategory]) -> Option<i64> {
     categories.iter().find(|c| c.name == reply).map(|c| c.id)
 }
 
-/// The step after a reply; `retried` = this was the row's second reply, `done` = rows finished.
 fn step(
     reply: &Result<String, AppError>,
     retried: bool,
@@ -226,7 +213,6 @@ fn step(
     }
 }
 
-/// The counts of a run over `total` rows that finished `done` of them.
 fn summary(total: u32, done: u32, categorized: u32, couldnt: u32) -> RunSummary {
     RunSummary {
         categorized,
@@ -235,7 +221,6 @@ fn summary(total: u32, done: u32, categorized: u32, couldnt: u32) -> RunSummary 
     }
 }
 
-/// Asks about one row until a step other than retry; never returns `Retry`.
 async fn answer<C: Categorizer>(
     categorizer: &C,
     row: &PromptRow,
@@ -252,7 +237,6 @@ async fn answer<C: Categorizer>(
     }
 }
 
-/// Stores a model answer unless the row is gone or now set by user or nickname; `false` = skipped.
 async fn store(
     pool: &SqlitePool,
     row_id: i64,
@@ -277,7 +261,6 @@ async fn store(
     Ok(result.rows_affected() > 0)
 }
 
-/// Categorizes the rows of `target`, stopping at once when cancelled.
 pub async fn run<C: Categorizer>(
     pool: &SqlitePool,
     categorizer: &C,
@@ -316,7 +299,6 @@ async fn categorize_rows<C: Categorizer>(
         if ctx.cancelled() {
             break;
         }
-        // An in-flight request is dropped on cancel; that row counts as not reached.
         let next = tokio::select! {
             biased;
             next = answer(categorizer, row, &categories, done) => next,
@@ -346,14 +328,12 @@ async fn categorize_rows<C: Categorizer>(
     Ok((Some(summary(total, done, categorized, couldnt)), error))
 }
 
-/// Starts categorizing an import's new rows when auto is on; the notice when it can't start.
 async fn after_import_with<C: OllamaClient>(
     state: &AppState,
     import_id: i64,
     connect: impl FnOnce(u16) -> C,
 ) -> Option<String> {
     let target = RunTarget::Import(import_id);
-    // Unreachable after a commit: committing needs the database too.
     let pool = security::pool(state).ok()?;
     let started = async {
         if !ollama::settings(state).await?.auto_categorize || rows(&pool, target).await?.is_empty()
@@ -379,7 +359,6 @@ async fn after_import_with<C: OllamaClient>(
     Some(format!("Imported. Categorizing didn't start: {reason}"))
 }
 
-/// Commits the import under review, then starts categorizing its new rows.
 pub async fn commit_import(
     state: &AppState,
     request: CommitImportRequest,
@@ -412,13 +391,11 @@ mod tests {
 
     type Answer = Box<dyn Fn(&PromptRow) -> Result<String, AppError> + Send + Sync>;
 
-    /// Answers with `answer` and records every row id it was sent; `hook` runs SQL during one row's request.
     struct FakeCategorizer {
         answer: Answer,
         sent: Mutex<Vec<i64>>,
         build_id: Option<i64>,
         hook: Option<(SqlitePool, i64, &'static str)>,
-        /// The row whose request stalls far past the cancel deadline, and where to say it started.
         hang_on: Option<(i64, std::sync::mpsc::Sender<()>)>,
     }
 
@@ -457,7 +434,6 @@ mod tests {
                 && *id == row.id
             {
                 started.send(()).unwrap();
-                // Bounded, so a cancel that misses the request fails the elapsed check instead of hanging.
                 tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_secs(5)))
                     .await
                     .unwrap();
@@ -470,7 +446,6 @@ mod tests {
         }
     }
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -489,7 +464,6 @@ mod tests {
             .unwrap();
         }
 
-        /// `(raw id, model category name, build id, reviewed)` of every row with a model answer.
         fn model_rows(&self) -> Vec<(i64, String, Option<i64>, i64)> {
             block(
                 sqlx::query_as(
@@ -524,10 +498,6 @@ mod tests {
         }
     }
 
-    /// Rows 1-6 in import 1 and row 7 in import 2, all in the first account; the second account is
-    /// empty. Row 1 is set by user (Dining out), row 2 by nickname "Fresh Mart" (default Groceries), row 3
-    /// by model (Dining out, reviewed), row 4 matches nickname "Corner Shop" (no default), rows 5-7 are bare.
-    /// Port 1, so a test that forgot the fake would never reach a real Ollama.
     fn fixture(name: &str) -> Fixture {
         let fixture = Fixture(TestDb::new(name));
         fixture.port(1);
@@ -615,7 +585,6 @@ mod tests {
         let mut fake = FakeCategorizer::new(groceries);
         fake.build_id = Some(7);
         let outcome = fixture.run(&fake, RunTarget::Uncategorized, &ctx());
-        // Not 1 (user), 2 (nickname default) or 3 (model).
         assert_eq!(fake.sent(), vec![4, 5, 6, 7]);
         assert_eq!(outcome.kind, JobKind::CategorizeNow);
         assert_eq!(outcome.label, "Categorize now");
@@ -637,7 +606,6 @@ mod tests {
         assert_eq!(fake.sent(), vec![3, 4, 5, 6, 7]);
         assert_eq!(outcome.kind, JobKind::RecategorizeAll);
         assert_eq!(summary(&outcome), (5, 0, 0));
-        // The reviewed model row is overwritten and unreviewed again.
         assert_eq!(fixture.model_rows()[0], (3, "Groceries".into(), None, 0));
         assert!(fixture.user_category(1).is_some());
     }
@@ -684,7 +652,6 @@ mod tests {
         let timeout = || Err(AppError::Ollama(ollama::CHAT_TIMEOUT.into()));
         let stopped = || CategorizeStep::Stop("Ollama stopped responding after 3 rows.".into());
         let hung = || CategorizeStep::Stop(ollama::CHAT_TIMEOUT.into());
-        // (reply, its first reply's step, its second reply's step)
         let cases: [(Result<String, AppError>, CategorizeStep, CategorizeStep); 9] = [
             (
                 ok("Groceries"),
@@ -732,7 +699,6 @@ mod tests {
             step(&busy(), true, &categories, 0),
             CategorizeStep::Stop("Ollama stopped responding after 0 rows.".into())
         );
-        // (total, done, categorized, couldnt) -> (categorized, couldnt, not reached)
         for ((total, done, categorized, couldnt), (c, n, r)) in [
             ((4, 4, 4, 0), (4, 0, 0)),
             ((4, 4, 3, 1), (3, 1, 0)),
@@ -808,7 +774,6 @@ mod tests {
         let (started, row_started) = std::sync::mpsc::channel();
         fake.hang_on = Some((6, started));
         let cancel = ctx.cancel.clone();
-        // Cancels once row 6's request is in flight, then times how long the run takes to end.
         let canceller = std::thread::spawn(move || {
             row_started.recv().unwrap();
             cancel.send_replace(true);
@@ -820,7 +785,6 @@ mod tests {
         assert_eq!(fake.sent(), vec![4, 5, 6]);
         assert!(outcome.cancelled);
         assert_eq!(outcome.error, None);
-        // Row 6 was in flight, so it and row 7 count as not reached.
         assert_eq!(summary(&outcome), (2, 0, 2));
         let stored: Vec<i64> = fixture.model_rows().iter().map(|row| row.0).collect();
         assert_eq!(stored, vec![3, 4, 5]);
@@ -837,7 +801,6 @@ mod tests {
         ));
         let outcome = fixture.run(&fake, RunTarget::Uncategorized, &ctx());
         assert_eq!(fake.sent(), vec![4, 5, 6, 7]);
-        // Row 5 counts as neither categorized nor couldn't.
         assert_eq!(summary(&outcome), (3, 0, 0));
         let stored: Vec<i64> = fixture.model_rows().iter().map(|row| row.0).collect();
         assert_eq!(stored, vec![3, 4, 6, 7]);
@@ -847,7 +810,6 @@ mod tests {
     fn a_user_edit_or_nickname_default_landing_mid_request_wins() {
         let fixture = fixture("race");
         let mut fake = FakeCategorizer::new(groceries);
-        // During row 4's request: row 4 is set by user, and row 5 gains a nickname with a default.
         fake.hook = Some((
             fixture.pool(),
             4,
@@ -987,7 +949,6 @@ mod tests {
         fixture.wait_until_idle();
         let status = try_start(CategorizeScope::NotUserSet, &ollama).unwrap();
         assert_eq!(status.running.unwrap().kind, JobKind::RecategorizeAll);
-        // The fake answers no chat, so the run stops after its retry.
         let last = fixture.wait_until_idle().last.unwrap();
         assert_eq!(
             last.error.as_deref(),
@@ -1002,7 +963,6 @@ mod tests {
         }
     }
 
-    /// Starts a job that runs until cancelled.
     fn wait_forever(jobs: &Jobs) -> JobStatus {
         jobs::start(
             jobs,
@@ -1026,7 +986,6 @@ mod tests {
     fn after_import_does_nothing_when_auto_is_off_or_nothing_is_uncategorized() {
         let fixture = fixture("after-nothing");
         set_base_model(&fixture);
-        // Ollama is unreachable, so a started check would give a notice instead of None.
         fixture.exec(
             "INSERT INTO imports (account_id, file_name, format, balance_check)
              VALUES (1, 'empty.csv', 'csv', 'notChecked');",
@@ -1129,7 +1088,6 @@ mod tests {
             "{:?}",
             outcome.error
         );
-        // Row 4 is stored; row 5's store failed, so it and 6, 7 are not reached.
         assert_eq!(summary(&outcome), (1, 0, 3));
         let stored: Vec<i64> = fixture.model_rows().iter().map(|row| row.0).collect();
         assert_eq!(stored, vec![3, 4]);
@@ -1204,7 +1162,6 @@ mod tests {
     #[test]
     fn commit_import_with_nothing_pending_returns_the_import_error_and_starts_no_job() {
         let fixture = fixture("commit-nothing");
-        // A model and a reachable Ollama, so only the missing import keeps a run from starting.
         set_base_model(&fixture);
         let ollama = FakeOllama::default();
         let commit = || CommitImportRequest { skip_rows: vec![] };

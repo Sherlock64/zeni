@@ -7,21 +7,15 @@ use zeroize::Zeroizing;
 
 use crate::types::{DataKey, KeyringLoad};
 
-/// Where the data key is cached so launches can skip the master password. Tests use a fake.
 pub trait Keyring {
-    /// Reads the item for `key_id`. Never prompts.
     async fn load(&self, key_id: &str) -> KeyringLoad;
-    /// Stores (or replaces) the item for `key_id`; false when the keyring is locked or unreachable.
     async fn store(&self, key_id: &str, key: &DataKey) -> bool;
-    /// Best effort: removes the item for `key_id` when the keyring is unlocked.
     async fn delete(&self, key_id: &str);
 }
 
-/// The desktop Secret Service (gnome-keyring etc.) over D-Bus, default collection.
 pub struct SecretService;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
-// Debug builds tag their items apart, so a dev run never reads or deletes the real data key.
 const APPLICATION: &str = if cfg!(debug_assertions) {
     "zeni-dev"
 } else {
@@ -40,7 +34,6 @@ fn attributes(key_id: &str) -> [(&'static str, String); 2] {
     ]
 }
 
-/// The default collection if it exists and is unlocked. Never creates or unlocks one, so never prompts.
 async fn unlocked_collection() -> Result<Result<Collection, KeyringLoad>, Error> {
     let connection = zbus::connection::Builder::session()
         .method_timeout(TIMEOUT)
@@ -56,11 +49,9 @@ async fn unlocked_collection() -> Result<Result<Collection, KeyringLoad>, Error>
     )
 }
 
-/// Runs `work` with a hard time limit. `None` on error or timeout.
 async fn bounded<T: Send + 'static>(
     work: impl Future<Output = Result<T, Error>> + Send + 'static,
 ) -> Option<T> {
-    // shortcut: std channel + blocking wait because tokio's timer isn't a direct dependency.
     let (sender, receiver) = std::sync::mpsc::channel();
     let task = tauri::async_runtime::spawn(async move {
         let _ = sender.send(work.await);

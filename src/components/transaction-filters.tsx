@@ -13,7 +13,6 @@ import type { TransactionSort } from "@/types/bindings/TransactionSort";
 import type { FilterSelectProps, TransactionFiltersProps } from "@/types/ui";
 
 const ALL = "all";
-// An owner can be empty (no owner) or the word "all", and Radix values can't be empty, so each gets a prefix.
 const OWNER = "owner:";
 const sortLabels: Partial<Record<TransactionSort, string>> = {
   date: "Date",
@@ -23,7 +22,6 @@ const sortLabels: Partial<Record<TransactionSort, string>> = {
   owner: "Owner",
 };
 
-/** Every Transactions filter and the sort; shown in the sidebar or, on narrow windows, a dialog. */
 export function TransactionFilters({
   query, range, backwards, searchText, setSearchText, changeRange, filter, sortBy, clearFilters,
 }: TransactionFiltersProps) {
@@ -94,7 +92,6 @@ export function TransactionFilters({
       />
       <FilterSelect
         label="Sort by"
-        // The Description header sorts too but isn't offered here, so nothing is picked then.
         value={sortLabels[query.sort] ? query.sort : ""}
         placeholder="Description"
         options={Object.entries(sortLabels)}

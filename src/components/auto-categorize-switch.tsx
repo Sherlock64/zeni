@@ -16,7 +16,6 @@ export function AutoCategorizeSwitch() {
     onSuccess: (saved) => queryClient.setQueryData(OLLAMA_SETTINGS_KEY, saved),
   });
 
-  // The Ollama card shows the settings' loading and error states.
   if (!settings.data) return null;
   const checked = save.isPending ? save.variables.enabled : settings.data.autoCategorize;
 

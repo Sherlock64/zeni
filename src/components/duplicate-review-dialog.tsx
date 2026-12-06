@@ -16,9 +16,7 @@ import type { DuplicateAnswer, DuplicateReviewDialogProps } from "@/types/ui";
 export function DuplicateReviewDialog({ review, onStep, onCancel, cancelling, onCloseAutoFocus }: DuplicateReviewDialogProps) {
   const id = useId();
   const accountName = useQuery(accountsQuery).data?.find((a) => a.id === review.accountId)?.name;
-  // No answer by default: either default silently drops a real transaction or double counts one.
   const [answers, setAnswers] = useState<Record<number, DuplicateAnswer>>({});
-  // Failed confirm attempts; each one remounts the alert and moves focus to the first unanswered row.
   const [attempts, setAttempts] = useState(0);
   const attempted = attempts > 0;
   const listRef = useRef<HTMLUListElement>(null);
@@ -44,7 +42,6 @@ export function DuplicateReviewDialog({ review, onStep, onCancel, cancelling, on
       <DialogContent
         className="flex max-h-[calc(100%-2rem)] flex-col sm:max-w-2xl"
         onCloseAutoFocus={onCloseAutoFocus}
-        // A stray click outside would throw away the answers; Cancel, X and Escape still close it.
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
@@ -55,7 +52,6 @@ export function DuplicateReviewDialog({ review, onStep, onCancel, cancelling, on
             {accountName && <> It is going into {accountName}.</>} Nothing is stored until you confirm.
           </DialogDescription>
         </DialogHeader>
-        {/* Only the body scrolls, so the footer's buttons stay in view; px keeps focus rings unclipped. */}
         <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-1">
           <ul ref={listRef} className="flex flex-col gap-3">
             {review.pairs.map((pair) => {

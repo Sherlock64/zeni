@@ -1,5 +1,3 @@
-//! Shared types, one file per domain. Everything is re-exported here, so `use crate::types::X` works.
-
 mod accounts;
 mod backup;
 mod categories;

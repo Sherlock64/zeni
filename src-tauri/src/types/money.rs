@@ -2,8 +2,6 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// An amount of money in integer cents. The field is private and there are no operator impls,
-/// so every sum, difference or negation goes through a checked op that reports overflow.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
@@ -33,7 +31,6 @@ impl Cents {
         self.0.checked_sub(other.0).map(Cents)
     }
 
-    /// The sum of all amounts; `None` on overflow.
     pub fn checked_sum(amounts: impl IntoIterator<Item = Cents>) -> Option<Cents> {
         amounts
             .into_iter()
@@ -41,7 +38,6 @@ impl Cents {
     }
 }
 
-/// `-12.34`, `12.00`, `0.00`.
 impl fmt::Display for Cents {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let magnitude = self.0.unsigned_abs();
@@ -50,7 +46,6 @@ impl fmt::Display for Cents {
     }
 }
 
-/// Which source's amount text rules apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AmountStyle {
     Ofx,

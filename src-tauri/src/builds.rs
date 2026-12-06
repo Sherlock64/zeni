@@ -1,5 +1,3 @@
-//! Model builds: examples from reviewed rows, `/api/create`, activate and delete.
-
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
@@ -17,7 +15,6 @@ fn gone() -> AppError {
     AppError::NotFound("That build no longer exists.".into())
 }
 
-/// Newest first.
 pub async fn list(state: &AppState) -> Result<Vec<ModelBuild>, AppError> {
     let rows: Vec<(i64, String, String, String, u32, bool, bool)> = sqlx::query_as(
         "SELECT id, name, base_model, created_at, example_count, active, out_of_date \
@@ -41,7 +38,6 @@ pub async fn list(state: &AppState) -> Result<Vec<ModelBuild>, AppError> {
         .collect())
 }
 
-/// Up to `per_category` reviewed rows per category, newest first, distinct keys before repeats.
 async fn examples(
     pool: &SqlitePool,
     per_category: u32,
@@ -59,7 +55,6 @@ async fn examples(
     .await?;
     let mut picked = Vec::new();
     let mut rows = rows.into_iter().peekable();
-    // A reviewed row is set by the user, a nickname or a reviewed model answer, so it has a category.
     while let Some(first) = rows.next() {
         let category_id = first.transaction.category_id;
         let mut group = vec![first];
@@ -92,21 +87,16 @@ async fn examples(
     Ok(picked)
 }
 
-/// Estimated tokens in a message: about three characters a token, plus 4 for the role.
 fn message_cost(content: &str) -> u64 {
     content.chars().count().div_ceil(3) as u64 + 4
 }
 
-/// The candidates that fit window `window`, as indexes in candidate order. `candidates` are
-/// `(category, cost)` in category order; they are taken by rank across categories, the first
-/// round always whole, stopping at the first that would pass the budget.
 fn fit(candidates: &[(&str, u64)], window: u32, system: &str) -> Vec<usize> {
     if candidates.is_empty() {
         return Vec::new();
     }
     let costs: u64 = candidates.iter().map(|(_, cost)| cost).sum();
     let mean = costs.div_ceil(candidates.len() as u64);
-    // Five examples of headroom for the row being categorized and the reply.
     let budget = i64::from(window) - message_cost(system) as i64 - 5 * mean as i64;
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (index, (category, _)) in candidates.iter().enumerate() {
@@ -179,7 +169,6 @@ async fn build_plan<C: OllamaClient>(
     })
 }
 
-/// The window and how many of the next build's examples fit it.
 pub async fn preview(state: &AppState) -> Result<BuildPreview, AppError> {
     preview_with(state, Ollama::at).await
 }
@@ -197,7 +186,6 @@ async fn preview_with<C: OllamaClient>(
     })
 }
 
-/// The new build's id, label, example count and its `/api/create` body.
 async fn prepare<C: OllamaClient>(
     pool: &SqlitePool,
     settings: &OllamaSettings,
@@ -234,7 +222,6 @@ async fn prepare<C: OllamaClient>(
     Ok((id, format!("Build zeni-{id}"), used.len() as u32, body))
 }
 
-/// Stores the build Ollama just created.
 async fn insert(pool: &SqlitePool, id: i64, count: u32, body: &Value) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO model_builds (id, name, base_model, example_count, sent) \
@@ -250,7 +237,6 @@ async fn insert(pool: &SqlitePool, id: i64, count: u32, body: &Value) -> Result<
     Ok(())
 }
 
-/// Starts the `Build` job for a new `zeni-<id>` model.
 pub async fn start(state: &AppState) -> Result<JobStatus, AppError> {
     start_with(state, Ollama::at).await
 }
@@ -269,7 +255,6 @@ async fn start_with<C: OllamaClient>(
         label.clone(),
         |ctx| async move {
             let mut result = ollama.create(&body, &ctx).await;
-            // The row exists only once Ollama reported success; a cancel leaves none.
             if result.is_ok() && !ctx.cancelled() {
                 result = insert(&pool, id, count, &body).await;
             }
@@ -284,10 +269,8 @@ async fn start_with<C: OllamaClient>(
     )
 }
 
-/// Makes this build the one the categorize run uses.
 pub async fn activate(state: &AppState, request: BuildRequest) -> Result<(), AppError> {
     let mut tx = security::pool(state)?.begin().await?;
-    // Two statements: the one-active index is checked row by row.
     sqlx::query("UPDATE model_builds SET active = 0 WHERE active = 1 AND id <> ?")
         .bind(request.id)
         .execute(&mut *tx)
@@ -303,7 +286,6 @@ pub async fn activate(state: &AppState, request: BuildRequest) -> Result<(), App
     Ok(())
 }
 
-/// Deletes the build here and its model in Ollama.
 pub async fn delete(state: &AppState, request: BuildRequest) -> Result<(), AppError> {
     delete_with(state, request, Ollama::at).await
 }
@@ -340,7 +322,6 @@ mod tests {
     use crate::testkit::{FakeOllama, TestDb, missing_db, run};
     use crate::types::Cents;
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -351,7 +332,6 @@ mod tests {
     }
 
     impl Fixture {
-        /// A reviewed row set by the user in `category`.
         fn reviewed(&self, id: i64, date: &str, description: &str, category: &str) {
             self.row()
                 .id(id)
@@ -431,7 +411,6 @@ mod tests {
         assert!(f.picked(5).is_empty());
         f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
         f.reviewed(2, "2026-10-02", "FRESH MART", "Groceries");
-        // Same date: the higher raw id is newer.
         f.reviewed(3, "2026-10-03", "Fresh Mart", "Groceries");
         f.reviewed(4, "2026-10-03", "Fresh Mart", "Groceries");
         f.reviewed(5, "2026-10-01", "Paycheck", "Paycheck");
@@ -448,7 +427,6 @@ mod tests {
             ["Fresh Mart", "Corner Shop", "Fresh Mart", "FRESH MART"]
         );
         assert_eq!(groceries(1), ["Fresh Mart"]);
-        // Only the two categories with reviewed rows get examples.
         let categories: HashSet<String> = f.picked(5).into_iter().map(|(_, c)| c).collect();
         assert_eq!(
             categories,
@@ -460,7 +438,6 @@ mod tests {
     fn examples_include_nickname_set_and_reviewed_model_rows_only() {
         let f = fixture("sources");
         f.reviewed(1, "2026-10-01", "Mart #1", "Groceries");
-        // A model guess counts only once reviewed.
         for (id, reviewed) in [(2, 0), (3, 1)] {
             f.row()
                 .id(id)
@@ -478,7 +455,6 @@ mod tests {
             .execute(&f.pool()))
             .unwrap();
         }
-        // A nickname with a default sets row 4; its key is the nickname, shared with row 1's.
         f.row()
             .id(4)
             .date("2026-10-06")
@@ -583,7 +559,6 @@ mod tests {
 
         let started = run(start_with(&f.state, fake.connect())).unwrap();
         assert_eq!(started.running.unwrap().label, "Build zeni-1");
-        // One job at a time: the create reply is held until the second start is refused.
         assert!(matches!(
             run(start_with(&f.state, fake.connect())),
             Err(AppError::Busy(_))
@@ -632,7 +607,6 @@ mod tests {
         assert_eq!(serde_json::from_str::<Value>(&stored).unwrap(), body);
     }
 
-    /// 22 categories of `per` examples costing `cost` each, in category order.
     fn candidates(names: &[String], per: usize, cost: u64) -> Vec<(&str, u64)> {
         names
             .iter()
@@ -646,12 +620,10 @@ mod tests {
 
     #[test]
     fn fit_matches_the_prd_example() {
-        // 1,800 characters is 600 tokens plus 4; B = 4096 - 604 - 500 = 2,992.
         let system = "x".repeat(1800);
         let names = names();
         let chosen = fit(&candidates(&names, 20, 100), 4096, &system);
         assert_eq!(chosen.len(), 29);
-        // Round 1 is every category's first; round 2 stops after the 7th category's second.
         let ranks: Vec<(usize, usize)> = chosen.iter().map(|i| (i / 20, i % 20)).collect();
         assert!((0..22).all(|c| ranks.contains(&(c, 0))));
         assert_eq!(ranks.iter().filter(|(_, rank)| *rank == 1).count(), 7);
@@ -666,7 +638,6 @@ mod tests {
         let chosen = fit(&candidates(&names, 20, 200), 4096, &system);
         assert_eq!(chosen, (0..22).map(|c| c * 20).collect::<Vec<_>>());
         assert!(fit(&[], 4096, &system).is_empty());
-        // Everything fits a large window.
         assert_eq!(
             fit(&candidates(&names, 20, 100), 100_000, &system).len(),
             440
@@ -678,28 +649,23 @@ mod tests {
         assert_eq!(message_cost(""), 4);
         assert_eq!(message_cost("abc"), 5);
         assert_eq!(message_cost("abcd"), 6);
-        // Characters, not bytes.
         assert_eq!(message_cost("ééé"), 5);
     }
 
     #[test]
     fn fit_rounds_the_mean_example_cost_up() {
-        // Mean 31/3 rounds up to 11: B = 87 - 4 - 55 = 28, so a's second example (total 31) doesn't fit
-        // (rounding down would give B = 33 and take it).
         let chosen = fit(&[("a", 10), ("a", 10), ("b", 11)], 87, "");
         assert_eq!(chosen, [0, 2]);
     }
 
     #[test]
     fn fit_stops_at_the_first_overflow_instead_of_skipping_it() {
-        // A = ceil(53/4) = 14, B = 100 - 4 - 70 = 26: a's 50 overflows, so b's later 1 isn't taken.
         let chosen = fit(&[("a", 1), ("a", 50), ("b", 1), ("b", 1)], 100, "");
         assert_eq!(chosen, [0, 2]);
     }
 
     #[test]
     fn fit_takes_an_example_that_lands_exactly_on_the_budget() {
-        // A = 10, B = 84 - 4 - 50 = 30: round 1 is 20, a's second makes exactly 30.
         let chosen = fit(&[("a", 10), ("a", 10), ("b", 10)], 84, "");
         assert_eq!(chosen, [0, 1, 2]);
     }
@@ -726,7 +692,6 @@ mod tests {
         ));
     }
 
-    /// Two categories of two reviewed rows, under a window too small for more than round 1.
     fn trimmed(name: &str) -> Fixture {
         let f = fixture(name);
         f.exec("INSERT INTO app_meta (key, value) VALUES ('ollama_base_model', 'phi4-mini')");
@@ -819,7 +784,6 @@ mod tests {
         let builds = f.builds();
         assert!(builds.iter().all(|b| b.out_of_date));
         assert_eq!(active(&f), [2]);
-        // Newest first.
         assert_eq!(builds.iter().map(|b| b.id).collect::<Vec<_>>(), [2, 1]);
     }
 

@@ -16,11 +16,9 @@ const initialQuery: TransactionQuery = {
   pageSize: PAGE_SIZE,
 };
 
-/** The Transactions page's data: filters, sort and paging, and the page of rows they ask for. */
 export function useTransactions() {
   const [query, setQuery] = useState(initialQuery);
   const [searchText, setSearchText] = useState("");
-  // What the user typed; a backwards range stays here with an error and never reaches the query.
   const [range, setRange] = useState({ from: "", to: "" });
   const backwards = Boolean(range.from && range.to && range.from > range.to);
   const transactions = useQuery({
@@ -29,7 +27,6 @@ export function useTransactions() {
     placeholderData: keepPreviousData,
   });
 
-  // Every filter change starts again from the first page.
   const filter = (change: Partial<TransactionQuery>) => setQuery((q) => ({ ...q, ...change, page: 0 }));
 
   useEffect(() => {
@@ -72,8 +69,6 @@ export function useTransactions() {
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const noData = data?.total === 0 && !filtered;
 
-  // A revert can shrink the total below the current page; step back to the last page that exists.
-  // Set during render, not in an effect. The new page is in range, so this runs once.
   if (data && !transactions.isPlaceholderData && query.page >= pageCount) {
     setQuery((q) => ({ ...q, page: pageCount - 1 }));
   }

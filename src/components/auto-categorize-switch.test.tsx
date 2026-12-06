@@ -13,7 +13,6 @@ test("turns auto-categorize off once while busy and keeps the saved value", asyn
   fireEvent.click(toggle());
   await waitFor(() => expect(toggle().getAttribute("aria-disabled")).toBe("true"));
   expect(toggle().getAttribute("aria-checked")).toBe("false");
-  // A repeat press while busy does nothing: the switch stays off.
   fireEvent.click(toggle());
   expect(toggle().getAttribute("aria-checked")).toBe("false");
 

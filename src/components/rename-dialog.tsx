@@ -22,9 +22,6 @@ import type { RenameDialogProps } from "@/types/ui";
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-// "What's its nickname?": names a transaction with a rule that starts as an exact match on its description.
-// On a row that already has a nickname, keeping the rule and typing a name no other nickname has renames that
-// nickname; typing another nickname's name, or changing the rule, adds the rule as on any other row.
 export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus }: RenameDialogProps) {
   const queryClient = useQueryClient();
   const current = transaction.nickname;
@@ -34,27 +31,22 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
   const [expanded, setExpanded] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const nicknames = useQuery(nicknamesQuery);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = nicknames.error ?? retriedError;
   const nameInput = useRef<HTMLInputElement>(null);
   const ruleChanged = rule.mode !== initialRule.mode || rule.field !== initialRule.field || rule.pattern !== initialRule.pattern;
   const currentNickname = current ? nicknames.data?.find((nickname) => sameName(nickname.name, current)) : undefined;
-  // Another nickname with the typed name: the rule is added to it.
   const existing = name.trim()
     ? nicknames.data?.find((nickname) => sameName(nickname.name, name) && !(current && sameName(nickname.name, current)))
     : undefined;
   const keepsRule = Boolean(current) && !ruleChanged;
   const renaming = keepsRule && !existing;
-  // The nickname this save lands on, whose default category the picker starts from until the user picks one.
   const named = name.trim() ? nicknames.data?.find((nickname) => sameName(nickname.name, name)) : undefined;
   const target = named ?? (renaming ? currentNickname : undefined);
   const [picked, setPicked] = useState<{ id: number | null } | null>(null);
   const defaultCategoryId = picked ? picked.id : (target?.defaultCategoryId ?? null);
   const selectId = useId();
   const hintId = useId();
-  // Whether a rename or an add is meant depends on the list, and so does the default to keep, so Save waits for
-  // it unless the user picked a default themselves.
   const waitingForList = !nicknames.data && (keepsRule || !picked);
   const save = useMutation({
     mutationFn: (send: () => Promise<Nickname>) => send(),
@@ -62,7 +54,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
       invalidate(queryClient, "nickname");
       onOpenChange(false);
     },
-    // The pattern field may be inside the closed expander.
     onError: (error) => errorField(error) === "pattern" && setExpanded(true),
   });
   const field = errorField(save.error);
@@ -73,13 +64,11 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
   function submit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending || waitingForList) return;
-    // The request omits a null default, which clears it.
     const sent = defaultCategoryId ?? undefined;
     if (!renaming) return save.mutate(() => saveNicknameRule({ name, rule, defaultCategoryId: sent }));
     if (current && sameName(name, current) && defaultCategoryId === (currentNickname?.defaultCategoryId ?? null)) {
       return onOpenChange(false);
     }
-    // Never fall back to adding a rule here: that would leave the row showing the old nickname.
     if (!currentNickname) return save.mutate(() => Promise.reject({ kind: "NotFound", message: "That nickname no longer exists." }));
     const { id, enabled, staleExempt } = currentNickname;
     save.mutate(() => updateNickname({ id, name, enabled, staleExempt, defaultCategoryId: sent }));
@@ -90,7 +79,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
     setRetriedError(nicknames.error);
     const result = await nicknames.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success.
     if (result.isSuccess) nameInput.current?.focus();
   }
 
@@ -121,7 +109,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
                 setName(event.target.value);
               }}
             />
-            {/* Live regions stay mounted so their text changes are announced. */}
             <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
               {existing && `Adds this rule to ${existing.name}.`}
             </p>
@@ -144,7 +131,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
               />
             </CollapsibleContent>
           </Collapsible>
-          {/* The closed expander unmounts the fields and their count, so the prefilled rule's count shows here instead. */}
           {!expanded && <RuleMatchCount rule={rule} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor={selectId}>Default category</Label>
@@ -167,7 +153,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
           </p>
           {waitingForList && listError && (
             <div className="flex flex-col items-start gap-3">
-              {/* A new key remounts the alert, so a repeat failure is announced again. */}
               <CommandErrorAlert
                 key={nicknames.errorUpdatedAt}
                 title="Couldn't load your nicknames"

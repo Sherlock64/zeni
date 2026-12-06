@@ -53,19 +53,15 @@ const renderPage = () =>
       <ReviewPage />
     </main>,
   ).client;
-// The ids still waiting for review in the backend.
 const unreviewed = () => (backend.get("review_groups") as ReviewGroup[]).flatMap((g) => g.rows.map((r) => r.id));
-// A row's category and note as saved.
 const savedRow = (id: number) => (backend.get("list_transactions") as TransactionPage).rows.find((r) => r.id === id);
 const rowsSaved = (...rows: Transaction[]) => backend.set("list_transactions", { rows, total: rows.length });
 
 const group = (name: string) => screen.getByRole("region", { name });
-// ArrowDown opens both a row's stand-in control (which swaps in the real select) and a real select.
 const pickIn = async (name: string, option: string) => {
   fireEvent.keyDown(await screen.findByLabelText(name), { key: "ArrowDown" });
   fireEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: option }));
 };
-// A group a categorize run added since the page loaded; the page drops changed rows from what it has, so it never shows.
 const lateGroup: ReviewGroup = { categoryId: 6, category: "Gas and fuel", rows: [row(93, "SHELL FUEL 0193", 6, { category: "Gas and fuel" })] };
 const expectNotRefetched = () => expect(screen.queryByRole("region", { name: /^Gas and fuel/ })).toBeNull();
 
@@ -81,7 +77,6 @@ test("shows each group open with its rows: date, nickname or description, amount
   const rows = within(grocery).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(2);
   rows.forEach((tr, i) => {
-    // The first cell is the row's checkbox; the description cell also holds Select all like this.
     const [, date, description] = within(tr).getAllByRole("cell");
     expect(date.textContent).toBe(expected[i][0]);
     expect(within(tr).getByText(expected[i][2])).toBeTruthy();
@@ -276,7 +271,6 @@ test("a group shows 25 rows; Show 25 more keeps focus on the button while rows a
 const twenty = (rows = 60) =>
   Array.from({ length: 20 }, (_, i) => ({ categoryId: 100 + i, category: `Category ${100 + i}`, rows: many(rows, 10000 + i * rows, 100 + i, `SHOP ${i}`) }));
 
-// Queues animation frames so a test runs them one at a time.
 function stubFrames() {
   const frames = new Map<number, FrameRequestCallback>();
   let next = 0;
@@ -304,7 +298,6 @@ test("stays fast with 1,200 rows in 20 groups: no selects mount until a row's co
   stubFrames();
   backend.set("review_groups", twenty());
   renderPage();
-  // Frames are held, so only the first batch draws: 75 rows out of 1,200, none with a Radix Select yet.
   await screen.findByRole("region", { name: "Category 100 (60)" });
   expect(groupRegions()).toHaveLength(3);
   expect(screen.getAllByRole("combobox")).toHaveLength(3 * 25);
@@ -315,14 +308,12 @@ test("stays fast with 1,200 rows in 20 groups: no selects mount until a row's co
   control.focus();
   fireEvent.keyDown(control, { key: "ArrowDown" });
   const listbox = await screen.findByRole("listbox");
-  // An open Radix Select hides the rest of the page from the accessibility tree.
   const opened = screen.getByRole("combobox", { hidden: true, name: "Category for SHOP 0 1" });
   expect(opened.tagName).toBe("BUTTON");
   expect(opened.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getAllByRole("combobox", { hidden: true, expanded: true })).toHaveLength(1);
   await waitFor(() => expect(listbox.contains(document.activeElement)).toBe(true));
 
-  // Escape closes the list and returns focus to the row's select.
   fireEvent.keyDown(listbox, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Category for SHOP 0 1" })));
@@ -330,7 +321,6 @@ test("stays fast with 1,200 rows in 20 groups: no selects mount until a row's co
 
 test("the first groups paint at once and the rest arrive in later frames, with skeletons and a loading status until then", async () => {
   const frames = stubFrames();
-  // Two rows a group keep the draw cheap; the batching doesn't depend on row count.
   backend.set("review_groups", twenty(2));
   renderPage();
   await screen.findByRole("region", { name: "Category 100 (2)" });
@@ -343,7 +333,6 @@ test("the first groups paint at once and the rest arrive in later frames, with s
   expect(groupRegions()).toHaveLength(6);
   expect(groupSkeletons()).toHaveLength(14);
 
-  // Selection works from the data, so rows in groups not drawn yet count; its message takes precedence.
   fireEvent.click(screen.getByRole("button", { name: "Select all like this (SHOP 0 1)" }));
   expect(screen.getByText("1 selected")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("1 selected.");
@@ -379,7 +368,6 @@ test("when the categories fail to load, a row's control stays put and focused, a
   const control = screen.getByRole("combobox", { name: "Category for Pizza night" });
   control.focus();
   fireEvent.click(control);
-  // Let the second load fail and its error show before checking that no list opened.
   await settle();
   expect(within(await screen.findByRole("alert")).getByText("Couldn't load categories")).toBeTruthy();
   expect(screen.queryByRole("listbox")).toBeNull();
@@ -401,7 +389,6 @@ test("Select all selects the whole group, including rows not shown yet, and the 
   rowsSaved(...rows);
   renderPage();
   const region = await screen.findByRole("region", { name: "Groceries (30)" });
-  // One row went elsewhere since the page loaded: the backend's count, not the selection size, goes in the status.
   backend.set("review_groups", [{ categoryId: 4, category: "Groceries", rows: rows.slice(1) }, dining, lateGroup]);
   rowsSaved(...rows.slice(1));
   expect(screen.queryByText(/selected$/)).toBeNull();
@@ -450,7 +437,6 @@ test("Select all like this is hidden at rest, reachable by keyboard and shown wh
   backend.set("review_groups", [groceries, dining]);
   renderPage();
   const button = await screen.findByRole("button", { name: "Select all like this (Pizza night)" });
-  // Visibility comes from CSS that jsdom doesn't apply, so check the reveal classes.
   expect(button.className.split(" ")).toEqual(
     expect.arrayContaining(["opacity-0", "group-hover/row:opacity-100", "group-focus-within/row:opacity-100", "focus-visible:opacity-100"]),
   );
@@ -570,7 +556,6 @@ test("a selected row that a refetch drops is no longer counted or sent", async (
   fireEvent.click(await screen.findByRole("checkbox", { name: "Select Pizza night" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Select FRESH MART #12" }));
   expect(screen.getByText("2 selected")).toBeTruthy();
-  // Pizza night was reviewed elsewhere, as after a categorize run.
   backend.set("review_groups", [groceries]);
   await act(() => invalidate(client, "category"));
   expect(await screen.findByText("1 selected")).toBeTruthy();
@@ -592,7 +577,6 @@ test("the loading status clears once the last group draws, and a refetch that ad
 
   backend.set("review_groups", [...twenty(2), ...more]);
   await act(() => invalidate(client, "category"));
-  // The new groups still draw in a later frame, but the status stays clear.
   await waitFor(() => expect(groupSkeletons().length).toBeGreaterThan(0));
   expect(screen.getByRole("status").textContent).toBe("");
   while (frames.pending() > 0) frames.flush();

@@ -7,7 +7,6 @@ import { useUpdateStatus } from "@/hooks/use-update-status";
 import { dismissUpdate } from "@/lib/commands";
 import { UPDATE_STATUS_KEY } from "@/lib/query-keys";
 
-// In the unlocked app only. A failed status just hides the banner; the About card shows the error.
 export function UpdateBanner() {
   const queryClient = useQueryClient();
   const banner = useUpdateStatus().data?.banner;
@@ -15,14 +14,12 @@ export function UpdateBanner() {
     mutationFn: dismissUpdate,
     onSuccess: (status) => {
       queryClient.setQueryData(UPDATE_STATUS_KEY, status);
-      // The banner and its buttons are gone, so don't leave focus on nothing.
       document.querySelector<HTMLElement>("main h1")?.focus();
     },
   });
 
   return (
     <>
-      {/* Always mounted, so screen readers hear the banner appear even though focus lands after it. */}
       <p role="status" className="sr-only">
         {banner ? `Zeni ${banner.version} is available` : ""}
       </p>

@@ -39,7 +39,6 @@ export const csvSummary = {
   categorizeNotice: null,
 };
 
-// import_file answers for `?import=mapping|review|csv|mismatch`.
 export const importSteps: Record<string, unknown> = {
   mapping: {
     step: "needsMapping",
@@ -79,7 +78,6 @@ export const importSteps: Record<string, unknown> = {
 
 const backupFolder = "/home/user/.local/share/com.sherlock64.zeni/backups";
 
-// Fake command responses for snapshot.html, keyed by command name. Fake data only.
 export const fixtures: Record<string, unknown> = {
   app_info: {
     name: "Zeni",
@@ -117,7 +115,6 @@ export const fixtures: Record<string, unknown> = {
       categorizeNotice: null,
     },
   },
-  // The answer once an account is chosen; the fake fills in its id.
   choose_import_account: { step: "imported", data: csvSummary },
   list_imports: [
     {
@@ -219,7 +216,6 @@ const backups = [
   { fileName: "zeni-20261102-101500-safety.db", kind: "safety", createdAt: "2026-11-02 10:15:00", sizeBytes: 1622016 },
 ].map((file) => ({ ...file, path: `${backupFolder}/${file.fileName}` }));
 
-// `?dailyWarning=1` shows the failed daily backup warning. Read here because snapshot.ts only passes params to securityStatus.
 const backupSettings = {
   folder: backupFolder,
   isDefaultFolder: true,
@@ -241,7 +237,6 @@ Object.assign(fixtures, {
   undo_restore: null,
 });
 
-// Startup ready, up to date and nothing pending by default, so other snapshots don't change.
 const upToDate = { checksEnabled: true, checking: false, last: { date: "2026-11-15", result: { state: "upToDate" } }, banner: null };
 const newer = { version: "7.1.0", url: "https://github.com/Sherlock64/zeni/releases/tag/v7.1.0" };
 const notes = [
@@ -259,7 +254,6 @@ Object.assign(fixtures, {
   acknowledge_release_notes: null,
 });
 
-// Nicknames ordered by name: one stale, one disabled, one stale-exempt, one never matched.
 const nicknames = [
   { name: "Corner Coffee", matchCount: 9, lastMatched: "2026-10-31", rules: [{ mode: "exact", field: "description", pattern: "CORNER COFFEE ROASTERS", matchCount: 9, lastMatched: "2026-10-31" }] },
   { name: "Gym membership", matchCount: 4, lastMatched: "2026-05-02", stale: true, rules: [{ mode: "contains", field: "description", pattern: "ironworks gym", matchCount: 4, lastMatched: "2026-05-02" }] },
@@ -297,7 +291,6 @@ Object.assign(fixtures, {
   set_nickname_stale_days: { staleDays: 90 },
 });
 
-// The 22 starter categories, with fake row counts; the nicknames above default to Housing, Utilities, Subscriptions and Paycheck.
 const starterCategories: [string, string, string, number][] = [
   ["Housing", "spending", "Rent or mortgage, HOA fees, renter's or home insurance", 3],
   ["Utilities", "spending", "Electricity, gas, water, sewer and trash", 3],
@@ -334,7 +327,6 @@ const categories = starterCategories.map(([name, kind, description, rowCount], i
 
 const transactionRows = (fixtures.list_transactions as { rows: { id: number }[] }).rows;
 const row = (id: number) => transactionRows.find((r) => r.id === id);
-// The model's unreviewed answers, grouped in category sort order, newest first.
 const reviewGroups = [
   {
     categoryId: 4,
@@ -342,7 +334,6 @@ const reviewGroups = [
     rows: [
       row(99),
       { id: 60, importId: 1, accountId: 2, accountName: "Joint savings", postedDate: "2026-10-12", amountCents: -5630, description: "FRESH MART #12", memo: null, transactionType: null, runningBalanceCents: null, nickname: null, categoryId: 4, category: "Groceries", setBy: "model", reviewed: false, note: null },
-      // Enough older rows that the group shows "Show 25 more".
       ...Array.from({ length: 30 }, (_, i) => ({
         id: 300 - i,
         importId: 1,
@@ -427,7 +418,6 @@ Object.assign(fixtures, {
   },
 });
 
-// Alternative answers, picked with `?<param>=<value>` (snapshot.ts applies them over the fixtures above).
 export const variants: Record<string, Record<string, Record<string, unknown>>> = {
   categories: { empty: { list_categories: [] } },
   review: { empty: { review_groups: [], unreviewed_count: 0 } },
@@ -459,7 +449,6 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
         last: { kind: "categorizeNow", label: "Categorize now", cancelled: false, error: "Ollama isn't running on port 11434. Start it with `ollama serve`.", summary: { categorized: 12, couldntCategorize: 0, notReached: 30 } },
       },
     },
-    // With `?preview=trimmed` the active build is larger than the window, so the banner says so.
     timedOut: {
       job_status: {
         running: null,
@@ -482,7 +471,6 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
     newer: { update_status: { ...upToDate, last: { date: "2026-11-15", result: { state: "newer", ...newer } }, banner: newer } },
     failed: { update_status: { ...upToDate, last: { date: "2026-11-15", result: { state: "failed", reason: "Couldn't reach GitHub: connection timed out" } } } },
     never: { update_status: { ...upToDate, last: null } },
-    // Stays checking, so the poll keeps the spinner up.
     checking: { update_status: { ...upToDate, checking: true } },
     off: { update_status: { ...upToDate, checksEnabled: false } },
   },
@@ -492,11 +480,8 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
   },
 };
 
-// The backend returns the updated layout; the UI only refetches the list.
 fixtures.update_csv_layout = (fixtures.list_csv_layouts as unknown[])[0];
 
-// `?status=needsSetup|locked|unlocked` (default unlocked), `?reason=<LockReason>` (default keyringLocked),
-// `?undo=1` offers Undo restore when locked, `?keyringSaved=false` for the keyring-save failure in setup and status, `?codesLeft=<n>` (default 8).
 export function securityStatus(params: URLSearchParams) {
   const keyringSaved = params.get("keyringSaved") !== "false";
   switch (params.get("status")) {
@@ -509,7 +494,6 @@ export function securityStatus(params: URLSearchParams) {
   }
 }
 
-// The backend's message for each error kind used with `?fail=<command>:<kind>`; a `<command>:<kind>` key overrides the kind's for that command.
 export const errorMessages: Record<string, string> = {
   WrongPassword: "That master password is incorrect.",
   InvalidRecoveryCode: "That recovery code isn't valid or was already used.",
@@ -517,10 +501,8 @@ export const errorMessages: Record<string, string> = {
   NotFound: "No account with that id.",
   Crypto: "A stored value failed to decrypt.",
   Validation: "Choose a different column for each role.",
-  // The restore double failure (`?fail=restore_backup:Backup`).
   Backup: "Couldn't open the restored backup: Permission denied (os error 13). Putting your data back failed too, so your data is in the safety copy zeni-20261102-101500-safety.db in the backup folder.",
   "undo_restore:Backup": "That file is damaged, so it can't be restored. The restored data is still in place.",
-  // sqlx's text for a busy database, the kind `backup_settings` really returns besides Locked.
   "backup_settings:Database": "error returned from database: (code: 5) database is locked",
   Import: "Zeni only imports US dollar statements; this file is in EUR.",
   Busy: "Categorize now is running. Wait for it to finish or cancel it.",

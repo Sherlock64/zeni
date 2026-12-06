@@ -1,11 +1,8 @@
-//! Review of model answers: groups by category, the unreviewed count and marking reviewed.
-
 use crate::types::{
     AppError, AppState, LedgerFilter, LedgerOrder, MarkReviewedRequest, ReviewGroup, SetByFilter,
 };
 use crate::{ledger, security};
 
-/// Unreviewed model answers in every account, as `transactions::list` scopes.
 fn unreviewed() -> LedgerFilter {
     LedgerFilter {
         set_by: Some(SetByFilter::Model),
@@ -14,7 +11,6 @@ fn unreviewed() -> LedgerFilter {
     }
 }
 
-/// Unreviewed model answers by category sort order, rows newest first.
 pub async fn groups(state: &AppState) -> Result<Vec<ReviewGroup>, AppError> {
     let mut conn = security::pool(state)?.acquire().await?;
     let rows = ledger::rows(
@@ -27,7 +23,6 @@ pub async fn groups(state: &AppState) -> Result<Vec<ReviewGroup>, AppError> {
     let mut groups: Vec<ReviewGroup> = Vec::new();
     for row in rows {
         let row = row.transaction;
-        // A model answer always names an existing category, so both are present.
         let category_id = row.category_id.unwrap_or_default();
         match groups.last_mut() {
             Some(group) if group.category_id == category_id => group.rows.push(row),
@@ -46,13 +41,11 @@ pub async fn unreviewed_count(state: &AppState) -> Result<u32, AppError> {
     ledger::count(&mut conn, &unreviewed()).await
 }
 
-/// Marks the rows that are still effectively set by the model as reviewed.
 pub async fn mark_reviewed(state: &AppState, request: MarkReviewedRequest) -> Result<(), AppError> {
     let mut conn = security::pool(state)?.acquire().await?;
     if request.transaction_ids.is_empty() {
         return Ok(());
     }
-    // One JSON array bind, so any number of ids fits under SQLite's parameter limit.
     let ids = serde_json::to_string(&request.transaction_ids)?;
     sqlx::query(
         "UPDATE transaction_categories SET model_reviewed = 1, updated_at = CURRENT_TIMESTAMP \
@@ -75,7 +68,6 @@ mod tests {
     use crate::types::Cents;
     use crate::types::SetBy;
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -85,9 +77,6 @@ mod tests {
         }
     }
 
-    /// Rows 1-6 in the first account; the second account is empty.
-    /// Model answers: 1 and 3 Dining out (5), 2 Groceries (4), 4 reviewed.
-    /// Row 5 is set by the user and row 6 by a nickname, both over a model answer.
     fn fixture(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
         f.account("Other");

@@ -93,7 +93,6 @@ export function CategoriesPage() {
   const queryClient = useQueryClient();
   const lockId = useId();
   const categories = useQuery(categoriesQuery);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = categories.error ?? retriedError;
   const job = useJobStatus();
@@ -102,7 +101,6 @@ export function CategoriesPage() {
   const [editing, setEditing] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // The button that opened the edit form or the delete dialog.
   const opener = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -150,7 +148,6 @@ export function CategoriesPage() {
   }
 
   function doneEditing() {
-    // After an add there's no opener to go back to; focus stays on the form.
     if (editing && opener.current?.isConnected) opener.current.focus();
     setEditing(null);
   }
@@ -163,7 +160,6 @@ export function CategoriesPage() {
 
   function returnFocus(event: Event) {
     event.preventDefault();
-    // A deleted category's button is gone, so fall back to the page heading.
     if (opener.current?.isConnected) opener.current.focus();
     else document.querySelector<HTMLElement>("main h1")?.focus();
   }
@@ -173,7 +169,6 @@ export function CategoriesPage() {
     setRetriedError(categories.error);
     const result = await categories.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the page heading.
     if (result.isSuccess) document.querySelector<HTMLElement>("main h1")?.focus();
   }
 
@@ -181,7 +176,6 @@ export function CategoriesPage() {
     if (listError) {
       return (
         <div className="flex flex-col items-start gap-3">
-          {/* A new key remounts the alert, so a repeat failure is announced again. */}
           <CommandErrorAlert key={categories.errorUpdatedAt} title="Couldn't load categories" error={listError} />
           <Button variant="outline" onClick={retry} aria-disabled={categories.isFetching}>
             {categories.isFetching ? "Trying again…" : "Try again"}
@@ -243,7 +237,6 @@ export function CategoriesPage() {
 
   return (
     <Page title="Categories" description="The list every transaction's category comes from.">
-      {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
         {listError ? (categories.isFetching ? "Retrying…" : "") : categories.isPending ? "Loading categories…" : ""}
       </p>
@@ -258,7 +251,6 @@ export function CategoriesPage() {
           error={reorder.error}
           nextStep="The order was put back."
           onDismiss={() => {
-            // The dismiss button unmounts, so keep keyboard focus on the list it was about.
             listRef.current?.focus();
             reorder.reset();
           }}

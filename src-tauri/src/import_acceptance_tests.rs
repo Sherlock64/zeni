@@ -1,5 +1,3 @@
-//! V3 and V3.1 acceptance tests over the fixture files (expected values: `tests/fixtures/README.md`).
-
 use std::path::{Path, PathBuf};
 
 use crate::testkit::{TestDb, fixture_checking, fixture_path, fixture_savings, run};
@@ -11,7 +9,6 @@ use crate::types::{
 };
 use crate::{csv_layouts, imports, ofx, security, transactions};
 
-/// Every `raw_transactions` column, in table order.
 type RawRow = (
     i64,
     i64,
@@ -27,10 +24,8 @@ type RawRow = (
     Option<String>,
 );
 
-/// (posted_date, amount_cents, description, memo, transaction_type)
 type Shown = (String, i64, String, Option<String>, Option<String>);
 
-/// The kit's database, with the acceptance helpers.
 struct Db(TestDb);
 
 impl std::ops::Deref for Db {
@@ -40,13 +35,10 @@ impl std::ops::Deref for Db {
     }
 }
 
-/// A fresh database with one account.
 fn database(name: &str) -> Db {
     Db(TestDb::new(name))
 }
 
-/// An unlocked database with the fixtures' checking (id 1) and savings (id 2) accounts, so
-/// OFX/QFX files match their own account.
 fn fixture_accounts(name: &str) -> Db {
     let db = Db(TestDb::unlocked_with(name, fixture_checking()));
     assert_eq!(db.add_account(fixture_savings()), 2);
@@ -80,7 +72,6 @@ fn import_error(result: Result<ImportStep, AppError>) -> String {
     }
 }
 
-/// The fixtures README's bank layout (also the samples' CSV layout).
 fn bank_mapping() -> CsvMapping {
     CsvMapping {
         date_format: DateFormat::MmDdYyyy,
@@ -129,7 +120,6 @@ fn overlap_mapping() -> CsvMapping {
     }
 }
 
-/// (added, duplicates, not posted, review skipped, file balance check)
 fn csv_counts(summary: &ImportSummary) -> (u32, u32, u32, u32, FileBalanceCheck) {
     (
         summary.added,
@@ -141,7 +131,6 @@ fn csv_counts(summary: &ImportSummary) -> (u32, u32, u32, u32, FileBalanceCheck)
 }
 
 impl Db {
-    /// Imports the file at `path` with checking (account 1) picked.
     fn step_at(&self, path: &Path) -> Result<ImportStep, AppError> {
         run(imports::import_path(&self.state, path, Some(1)))
     }
@@ -168,7 +157,6 @@ impl Db {
         ))
     }
 
-    /// Imports a CSV whose header is new: it needs a mapping, then saving the layout imports it.
     fn import_mapped_at(&self, path: &Path, name: &str, mapping: CsvMapping) -> ImportSummary {
         assert!(matches!(
             self.step_at(path).unwrap(),
@@ -211,7 +199,6 @@ impl Db {
         run(sqlx::query_scalar(sql).fetch_one(&self.pool())).unwrap()
     }
 
-    /// Every transaction as `transactions::list` shows it, sorted.
     fn shown(&self) -> Vec<Shown> {
         let page = run(transactions::list(
             &self.state,
@@ -250,7 +237,6 @@ impl Db {
     }
 }
 
-/// The fixtures' parsed rows, deduplicated by FITID, as `transactions::list` should show them.
 fn expected(files: &[&str]) -> Vec<Shown> {
     let mut seen = std::collections::HashSet::new();
     let mut rows: Vec<Shown> = files
@@ -285,18 +271,15 @@ fn outcome(summary: &ImportSummary) -> (u32, u32, BalanceCheck, Option<i64>, Opt
     )
 }
 
-/// AC1, AC3, AC4, AC5, AC6, AC7, AC8, AC10 in the README's import order, plus AC2 on top.
 #[test]
 fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
     let db = database("sequence");
     use BalanceCheck::*;
 
-    // AC1, AC5, AC8: SGML QFX is the baseline.
     let sgml = db.import_ok("checking-sgml.qfx");
     assert_eq!(sgml.format, ImportFormat::Qfx);
     assert_eq!(sgml.file_name, "checking-sgml.qfx");
     assert_eq!(outcome(&sgml), (8, 0, Baseline, Some(245000), None));
-    // AC3: same QFX again adds nothing and matches the first import's balance.
     let sgml_again = db.import_ok("checking-sgml.qfx");
     assert_eq!(
         outcome(&sgml_again),
@@ -304,11 +287,9 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
     );
     assert_eq!(db.shown(), expected(&["checking-sgml.qfx"]));
 
-    // AC1, AC5, AC8: XML OFX passes the balance check.
     let xml = db.import_ok("checking-xml.ofx");
     assert_eq!(xml.format, ImportFormat::Ofx);
     assert_eq!(outcome(&xml), (8, 0, Passed, Some(396053), Some(396053)));
-    // AC3: same OFX again.
     let xml_again = db.import_ok("checking-xml.ofx");
     assert_eq!(xml_again.added, 0);
     assert_eq!(xml_again.duplicates, 8);
@@ -317,14 +298,12 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
         expected(&["checking-sgml.qfx", "checking-xml.ofx"])
     );
 
-    // AC4, AC5, AC8: only the 5 new overlap rows are added.
     let overlap = db.import_ok("checking-overlap.ofx");
     assert_eq!(
         outcome(&overlap),
         (5, 4, Passed, Some(244414), Some(244414))
     );
 
-    // AC8: broken balance is 7 cents off.
     let broken = db.import_ok("checking-broken-balance.ofx");
     assert_eq!(
         outcome(&broken),
@@ -340,7 +319,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
     assert_eq!(db.shown(), expected(&all));
     assert_eq!(db.shown().len(), 25);
 
-    // AC2: CAD is rejected and nothing is recorded.
     let before = db.raw_rows();
     let imports_before = db.scalar("SELECT COUNT(*) FROM imports");
     match db.import("checking-cad.ofx") {
@@ -353,7 +331,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
     assert_eq!(db.scalar("SELECT COUNT(*) FROM imports"), imports_before);
     assert_eq!(db.raw_rows(), before);
 
-    // AC5: history, newest first, with the stored row counts and checks.
     let history = run(imports::list(&db.state)).unwrap();
     let summary: Vec<_> = history
         .iter()
@@ -379,7 +356,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
         ]
     );
 
-    // AC10: every amount is stored as an integer.
     assert_eq!(
         db.scalar("SELECT COUNT(*) FROM raw_transactions WHERE typeof(amount_cents) <> 'integer'"),
         0
@@ -392,7 +368,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
         0
     );
 
-    // AC6, AC7: reverting the XML import removes exactly its rows; every other row is untouched.
     run(imports::revert(
         &db.state,
         RevertImportRequest {
@@ -406,12 +381,10 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
         .collect();
     assert_eq!(kept.len(), 17);
     assert_eq!(db.raw_rows(), kept);
-    // The 4 overlap rows shared with the XML file were stored by the XML import, so they go too.
     let xml_rows = expected(&["checking-xml.ofx"]);
     let mut remaining = expected(&all);
     remaining.retain(|row| !xml_rows.contains(row));
     assert_eq!(db.shown(), remaining);
-    // Later imports keep their stored balance check results.
     let after: Vec<_> = run(imports::list(&db.state))
         .unwrap()
         .iter()
@@ -431,7 +404,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
         .collect();
     assert_eq!(after, kept_checks);
 
-    // AC7: the trigger blocks any UPDATE of a raw row.
     let error = run(sqlx::query("UPDATE raw_transactions SET amount_cents = 0")
         .execute(&security::pool(&db.state).unwrap()))
     .unwrap_err();
@@ -443,7 +415,6 @@ fn fixture_sequence_imports_dedupes_checks_balances_and_reverts() {
     assert_eq!(db.raw_rows(), kept);
 }
 
-/// Rows without a FITID are matched only against earlier imports, never within the same file.
 #[test]
 fn no_fitid_rows_dedupe_only_against_earlier_imports() {
     let db = database("no-fitid");
@@ -460,7 +431,6 @@ fn no_fitid_rows_dedupe_only_against_earlier_imports() {
     assert_eq!(db.scalar("SELECT COUNT(*) FROM raw_transactions"), 3);
 }
 
-/// The manual-testing samples in `samples/` (see its README) stay importable and consecutive.
 #[test]
 fn samples_import_as_consecutive_months() {
     let db = fixture_accounts("samples");
@@ -485,13 +455,11 @@ fn samples_import_as_consecutive_months() {
     );
     assert_eq!(october.account_id, 1);
 
-    // The savings month goes into savings although checking is picked.
     let savings = month("savings-2026-08.ofx");
     assert_eq!(savings.account_id, 2);
     assert_eq!(outcome(&savings), (4, 0, Baseline, Some(220083), None));
 }
 
-/// AC10: the savings fixtures and sample carry the savings account's number (READMEs).
 #[test]
 fn savings_fixtures_read_their_account_ids() {
     for path in [
@@ -511,7 +479,6 @@ fn savings_fixtures_read_their_account_ids() {
     assert_eq!(ofx::account_id(&checking).as_deref(), Some("0000000000"));
 }
 
-/// AC10: the savings fixtures' expected results (tests/fixtures/README.md), beside checking.
 #[test]
 fn savings_fixtures_import_into_the_savings_account() {
     let db = fixture_accounts("savings");
@@ -537,7 +504,6 @@ fn savings_fixtures_import_into_the_savings_account() {
     assert_eq!(by_account, [(1, 8), (2, 6)]);
 }
 
-/// V3.1 AC1: an unknown header needs a mapping; once saved, a file with the same header imports straight away.
 #[test]
 fn unknown_csv_header_needs_a_mapping_once() {
     let db = database("csv-mapping");
@@ -554,7 +520,6 @@ fn unknown_csv_header_needs_a_mapping_once() {
     assert_eq!(needed.rows[0][4], "Pending");
     assert_eq!(db.scalar("SELECT COUNT(*) FROM imports"), 0);
 
-    // The draft preview reads the pending file.
     let preview = imports::preview_csv_mapping(&db.state, bank_mapping()).unwrap();
     assert_eq!(preview.len(), 5);
     assert_eq!(
@@ -574,7 +539,6 @@ fn unknown_csv_header_needs_a_mapping_once() {
         layouts[0].id
     );
 
-    // Same header, no mapping step.
     let second = db.import_ok("checking-bank-reimport.csv");
     assert_eq!((second.added, second.duplicates), (3, 2));
     assert_eq!(
@@ -583,7 +547,6 @@ fn unknown_csv_header_needs_a_mapping_once() {
     );
 }
 
-/// V3.1 AC2, AC3, AC4, AC6, AC10: the README's CSV steps 7-9 after the six OFX steps.
 #[test]
 fn csv_fixtures_follow_the_ofx_steps() {
     let db = database("csv-sequence");
@@ -598,7 +561,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
     }
     use BalanceCheck::*;
 
-    // Step 7: signed amounts, pending skipped, running balance feeds the V3 check.
     let bank = db.import_mapped("checking-bank.csv", "Bank", bank_mapping());
     assert_eq!(outcome(&bank), (6, 0, Passed, Some(630401), Some(630401)));
     assert_eq!(csv_counts(&bank), (6, 0, 1, 0, FileBalanceCheck::Passed));
@@ -610,7 +572,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
     .unwrap();
     let amounts: Vec<i64> = stored.iter().map(|row| row.2).collect();
     assert_eq!(amounts, [-3850, -425, -4500, 210000, -6000, -1234]);
-    // AC4: the pending Dec 1 row isn't stored.
     assert!(stored.iter().all(|row| row.1 != "2026-12-01"));
     let payroll: (
         String,
@@ -637,7 +598,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
         )
     );
 
-    // Step 8, AC3: the re-import adds only the new rows.
     let reimport = db.import_ok("checking-bank-reimport.csv");
     assert_eq!(
         outcome(&reimport),
@@ -648,7 +608,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
         (3, 2, 0, 0, FileBalanceCheck::Passed)
     );
 
-    // Step 9, AC2: debit/credit columns.
     let split = db.import_mapped("checking-split.csv", "Split", split_mapping());
     assert_eq!(outcome(&split), (4, 0, Passed, Some(844181), Some(844181)));
     assert_eq!(split.file_balance_check, FileBalanceCheck::Passed);
@@ -660,12 +619,10 @@ fn csv_fixtures_follow_the_ofx_steps() {
     .unwrap();
     assert_eq!(split_amounts, [-2310, 210000, -9120, -450]);
 
-    // AC3: the same file again adds nothing and matches its own earlier balance.
     let again = db.import_ok("checking-bank.csv");
     assert_eq!(outcome(&again), (0, 6, Passed, Some(630401), Some(630401)));
     assert_eq!(again.not_posted, 1);
 
-    // AC10: integer cents, and the trigger blocks any UPDATE of a raw row.
     assert_eq!(
         db.scalar(
             "SELECT COUNT(*) FROM raw_transactions WHERE typeof(amount_cents) <> 'integer' \
@@ -687,8 +644,6 @@ fn csv_fixtures_follow_the_ofx_steps() {
     assert_eq!(db.raw_rows(), before);
 }
 
-/// V3.1 AC5: a CSV overlapping an OFX import goes to review; "Yes" rows aren't stored, "No" rows are,
-/// and Cancel stores nothing.
 #[test]
 fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
     let db = database("csv-overlap");
@@ -748,16 +703,13 @@ fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
         .collect();
     assert_eq!(pairs, expected_pairs);
 
-    // Cancel stores nothing, but the layout stays saved.
     imports::cancel_import(&db.state);
     assert_eq!(db.scalar("SELECT COUNT(*) FROM imports"), 2);
     assert_eq!(db.raw_rows(), rows_before);
     assert!(matches!(db.commit(vec![]), Err(AppError::NotFound(_))));
 
-    // "Yes" to every pair: only the two non-suspects are stored.
     let second = review(db.step("checking-overlap-ofx.csv").unwrap());
     assert_eq!(second.pairs.len(), 3);
-    // Only suspect rows, each once; a rejected list keeps the review pending.
     for (skip, message) in [
         (vec![3], "Row 3 isn't a suspected duplicate in this review."),
         (vec![0, 0], "Row 0 is listed more than once."),
@@ -781,10 +733,8 @@ fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
         db.descriptions(skipped.import_id),
         ["Book Nook", "Gas N Go"]
     );
-    // The pending import is gone after a commit.
     assert!(matches!(db.commit(vec![]), Err(AppError::NotFound(_))));
 
-    // "Yes" to one pair, "No" to the others.
     run(imports::revert(
         &db.state,
         RevertImportRequest {
@@ -800,7 +750,6 @@ fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
         ["Water and Sewer", "Check 1002", "Book Nook", "Gas N Go"]
     );
 
-    // "No" to every pair: all five are stored.
     run(imports::revert(
         &db.state,
         RevertImportRequest {
@@ -813,7 +762,6 @@ fn csv_overlapping_ofx_is_reviewed_before_anything_is_stored() {
     assert_eq!((kept.added, kept.review_skipped), (5, 0));
 }
 
-/// V3.1 AC6: a broken running balance flags the import and still feeds the V3 check.
 #[test]
 fn broken_running_balance_flags_the_import() {
     let db = database("csv-broken-balance");
@@ -835,12 +783,10 @@ fn broken_running_balance_flags_the_import() {
     assert_eq!(record.balance_as_of.as_deref(), Some("2026-12-12"));
 }
 
-/// V3.1 AC7: a sub-cent amount or a bad date rejects the file and stores nothing.
 #[test]
 fn sub_cent_amounts_and_bad_dates_reject_the_file() {
     let db = database("csv-rejects");
     let sub_cent = "Line 3: Amount 0.00500 isn't a whole number of cents.";
-    // While mapping: nothing is saved and the file stays pending.
     assert!(matches!(
         db.step("checking-sub-cent.csv").unwrap(),
         ImportStep::NeedsMapping(_)
@@ -850,7 +796,6 @@ fn sub_cent_amounts_and_bad_dates_reject_the_file() {
     assert!(imports::preview_csv_mapping(&db.state, bank_mapping()).is_ok());
     imports::cancel_import(&db.state);
 
-    // With a saved layout: rejected straight away, pointing at the layout.
     db.import_mapped("checking-bank.csv", "Bank", bank_mapping());
     let rows = db.raw_rows();
     let hint = " If the saved layout is wrong, edit it in Settings > CSV layouts.";
@@ -866,7 +811,6 @@ fn sub_cent_amounts_and_bad_dates_reject_the_file() {
     assert_eq!(db.raw_rows(), rows);
 }
 
-/// V3.1 AC8: editing or deleting a layout changes no imported row or import record.
 #[test]
 fn editing_and_deleting_a_layout_keeps_imported_data() {
     let db = database("csv-layout-edit");
@@ -909,7 +853,6 @@ fn editing_and_deleting_a_layout_keeps_imported_data() {
         db.scalar("SELECT COUNT(*) FROM imports WHERE csv_layout_id IS NULL"),
         1
     );
-    // Without the layout, the header needs a mapping again.
     assert!(matches!(
         db.step("checking-bank.csv").unwrap(),
         ImportStep::NeedsMapping(_)

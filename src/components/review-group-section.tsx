@@ -27,7 +27,6 @@ export function ReviewGroupSection({
   const title = `${group.category} (${group.rows.length})`;
   const ids = group.rows.map((row) => row.id);
   const picked = ids.filter((id) => selected.has(id)).length;
-  // The checkbox draws mixed like checked, so the label says how many.
   const selectAll = picked > 0 && picked < ids.length ? `Select all (${picked} of ${ids.length} selected)` : "Select all";
   return (
     <Collapsible defaultOpen asChild>
@@ -54,7 +53,6 @@ export function ReviewGroupSection({
         <CollapsibleContent className="flex flex-col gap-3 px-4 pb-4">
           {changeError && <CommandErrorAlert title="Couldn't change the category" error={changeError} onDismiss={onDismissChange} />}
           {reviewError && <CommandErrorAlert title="Couldn't mark them reviewed" error={reviewError} onDismiss={onDismissReview} />}
-          {/* Fixed columns, so every group's columns line up; narrow windows drop Date and let Description wrap. */}
           <Table className="table-fixed">
             <TableHeader>
               <TableRow>

@@ -39,7 +39,6 @@
   --radius-xl: calc(var(--radius) * 1.4);
 }
 
-/* Zeni is dark-only; index.html sets class="dark" so shadcn dark: variants apply. */
 :root {
   color-scheme: dark;
   --radius: 0.625rem;

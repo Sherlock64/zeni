@@ -1,5 +1,3 @@
-//! The transaction list: sorting, date filtering, search and paging, read through the ledger.
-
 use crate::types::{
     AccountScope, AppError, AppState, CategoryFilter, LedgerFilter, LedgerOrder, LedgerPage,
     TransactionPage, TransactionQuery,
@@ -9,7 +7,6 @@ use crate::{ledger, security};
 const MAX_PAGE_SIZE: u32 = 200;
 const MAX_SEARCH_CHARS: usize = 200;
 
-/// One page of every account's raw transactions.
 pub async fn list(state: &AppState, query: TransactionQuery) -> Result<TransactionPage, AppError> {
     let filter = validate(&query)?;
     let mut conn = security::pool(state)?.acquire().await?;
@@ -64,7 +61,6 @@ fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
     })
 }
 
-/// Optional inclusive bounds: each a strict "YYYY-MM-DD" date, and `from` not after `to`.
 pub(crate) fn validate_range(from: Option<&str>, to: Option<&str>) -> Result<(), AppError> {
     for (field, value) in [("from", from), ("to", to)] {
         if value.is_some_and(|text| !is_date(text)) {
@@ -73,7 +69,6 @@ pub(crate) fn validate_range(from: Option<&str>, to: Option<&str>) -> Result<(),
             )));
         }
     }
-    // Same fixed-width form, so text order is date order.
     if let (Some(from), Some(to)) = (from, to)
         && from > to
     {
@@ -82,7 +77,6 @@ pub(crate) fn validate_range(from: Option<&str>, to: Option<&str>) -> Result<(),
     Ok(())
 }
 
-/// A real calendar date in strict "YYYY-MM-DD" form, year 0001 or later.
 pub(crate) fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     let shape = bytes.len() == 10
@@ -93,7 +87,6 @@ pub(crate) fn is_date(text: &str) -> bool {
     if !shape {
         return false;
     }
-    // All ASCII digits, so parsing cannot fail.
     let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().unwrap_or(0);
     let (year, month, day) = (number(0..4), number(5..7), number(8..10));
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
@@ -114,7 +107,6 @@ mod tests {
     use crate::types::{AccountKind, Cents};
     use crate::types::{SortDirection, TransactionSort};
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -124,7 +116,6 @@ mod tests {
         }
     }
 
-    /// (posted_date, amount_cents, raw_description, memo); ids follow this order, 1-based.
     const ROWS: [(&str, i64, &str, Option<&str>); 6] = [
         ("2026-10-01", -450, "Coffee Shop", None),
         ("2026-10-02", 250000, "PAYROLL", Some("october salary")),
@@ -181,8 +172,6 @@ mod tests {
         }
     }
 
-    /// Row 1: user Groceries (4) with a note; row 2: model Dining out (5), unreviewed;
-    /// row 3: nickname default Housing (1), with the user's note only.
     fn add_categories(f: &Fixture) {
         let pool = &security::pool(&f.state).unwrap();
         run(async {
@@ -207,7 +196,6 @@ mod tests {
     fn lists_one_page_of_the_ledger_with_its_total() {
         let f = fixture("smoke");
         add_categories(&f);
-        // Uncategorized rows 4, 6 and 5 by amount, largest first; the second page of two.
         let page = ids(&f, |q| {
             q.uncategorized = Some(true);
             (q.sort, q.direction) = (TransactionSort::Amount, SortDirection::Desc);
@@ -239,8 +227,6 @@ mod tests {
         );
     }
 
-    /// Account 1 "bravo" savings "Zed" (rows 1, 4); 2 "alpha" checking, no owner (rows 2, 5);
-    /// 3 "Charlie" checking "amy" (row 3). Dates ascend with row ids.
     fn three_accounts(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
         f.account("alpha");
@@ -288,7 +274,6 @@ mod tests {
         let f = three_accounts("account-sorts");
         use SortDirection::{Asc, Desc};
         use TransactionSort::{AccountName, Owner};
-        // Text ignores case; ties are newest first in both directions.
         for (sort, direction, expected) in [
             (AccountName, Asc, [5, 2, 4, 1, 3]),
             (AccountName, Desc, [3, 4, 1, 5, 2]),

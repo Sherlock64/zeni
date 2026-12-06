@@ -1,10 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { QueryChange } from "@/types/ui";
 
-// Hierarchical query keys: the leaf is the command name, and a key is also the prefix that invalidates
-// everything under it. Every view derived from the ledger (the rows and anything counted from them) goes
-// under LEDGER_KEY, so one change refreshes them all. Components never invalidate keys themselves: they
-// call invalidate(client, change).
 export const LEDGER_KEY = ["ledger"] as const;
 export const TRANSACTIONS_KEY = [...LEDGER_KEY, "list_transactions"] as const;
 export const CATEGORIES_KEY = [...LEDGER_KEY, "list_categories"] as const;
@@ -27,36 +23,25 @@ export const CSV_PREVIEW_KEY = ["preview_csv_mapping"] as const;
 export const NICKNAME_SETTINGS_KEY = ["nickname_settings"] as const;
 export const BACKUP_SETTINGS_KEY = ["backup_settings"] as const;
 export const BACKUPS_KEY = ["list_backups"] as const;
-// Outside OLLAMA_KEY: every save writes the answer here, so an "ollama" change must not re-read a stale copy.
 export const OLLAMA_SETTINGS_KEY = ["ollama_settings"] as const;
 export const JOB_STATUS_KEY = ["job_status"] as const;
 export const STARTUP_STATUS_KEY = ["startup_status"] as const;
 export const UPDATE_STATUS_KEY = ["update_status"] as const;
 export const RELEASE_NOTES_KEY = ["release_notes"] as const;
 
-// What each change makes stale. `null` means every query.
 const STALE: Record<QueryChange, readonly QueryKey[] | null> = {
-  // An account added or edited.
   accounts: [ACCOUNTS_KEY],
-  // Its imports and rows go with it, after a backup.
   accountDelete: [ACCOUNTS_KEY, LEDGER_KEY, IMPORTS_KEY, BACKUPS_KEY],
-  // A category's name, order or existence, or a row's category: rows, counts, review groups, nickname defaults.
   category: [LEDGER_KEY],
-  // Nicknames rename rows and set their default categories.
   nickname: [LEDGER_KEY],
   import: [LEDGER_KEY, IMPORTS_KEY],
-  // The review page already dropped the reviewed groups from its own data, so they aren't re-read.
   review: [UNREVIEWED_COUNT_KEY, TRANSACTIONS_KEY],
-  // Everything may have changed, including whether Zeni is locked.
   restore: null,
   security: [SECURITY_STATUS_KEY],
   csvLayouts: [CSV_LAYOUTS_KEY],
   backups: [BACKUPS_KEY],
-  // Installed models, builds and the build preview.
   ollama: [OLLAMA_KEY],
-  // A finished download can also change the base model.
   download: [OLLAMA_KEY, OLLAMA_SETTINGS_KEY],
-  // After starting, cancelling or clearing a job, so every banner, action and card sees it.
   job: [JOB_STATUS_KEY],
 };
 

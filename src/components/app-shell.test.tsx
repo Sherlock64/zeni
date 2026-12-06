@@ -7,13 +7,10 @@ import { routeTree } from "@/router";
 import { backend, never, renderWithClient, settle } from "@/test-setup";
 import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
 
-// The backup card has its own tests.
 vi.mock("@/components/backup-card", () => ({ BackupCard: () => null }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-// An empty ledger keeps the pages small; Settings' About card stays loading.
 beforeEach(() => backend.on("app_info", never).set("list_transactions", { rows: [], total: 0 }).set("unreviewed_count", 0));
 
-// jsdom lacks matchMedia (the sidebar's mobile check) and scrollTo (the router's scroll reset).
 window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 window.scrollTo = () => {};
 
@@ -40,7 +37,6 @@ test("redirects to Transactions and navigates with the sidebar", async () => {
 test("lists the pages in order and opens Nicknames", async () => {
   renderApp();
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
-  // A count of 0 shows nothing, so let the count answer first.
   await settle();
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
   expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
@@ -51,7 +47,6 @@ test("lists the pages in order and opens Nicknames", async () => {
     "Accounts",
     "Settings",
   ]);
-  // Nothing unreviewed, so no badge.
   expect(document.querySelector("[data-sidebar=menu-badge]")).toBeNull();
 
   fireEvent.click(nav.getByRole("link", { name: "Nicknames" }));
@@ -211,7 +206,6 @@ test("keeps the recovery codes on screen when the window regains focus", async (
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
   await screen.findByRole("heading", { level: 1, name: "Save your recovery codes" });
 
-  // The backend now reports unlocked; a focus refetch must not swap the codes for the app.
   backend.set("security_status", { state: "unlocked", keyringSaved: true, recoveryCodesLeft: 8 });
   act(() => {
     focusManager.setFocused(false);

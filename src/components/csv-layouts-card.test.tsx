@@ -3,7 +3,6 @@ import { CsvLayoutsCard } from "@/components/csv-layouts-card";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
 import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 
-// Opens a mapping Select by keyboard and picks an option, as Radix supports in jsdom.
 function choose(dialog: HTMLElement, field: string, option: string) {
   fireEvent.keyDown(within(dialog).getByRole("combobox", { name: field }), { key: "Enter" });
   fireEvent.keyDown(screen.getByRole("option", { name: option }), { key: "Enter" });
@@ -66,7 +65,6 @@ test("shows a load error and retries", async () => {
   expect(await screen.findByText("Couldn't load saved layouts")).toBeTruthy();
   const retry = screen.getByRole("button", { name: "Try again" });
   fireEvent.click(retry);
-  // The error and the button stay while the retry runs, so focus isn't lost.
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Retrying…"));
   expect(retry.getAttribute("aria-disabled")).toBe("true");
   expect(retry.isConnected).toBe(true);
@@ -139,7 +137,6 @@ test("an update error stays in the edit dialog", async () => {
   within(dialog).getByText("Nothing was saved. Check the name and the chosen columns, then try again.");
   expect(screen.getByRole("dialog")).toBe(dialog);
 
-  // Editing a field clears the stale error.
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Layout name" }), { target: { value: "Renamed" } });
   expect(within(dialog).queryByText("Couldn't save the layout")).toBeNull();
 });
@@ -171,7 +168,6 @@ test("delete confirms that imported transactions stay, deletes once while busy, 
   await waitFor(() => expect(screen.queryByText("Sample card")).toBeNull());
   expect(screen.getByText("Example Bank")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("Deleted layout Sample card.");
-  // The deleted row's buttons are going away, so focus lands on the card heading.
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "CSV layouts" })));
 });
 

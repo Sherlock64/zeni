@@ -3,7 +3,6 @@ import { CategoriesPage } from "@/pages/categories";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 import type { Category } from "@/types/bindings/Category";
 
-// jsdom has no layout; give each row a box by its position, so the keyboard sensor can find its neighbours.
 Element.prototype.getBoundingClientRect = function () {
   const row = (this as HTMLElement).closest<HTMLElement>("[data-sort-index]");
   const top = row ? Number(row.dataset.sortIndex) * 50 : 0;
@@ -180,7 +179,6 @@ test("Cancel while editing clears the form and returns focus", async () => {
   expect(document.activeElement).toBe(edit);
 });
 
-// The keyboard sensor starts listening on a timeout after the pick-up key.
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 async function moveFirstDownByKeyboard() {
@@ -280,7 +278,6 @@ test("a download does not lock the categories", async () => {
   });
   renderPage();
   await screen.findByText("Housing");
-  // A running download shows nothing here, so let the job status answer first.
   await settle();
   expect(screen.queryByText(/^Wait for categorizing to finish\./)).toBeNull();
   expect(screen.getByRole("button", { name: "Edit Housing" }).getAttribute("aria-disabled")).toBe("false");

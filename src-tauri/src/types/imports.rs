@@ -5,25 +5,25 @@ use ts_rs::TS;
 
 use super::Cents;
 
-/// A file read by `import_file` but not stored yet (Rust only). Holds file text, which may include the file's account number, so it has no `Debug`.
 pub struct PendingImport {
     pub file_name: String,
     pub step: PendingStep,
 }
 
-/// What a pending import waits for (Rust only).
 pub enum PendingStep {
-    /// A CSV whose header matches no saved layout: its account and text, until `save_csv_layout`.
-    Mapping { account_id: i64, text: String },
-    /// A file that needs an account: its format and text, until `choose_import_account`.
-    NeedsAccount { format: ImportFormat, text: String },
-    /// A parsed file with suspected duplicates, until `commit_import`. `skipRows` index its transactions.
+    Mapping {
+        account_id: i64,
+        text: String,
+    },
+    NeedsAccount {
+        format: ImportFormat,
+        text: String,
+    },
     Review {
         account_id: i64,
         format: ImportFormat,
         csv_layout_id: Option<i64>,
         statement: ParsedStatement,
-        /// The suspected pairs' row indexes: the only values `skipRows` may hold.
         suspect_rows: Vec<u32>,
     },
 }
@@ -160,7 +160,6 @@ pub struct ChooseImportAccountRequest {
 }
 
 /// A file that needs an account before it can go on.
-// No `Debug`: it holds an account number.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -171,7 +170,6 @@ pub struct AccountNeeded {
 }
 
 /// What `import_file` (or `save_csv_layout`, `choose_import_account`) did next.
-// `Debug` is hand-written so `NeedsAccount` never prints its account number.
 #[derive(Serialize, TS)]
 #[serde(tag = "step", content = "data", rename_all = "camelCase")]
 #[ts(export)]
@@ -355,34 +353,23 @@ pub struct RevertImportRequest {
     pub import_id: i64,
 }
 
-/// A parsed OFX or CSV bank statement (Rust only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedStatement {
-    /// `CURDEF`.
     pub currency: String,
     pub ledger_balance_cents: Option<Cents>,
-    /// `DTASOF` as "YYYY-MM-DD".
     pub balance_as_of: Option<String>,
     pub transactions: Vec<ParsedTransaction>,
-    /// CSV rows skipped because their posting status isn't `Posted`; 0 for OFX/QFX.
     pub not_posted: u32,
-    /// `NotChecked` for OFX/QFX.
     pub file_balance_check: FileBalanceCheck,
 }
 
-/// What the import plan reads about the account's stored rows (Rust only).
 pub struct ExistingRows {
-    /// Every stored FITID.
     pub fitids: HashSet<String>,
-    /// Date, amount and description of stored rows dated within the statement's dates.
     pub keys: HashSet<(String, Cents, String)>,
-    /// Stored rows near the statement's dates: cross-format suspect candidates.
     pub candidates: Vec<SuspectCandidate>,
-    /// The import the balance check compares with; `None` when there is none or the file has no balance.
     pub prior_balance: Option<PriorBalance>,
 }
 
-/// A stored row and its import's file, for the cross-format suspect rule (Rust only).
 #[derive(sqlx::FromRow)]
 pub struct SuspectCandidate {
     pub id: i64,
@@ -394,18 +381,14 @@ pub struct SuspectCandidate {
     pub format: ImportFormat,
 }
 
-/// The latest earlier import with a ledger balance as of the statement's date or earlier (Rust only).
 pub struct PriorBalance {
     pub ledger_balance_cents: Cents,
     pub as_of: String,
-    /// Stored amounts dated after `as_of`, up to the statement's as-of date.
     pub amounts: Vec<Cents>,
 }
 
-/// The import plan for a commit: which rows to store and the balance check (Rust only).
 #[derive(Debug, PartialEq, Eq)]
 pub struct RowPlan {
-    /// Indexes of the statement's rows to store.
     pub new_rows: Vec<u32>,
     pub duplicates: u32,
     pub review_skipped: u32,
@@ -413,25 +396,16 @@ pub struct RowPlan {
     pub expected_balance_cents: Option<Cents>,
 }
 
-/// One `STMTTRN` or CSV row (Rust only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedTransaction {
-    /// `FITID`, or the CSV transaction ID.
     pub fitid: Option<String>,
-    /// `DTPOSTED` as "YYYY-MM-DD".
     pub posted_date: String,
-    /// `TRNAMT` parsed as decimal text into cents, never via float.
     pub amount_cents: Cents,
-    /// `NAME`, else `PAYEE/NAME`, else `MEMO`, else "".
     pub description: String,
     pub memo: Option<String>,
-    /// `TRNTYPE`.
     pub transaction_type: Option<String>,
-    /// CSV running balance; `None` for OFX/QFX.
     pub running_balance_cents: Option<Cents>,
-    /// CSV bank category; `None` for OFX/QFX.
     pub bank_category: Option<String>,
-    /// The full `<STMTTRN>...</STMTTRN>` block text, or the CSV record's source line.
     pub original: String,
 }
 
@@ -641,7 +615,6 @@ mod tests {
                 "data": { "fileName": "savings.qfx", "accountNumber": "1111111111" }
             })
         );
-        // Debug output (panics, logs) never shows the account number.
         let printed = format!("{step:?}");
         assert!(printed.contains("savings.qfx"), "{printed}");
         assert!(!printed.contains("1111111111"), "{printed}");

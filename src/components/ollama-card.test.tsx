@@ -5,7 +5,6 @@ import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 
-// Other tasks own these and test them on their own.
 vi.mock("@/components/auto-categorize-switch", () => ({ AutoCategorizeSwitch: () => null }));
 vi.mock("@/components/model-builds-section", () => ({ ModelBuildsSection: () => null }));
 
@@ -34,7 +33,6 @@ const ollamaError = { kind: "Ollama", message: "Ollama said: pull model manifest
 
 beforeEach(() => backend.set("ollama_settings", settings).set("ollama_status", reachable).set("job_status", idle));
 const renderCard = () => renderWithClient(<OllamaCard />);
-// What Ollama reports after a change elsewhere, to see that the card re-read it.
 const newerOllama = () => backend.set("ollama_status", { ...reachable, version: "0.13.0" });
 
 test("shows loading states for the settings and the status", async () => {
@@ -47,7 +45,6 @@ test("shows loading states for the settings and the status", async () => {
 test("shows a reachable Ollama with its version, the picked model and the recommended models", async () => {
   renderCard();
   expect(await screen.findByText("Ollama 0.12.6 is running.")).toBeTruthy();
-  // "phi4-mini" is saved; Ollama lists it as "phi4-mini:latest".
   expect(screen.getByRole("combobox", { name: "Base model" }).textContent).toBe("phi4-mini:latest");
   const list = within(screen.getByRole("region", { name: "Recommended models" }));
   expect(list.getByText("2.5 GB")).toBeTruthy();
@@ -102,7 +99,6 @@ test("checks again from the status error alert, announces a repeat failure, then
   const button = screen.getByRole("button", { name: "Check again" });
   button.focus();
   fireEvent.click(button);
-  // The failed retry remounts the alert so it is announced again.
   await waitFor(() => expect(screen.getByRole("alert")).not.toBe(firstAlert));
   expect(screen.getByRole("button", { name: "Check again" })).toBe(button);
 
@@ -119,7 +115,6 @@ test("announces the status again when a repeat check has the same result", async
   expect(status.getAttribute("role")).toBe("status");
   const release = backend.hold("ollama_status");
   fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-  // The live region's text changes and comes back, so the same result is read out again.
   await waitFor(() => expect(status.textContent).toBe("Checking Ollama…"));
   release();
   await waitFor(() => expect(status.textContent).toBe("Ollama 0.12.6 is running."));
@@ -233,9 +228,7 @@ test("asks before downloading, then shows progress, cancels once while busy and 
   fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
 
   const bar = await screen.findByRole("progressbar", { name: "Downloading qwen2.5:3b (0.5 GB of 1.9 GB)" });
-  // 0.5 of 1.93 GB is 25%.
   expect(bar.getAttribute("aria-valuenow")).toBe("25");
-  // The progress line already names the download.
   expect(screen.queryByText("Downloading qwen2.5:3b…")).toBeNull();
   expect(screen.getByRole("button", { name: "Download qwen2.5:3b" }).getAttribute("aria-describedby")).toBe(
     screen.getByText(/^Downloading qwen2.5:3b/).id,
@@ -271,7 +264,6 @@ test("shows the progress again when mounted mid-download, then the finished mess
   backend.set("job_status", downloading);
   renderCard();
   expect(await screen.findByRole("progressbar")).toBeTruthy();
-  // The download makes it the base model; the next poll, about 500 ms later, finds it finished.
   backend
     .set("job_status", finished({}))
     .set("ollama_status", { ...reachable, installed: [...reachable.installed, { name: "qwen2.5:3b", sizeBytes: 1929912432 }] })

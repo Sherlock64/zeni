@@ -10,7 +10,6 @@ import { setTransactionCategory } from "@/lib/commands";
 import { invalidate } from "@/lib/query-keys";
 import type { CategorizeDialogProps } from "@/types/ui";
 
-// Sets or clears the user's category of one row and its note. "Uncategorized" keeps the note.
 export function CategorizeDialog({ transaction, open, onOpenChange, onCloseAutoFocus }: CategorizeDialogProps) {
   const queryClient = useQueryClient();
   const id = useId();
@@ -23,7 +22,6 @@ export function CategorizeDialog({ transaction, open, onOpenChange, onCloseAutoF
       onOpenChange(false);
     },
   });
-  // The note's length is the only field error, by the wording of src-tauri/src/overlay.rs.
   const noteError = save.error?.kind === "Validation" && save.error.message.startsWith("Use at most") ? save.error.message : null;
 
   function submit(event: FormEvent) {

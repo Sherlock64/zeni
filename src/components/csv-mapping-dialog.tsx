@@ -21,8 +21,6 @@ const fixMapping = "Check the chosen columns and date format, or cancel.";
 const cents = (value: number | null) => (value === null ? "" : formatCents(value));
 const money = "text-right tabular-nums whitespace-nowrap";
 const text = "whitespace-normal break-words";
-// Preview columns: the mapping field that turns it on, its heading, its parsed value, its cell style, and whether
-// it's a right-aligned number. Text cells wrap so most layouts fit; a narrow window scrolls the table sideways.
 const previewColumns: [keyof CsvMapping, string, (row: CsvPreviewRow) => string, string, boolean][] = [
   ["postedDate", "Date", (row) => (row.postedDate ? formatDate(row.postedDate) : ""), "tabular-nums whitespace-nowrap", false],
   ["description", "Description", (row) => row.description ?? "", text, false],
@@ -40,7 +38,6 @@ export function CsvMappingDialog({ needed, onStep, onCancel, cancelling, onClose
   const [draft, setDraft] = useState(() => guessDraft(needed.headers));
   const [mapping, setMapping] = useState(() => mappingFromDraft(draft));
   const [name, setName] = useState("");
-  // Failed save attempts; each one moves focus to the first invalid field.
   const [attempts, setAttempts] = useState(0);
   const attempted = attempts > 0;
   const formRef = useRef<HTMLFormElement>(null);
@@ -78,7 +75,6 @@ export function CsvMappingDialog({ needed, onStep, onCancel, cancelling, onClose
       <DialogContent
         className="flex max-h-[calc(100%-2rem)] flex-col sm:max-w-5xl"
         onCloseAutoFocus={onCloseAutoFocus}
-        // A stray click outside would throw away the mapping; Cancel, X and Escape still close it.
         onInteractOutside={(event) => event.preventDefault()}
       >
         <form ref={formRef} onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-4" noValidate>
@@ -89,7 +85,6 @@ export function CsvMappingDialog({ needed, onStep, onCancel, cancelling, onClose
               file with the same header.
             </DialogDescription>
           </DialogHeader>
-          {/* Only the body scrolls, so the footer's buttons stay in view; px keeps focus rings unclipped. */}
           <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-1">
             <TextField
               label="Layout name"
@@ -136,7 +131,6 @@ export function CsvMappingDialog({ needed, onStep, onCancel, cancelling, onClose
                   tabIndex={0}
                   className="overflow-x-auto rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  {/* A plain table in a focusable region: on a narrow window keyboard users can scroll to every column. */}
                   <table aria-label="Preview of the first rows" className="w-full text-sm">
                     <TableHeader>
                       <TableRow>
@@ -174,7 +168,6 @@ export function CsvMappingDialog({ needed, onStep, onCancel, cancelling, onClose
               )}
             </section>
             {save.isError && (
-              // The body scrolls, so bring the error into view next to the buttons.
               <div ref={(node) => node?.scrollIntoView({ block: "nearest" })}>
                 <CommandErrorAlert title="Couldn't save the layout" error={save.error} nextStep={fixMapping} />
               </div>

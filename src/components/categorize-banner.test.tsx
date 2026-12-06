@@ -24,7 +24,6 @@ const finished = (outcome: Partial<JobOutcome> = {}): JobStatus => ({
   },
 });
 
-// Stand-ins for the pages around the banner: one view of the ledger, one of the models.
 function Views() {
   const unreviewed = useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount });
   const builds = useQuery({ queryKey: BUILDS_KEY, queryFn: listBuilds });
@@ -50,9 +49,7 @@ function renderBanner() {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const status = () => screen.getAllByRole("status").find((element) => !element.hasAttribute("aria-label"))!.textContent;
-// The sr-only status repeats the visible lines; match the visible ones.
 const visibleText = { ignore: "[role=status]" };
-// Stands in for the next 500 ms poll, so no test waits on real time.
 const poll = (client: QueryClient, next: JobStatus) => {
   backend.set("job_status", next);
   return act(() => invalidate(client, "job"));
@@ -65,12 +62,10 @@ test("shows progress outside the live region, announces it coarsely, then the su
   const label = await screen.findByText("Categorizing 0 of 42");
   expect(screen.getAllByRole("status").some((element) => element.contains(label))).toBe(false);
   await waitFor(() => expect(view("Unreviewed")).toBe("3"));
-  // The run writes model answers; nothing touches the models.
   backend.set("unreviewed_count", 41).set("list_builds", [{} as ModelBuild]);
   expect(status()).toBe("Categorizing…");
 
   await poll(client, running(18));
-  // 18 of 42 is 42%.
   expect((await screen.findByRole("progressbar", { name: "Categorizing 18 of 42" })).getAttribute("aria-valuenow")).toBe("42");
   expect(status()).toBe("Categorizing… 25% done.");
   await poll(client, running(20));
@@ -100,7 +95,6 @@ test("shows a running build with an animated bar and Cancel, then that it was bu
   backend.set("job_status", { running: { ...build, done: 0, total: 0 }, last: null }).set("unreviewed_count", 3).set("list_builds", []);
   const client = renderBanner();
   await waitFor(() => expect(view("Builds")).toBe("0"));
-  // The build adds a model; the ledger stays as it is.
   backend.set("unreviewed_count", 41).set("list_builds", [{} as ModelBuild]);
 
   const bar = await screen.findByRole("progressbar", { name: "Building zeni-3…" });

@@ -1,5 +1,3 @@
-//! Backups (`VACUUM INTO` copies of `zeni.db`), retention, the daily backup, and restore with a safety copy.
-
 use std::fs::{self, OpenOptions, Permissions};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -34,11 +32,8 @@ const ZENI_TABLES: [&str; 6] = [
     "imports",
     "raw_transactions",
 ];
-/// Ends a restore error that left the current database in place.
 const UNCHANGED: &str = " Your current data wasn't changed.";
-/// Ends an undo error that left the restored database in place.
 const STILL_RESTORED: &str = " The restored data is still in place.";
-/// Numbers this process's temp files, so two backups never share one.
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn kind_name(kind: BackupKind) -> &'static str {
@@ -48,7 +43,6 @@ fn kind_name(kind: BackupKind) -> &'static str {
         .map_or("other", |(_, name)| name)
 }
 
-/// `(kind, "YYYY-MM-DD HH:MM:SS")` when `name` is `zeni-YYYYMMDD-HHMMSS-<kind>.db`.
 fn parse_name(name: &str) -> Option<(BackupKind, String)> {
     let rest = name.strip_prefix("zeni-")?.strip_suffix(".db")?;
     let (stamp, kind) = rest.split_at_checked(15)?;
@@ -81,19 +75,16 @@ fn backup_error(context: &str) -> impl FnOnce(AppError) -> AppError {
     move |error| AppError::Backup(format!("{context}: {error}"))
 }
 
-/// `error` as a sentence: ends with one full stop.
 fn sentence(error: impl std::fmt::Display) -> String {
     let text = error.to_string();
     let stop = if text.ends_with('.') { "" } else { "." };
     format!("{text}{stop}")
 }
 
-/// Ends the error with `data_state_note` (`UNCHANGED` or `STILL_RESTORED`) as its own sentence.
 fn with_data_state(data_state_note: &str) -> impl Fn(AppError) -> AppError {
     move |error| AppError::Backup(format!("{}{data_state_note}", sentence(error)))
 }
 
-/// Like `db::current`, but only while Zeni is unlocked; a missing database is reported first.
 fn unlocked(state: &AppState) -> Result<(SqlitePool, PathBuf), AppError> {
     let current = db::current(state)?;
     security::session_key(state)?;
@@ -104,7 +95,6 @@ fn data_dir(db_path: &Path) -> &Path {
     db_path.parent().unwrap_or(Path::new("."))
 }
 
-/// The backup folder in use and whether it is the default `<data_dir>/backups`.
 async fn folder(pool: &SqlitePool, db_path: &Path) -> Result<(PathBuf, bool), AppError> {
     Ok(match meta(pool, "backup_folder").await? {
         Some(folder) => (PathBuf::from(folder), false),
@@ -112,7 +102,6 @@ async fn folder(pool: &SqlitePool, db_path: &Path) -> Result<(PathBuf, bool), Ap
     })
 }
 
-/// The backup folder, ready to write: the default one is created 0700, a chosen one must exist.
 async fn ready_folder(pool: &SqlitePool, db_path: &Path) -> Result<PathBuf, AppError> {
     let (folder, is_default) = folder(pool, db_path).await?;
     if is_default {
@@ -139,7 +128,6 @@ fn temp_path(folder: &Path) -> PathBuf {
     folder.join(format!(".zeni-backup-{}-{n}.tmp", std::process::id()))
 }
 
-/// Puts `temp` at `target` unless `target` exists. `false` on a name clash.
 fn place(temp: &Path, target: &Path) -> std::io::Result<bool> {
     match fs::hard_link(temp, target) {
         Ok(()) => {
@@ -147,13 +135,11 @@ fn place(temp: &Path, target: &Path) -> std::io::Result<bool> {
             Ok(true)
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        // shortcut: filesystems without hard links (FAT) check then rename, which can race another Zeni in the same second; fine for one app.
         Err(_) if !target.exists() => fs::rename(temp, target).map(|()| true),
         Err(_) => Ok(false),
     }
 }
 
-/// Writes a consistent copy of the database to `folder` and returns its path.
 async fn write(
     pool: &SqlitePool,
     folder: &Path,
@@ -181,7 +167,6 @@ async fn write_via(
     let temp_name = temp
         .to_str()
         .ok_or_else(|| AppError::Validation("The backup folder's name isn't valid text.".into()))?;
-    // SQLite writes into an existing empty file, so it is private from the start.
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -199,7 +184,6 @@ async fn write_via(
             return Ok(target);
         }
         if attempt == 0 {
-            // shortcut: blocks one runtime worker for a second; only on a same-second clash.
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
@@ -237,7 +221,6 @@ async fn describe(pool: &SqlitePool, path: &Path) -> Result<BackupFile, AppError
     })
 }
 
-/// Names in `folder` matching the backup pattern, newest first.
 fn backup_names(folder: &Path) -> Result<Vec<(String, BackupKind)>, AppError> {
     let entries = fs::read_dir(folder).map_err(|error| {
         AppError::Backup(format!(
@@ -256,7 +239,6 @@ fn backup_names(folder: &Path) -> Result<Vec<(String, BackupKind)>, AppError> {
     Ok(names)
 }
 
-/// Deletes all but the newest `keep` automatic backups. Touches only pattern-matching files.
 fn prune(folder: &Path, keep: u32) -> Result<(), AppError> {
     let automatic = backup_names(folder)?.into_iter().filter(|(_, kind)| {
         matches!(
@@ -294,7 +276,6 @@ pub async fn settings(state: &AppState) -> Result<BackupSettings, AppError> {
     settings_for(state, &pool, &db_path).await
 }
 
-/// Stores a folder picked in the dialog after checking that a backup can be written there.
 pub async fn set_folder(state: &AppState, folder: &Path) -> Result<BackupSettings, AppError> {
     let (pool, db_path) = unlocked(state)?;
     let text = folder
@@ -349,7 +330,6 @@ pub async fn list(state: &AppState) -> Result<Vec<BackupFile>, AppError> {
     Ok(files)
 }
 
-/// Remembers a file picked in the dialog for `restore` with `RestoreSource::PickedFile`.
 pub async fn pick(state: &AppState, path: PathBuf) -> Result<BackupFile, AppError> {
     let (pool, _) = unlocked(state)?;
     let file = describe(&pool, &path).await?;
@@ -361,7 +341,6 @@ pub async fn pick(state: &AppState, path: PathBuf) -> Result<BackupFile, AppErro
     Ok(file)
 }
 
-/// The daily backup at startup: records why it failed in `daily_warning`.
 pub async fn daily_backup(state: &AppState) {
     let warning = run_daily(state).await.err().map(|error| error.to_string());
     *state
@@ -383,7 +362,6 @@ async fn run_daily(state: &AppState) -> Result<(), AppError> {
     set_meta(&pool, "last_daily_backup", &today).await
 }
 
-/// The backup startup takes before migrating data from an older Zeni. Never pruned.
 pub async fn pre_update(
     pool: &SqlitePool,
     db_path: &Path,
@@ -393,7 +371,6 @@ pub async fn pre_update(
     write(pool, &folder, BackupKind::PreUpdate, clock).await
 }
 
-/// The backup `imports::revert` takes first.
 pub async fn before_revert(state: &AppState) -> Result<(), AppError> {
     before_change(
         state,
@@ -403,7 +380,6 @@ pub async fn before_revert(state: &AppState) -> Result<(), AppError> {
     .await
 }
 
-/// The backup `accounts::delete` takes first.
 pub async fn before_delete(state: &AppState) -> Result<(), AppError> {
     before_change(
         state,
@@ -413,7 +389,6 @@ pub async fn before_delete(state: &AppState) -> Result<(), AppError> {
     .await
 }
 
-/// A backup before a destructive change. A prune failure afterwards doesn't stop the change.
 async fn before_change(state: &AppState, kind: BackupKind, failed: &str) -> Result<(), AppError> {
     let (pool, db_path) = db::current(state)?;
     let folder = async {
@@ -429,13 +404,11 @@ async fn before_change(state: &AppState, kind: BackupKind, failed: &str) -> Resu
     Ok(())
 }
 
-/// Checks `path` is an intact Zeni database no newer than this app, without changing it.
 async fn validate(path: &Path) -> Result<(), AppError> {
     let damaged = || AppError::Backup("That file is damaged, so it can't be restored.".into());
     let not_zeni = || AppError::Backup("That file isn't a Zeni backup.".into());
     let unreadable = |error: sqlx::Error| {
         let code = error.as_database_error().and_then(|error| error.code());
-        // SQLITE_CORRUPT and its extended codes; anything else (SQLITE_NOTADB, missing) isn't Zeni's.
         match code.as_deref().and_then(|code| code.parse::<u32>().ok()) {
             Some(code) if code & 0xff == 11 => damaged(),
             _ => not_zeni(),
@@ -501,7 +474,6 @@ async fn validate(path: &Path) -> Result<(), AppError> {
     result
 }
 
-/// Copies `source` to a private temp file next to the database.
 fn stage(source: &Path, data_dir: &Path) -> Result<PathBuf, AppError> {
     let temp = data_dir.join(".zeni-restore.tmp");
     let result = fs::copy(source, &temp)
@@ -513,8 +485,6 @@ fn stage(source: &Path, data_dir: &Path) -> Result<PathBuf, AppError> {
     Ok(temp)
 }
 
-/// Drops the old database's side files, then renames the staged file over `zeni.db`, so an
-/// error leaves the old database in place.
 fn swap(temp: &Path, db_path: &Path) -> Result<(), AppError> {
     for suffix in ["-wal", "-shm"] {
         let mut side = db_path.as_os_str().to_owned();
@@ -527,7 +497,6 @@ fn swap(temp: &Path, db_path: &Path) -> Result<(), AppError> {
     Ok(fs::rename(temp, db_path)?)
 }
 
-/// `swap`, removing the staged file when it fails.
 fn swap_or_discard(temp: &Path, db_path: &Path) -> Result<(), AppError> {
     let result = swap(temp, db_path);
     if result.is_err() {
@@ -548,8 +517,6 @@ fn set_db(state: &AppState, database: Result<Database, AppError>) {
         database.map_err(|error| format!("Couldn't open the database: {error}"));
 }
 
-/// Replaces the database with `source`. With `fallback` (the safety copy), a restored file that
-/// won't open is replaced by it again. Errors before the swap end with `data_state_note`.
 async fn replace(
     state: &AppState,
     pool: SqlitePool,
@@ -562,7 +529,6 @@ async fn replace(
     let temp = stage(source, data_dir(db_path))
         .map_err(backup_error("Couldn't restore that backup"))
         .map_err(&kept)?;
-    // The copy is what gets swapped in, so check it rather than trust the earlier check.
     if let Err(error) = validate(&temp).await {
         let _ = fs::remove_file(&temp);
         return Err(kept(error));
@@ -574,8 +540,6 @@ async fn replace(
     }
     match reopen(db_path).await {
         Ok(database) => {
-            // Migrated on reopen, so the data is now this version's; best effort, as startup
-            // only repeats its checks when this is behind.
             let _ = set_meta(&database.pool, "last_run_version", version::APP_VERSION).await;
             set_db(state, Ok(database));
             Ok(())
@@ -598,7 +562,6 @@ async fn replace(
             let message = if back.is_ok() {
                 format!("Couldn't open the restored backup: {error} Your data was put back.")
             } else {
-                // The file name only: the safety copy is always in the backup folder Settings shows.
                 let name = safety
                     .file_name()
                     .map(|name| name.to_string_lossy())
@@ -614,7 +577,6 @@ async fn replace(
     }
 }
 
-/// Forgets everything tied to the replaced database.
 fn after_replace(state: &AppState, undo_path: Option<PathBuf>) {
     *state.session.lock().unwrap_or_else(PoisonError::into_inner) = None;
     *state
@@ -637,7 +599,6 @@ pub async fn restore(state: &AppState, request: RestoreBackupRequest) -> Result<
     let (pool, db_path) = unlocked(state)?;
     let source = match request.source {
         RestoreSource::Backup { file_name } => {
-            // The pattern allows no path separator, so the name stays inside the folder.
             if parse_name(&file_name).is_none() {
                 return Err(AppError::Validation(
                     "That isn't a Zeni backup name.".into(),
@@ -655,7 +616,6 @@ pub async fn restore(state: &AppState, request: RestoreBackupRequest) -> Result<
     };
     let kept = with_data_state(UNCHANGED);
     validate(&source).await.map_err(&kept)?;
-    // Before the safety copy, so it holds the job's last writes and nothing writes after it.
     jobs::stop_and_wait(&state.jobs).await;
     let safety = async {
         let folder = ready_folder(&pool, &db_path).await?;
@@ -669,7 +629,6 @@ pub async fn restore(state: &AppState, request: RestoreBackupRequest) -> Result<
     Ok(())
 }
 
-/// Puts the safety copy of the last restore back. Allowed while locked.
 pub async fn undo_restore(state: &AppState) -> Result<(), AppError> {
     let (pool, db_path) = db::current(state)?;
     let undo = state
@@ -706,7 +665,6 @@ mod tests {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -721,7 +679,6 @@ mod tests {
     }
 
     impl Fixture {
-        /// Sets up with one account called `account`, leaving Zeni unlocked.
         fn setup(&self, password: &str, account: &str) {
             let mut new_account = sample_account();
             new_account.name = account.into();
@@ -818,7 +775,6 @@ mod tests {
         let f = fixture("manual");
         f.setup(PASSWORD, "Checking");
         let first = f.back_up();
-        // Same second or not, the second backup gets its own name.
         let second = f.back_up();
         assert_ne!(first.file_name, second.file_name);
         assert_eq!(mode(&f.folder()), 0o700);
@@ -829,7 +785,6 @@ mod tests {
             assert_eq!(file.size_bytes, fs::metadata(path).unwrap().len());
             run(validate(path)).unwrap();
         }
-        // Newest first, and no temp file left behind.
         let listed: Vec<_> = run(list(&f.state))
             .unwrap()
             .into_iter()
@@ -853,7 +808,6 @@ mod tests {
         prune(&f.folder(), 0).unwrap();
         assert_eq!(f.backups()[0].1, BackupKind::PreUpdate);
 
-        // Listed with the others, and restorable.
         let listed = run(list(&f.state)).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].kind, BackupKind::PreUpdate);
@@ -910,7 +864,6 @@ mod tests {
             "Locked"
         );
         assert_eq!(locked(f.restore(RestoreSource::PickedFile)), "Locked");
-        // Undo is allowed while locked; here there is nothing to undo.
         assert_eq!(locked(run(undo_restore(state))), "NotFound");
 
         let missing = missing_db();
@@ -965,7 +918,6 @@ mod tests {
             run(set_folder(&f.state, Path::new("relative"))),
             Err(AppError::Validation(_))
         ));
-        // A chosen folder is never created: a missing one fails the backup.
         run(set_meta(
             &f.pool(),
             "backup_folder",
@@ -1099,7 +1051,6 @@ mod tests {
 
     #[test]
     fn the_daily_backup_runs_once_a_day_and_warns_on_failure() {
-        // No setup or unlock needed.
         let f = fixture("daily");
         run(daily_backup(&f.state));
         let today = f.state.clock.today();
@@ -1132,7 +1083,6 @@ mod tests {
             .clone()
             .unwrap();
         assert!(warning.contains("is missing"), "{warning}");
-        // Not recorded, so the next launch retries.
         assert_eq!(f.meta("last_daily_backup").as_deref(), Some("2000-01-01"));
     }
 
@@ -1156,7 +1106,6 @@ mod tests {
         );
         assert_eq!(mode(&f.dir.join("zeni.db")), 0o600);
         assert!(!f.dir.join(".zeni-restore.tmp").exists());
-        // The keyring still holds this key, so the app reopens and works on the restored data.
         assert_eq!(f.status()["state"], "unlocked");
         f.back_up();
 
@@ -1174,7 +1123,6 @@ mod tests {
         run(set_meta(&f.pool(), "last_run_version", "0.1.0")).unwrap();
         let old = f.back_up();
         let current = |key: &str| run(meta(&db::current(&f.state).unwrap().0, key)).unwrap();
-        // Startup on the active data takes no pre-update backup and marks no notes pending.
         let starts_quietly = || {
             let database = run(startup::prepare(&f.dir, false)).unwrap();
             run(database.pool.close());
@@ -1216,7 +1164,6 @@ mod tests {
                 while !ctx.cancelled() {
                     std::thread::sleep(Duration::from_millis(2));
                 }
-                // A last write after the cancel, as a job finishing its current row does.
                 std::thread::sleep(Duration::from_millis(50));
                 sqlx::query("INSERT INTO app_meta (key, value) VALUES ('job_write', 'x')")
                     .execute(&pool)
@@ -1242,7 +1189,6 @@ mod tests {
             "the job ended cleanly"
         );
         assert_eq!(f.meta("job_write"), None);
-        // The write landed before the safety copy, so undo brings it back.
         run(undo_restore(&f.state)).unwrap();
         assert_eq!(f.meta("job_write").as_deref(), Some("x"));
     }
@@ -1326,7 +1272,6 @@ mod tests {
         };
         assert!(matches!(f.restore(outside), Err(AppError::Validation(_))));
 
-        // Nothing changed: no safety copy, same data, still unlocked.
         assert_eq!(f.backups().len(), 1);
         assert_eq!(f.accounts(), ["Checking"]);
         assert_eq!(f.undo_path(), None);
@@ -1337,7 +1282,6 @@ mod tests {
     fn an_older_schema_is_migrated_after_restore() {
         let f = fixture("older");
         f.setup(PASSWORD, "Checking");
-        // A database from before the newest migration.
         let old = f.dir.join("old.db");
         let mut migrator = sqlx::migrate!("./migrations");
         let newest = migrator.migrations.len();
@@ -1355,8 +1299,6 @@ mod tests {
         assert_eq!(applied as usize, newest);
     }
 
-    /// A backup that passes `validate` but won't open: the newest migration looks pending while
-    /// its tables exist, so rerunning it fails.
     fn broken_backup(f: &Fixture) -> BackupFile {
         let broken = f.back_up();
         let options = SqliteConnectOptions::new().filename(&broken.path);
@@ -1393,7 +1335,6 @@ mod tests {
         let f = fixture("double");
         f.setup(PASSWORD, "Checking");
         let broken = broken_backup(&f);
-        // A safety copy that can't be staged, so putting the data back fails too.
         let safety = f.folder().join("zeni-20260101-000000-safety.db");
         let db_path = f.dir.join("zeni.db");
         let error = message(run(replace(
@@ -1469,7 +1410,6 @@ mod tests {
         assert_eq!(f.undo_path(), None);
     }
 
-    /// A Zeni database file outside the backup folder, ready to pick.
     fn valid_copy(f: &Fixture, name: &str) -> PathBuf {
         let path = f.dir.join(name);
         fs::copy(&f.back_up().path, &path).unwrap();
@@ -1488,7 +1428,6 @@ mod tests {
         f.setup(PASSWORD, "Checking");
         let old = f.back_up();
         run(sqlx::query("UPDATE accounts SET name = 'Changed'").execute(&f.pool())).unwrap();
-        // A directory can't be removed as a file; the default journal never opens -shm.
         let shm = f.dir.join("zeni.db-shm");
         fs::create_dir(&shm).unwrap();
         fs::write(shm.join("x"), b"").unwrap();
@@ -1508,7 +1447,6 @@ mod tests {
         let db_path = f.dir.join("zeni.db");
         let before = fs::read(&db_path).unwrap();
         let temp = stage(&valid_copy(&f, "good.db"), &f.dir).unwrap();
-        // A directory at -shm can't be removed as a file, so the swap fails.
         let shm = f.dir.join("zeni.db-shm");
         fs::create_dir(&shm).unwrap();
         fs::write(shm.join("x"), b"").unwrap();
@@ -1521,7 +1459,6 @@ mod tests {
     fn replace_rejects_a_staged_copy_that_isnt_a_zeni_backup() {
         let f = fixture("staged");
         f.setup(PASSWORD, "Checking");
-        // As if the source changed between `validate` and `stage`.
         let notes = not_a_backup(&f);
         let db_path = f.dir.join("zeni.db");
         for note in [UNCHANGED, STILL_RESTORED] {
@@ -1544,7 +1481,6 @@ mod tests {
         for statements in [
             &["DROP TRIGGER imports_raw_no_update"][..],
             &["DROP TRIGGER raw_transactions_no_update"],
-            // The right name on the wrong table protects nothing.
             &[
                 "DROP TRIGGER imports_raw_no_update",
                 "CREATE TRIGGER imports_raw_no_update BEFORE UPDATE ON accounts \
@@ -1580,7 +1516,6 @@ mod tests {
         let good = valid_copy(&f, "good.db");
         let notes = not_a_backup(&f);
         let not_zeni = "That file isn't a Zeni backup.";
-        // A directory in the temp file's place fails staging; one at -shm fails the swap.
         let temp = f.dir.join(".zeni-restore.tmp");
         let shm = f.dir.join("zeni.db-shm");
         let staging = "Couldn't restore that backup: Is a directory (os error 21).";

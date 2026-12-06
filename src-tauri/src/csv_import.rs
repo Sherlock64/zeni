@@ -1,5 +1,3 @@
-//! CSV parsing: header fingerprint, mapping preview and full parse into a `ParsedStatement`.
-
 use crate::money::parse_amount;
 use crate::transactions::is_date;
 use crate::types::{
@@ -7,12 +5,10 @@ use crate::types::{
     DateFormat, FileBalanceCheck, ParsedStatement, ParsedTransaction,
 };
 
-/// The header cells, trimmed, in file order.
 pub fn read_header(text: &str) -> Result<Vec<String>, AppError> {
     Records::new(text).header()
 }
 
-/// Trims, collapses whitespace runs to one space and lowercases ASCII.
 pub fn normalise(header: &str) -> String {
     header
         .split_whitespace()
@@ -21,7 +17,6 @@ pub fn normalise(header: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// The normalised header names joined with '\n'; what a saved layout matches on.
 pub fn fingerprint(headers: &[String]) -> String {
     headers
         .iter()
@@ -30,7 +25,6 @@ pub fn fingerprint(headers: &[String]) -> String {
         .join("\n")
 }
 
-/// The first `limit` data rows, raw cells.
 pub fn sample_rows(text: &str, limit: usize) -> Result<Vec<Vec<String>>, AppError> {
     let mut records = Records::new(text);
     records.header()?;
@@ -42,7 +36,6 @@ pub fn sample_rows(text: &str, limit: usize) -> Result<Vec<Vec<String>>, AppErro
     Ok(rows)
 }
 
-/// The first `limit` data rows parsed with a draft mapping; problems go in each row's `error`.
 pub fn preview(
     text: &str,
     mapping: &CsvMapping,
@@ -71,7 +64,6 @@ pub fn preview(
             bank_category: keep(row.text(mapping.bank_category), &mut error).flatten(),
             error: None,
         };
-        // Not-posted rows are skipped unparsed on import, so their problems don't reject the file.
         if keep(row.posted(mapping.posting_status), &mut error) != Some(false) {
             preview.error = error;
         }
@@ -80,7 +72,6 @@ pub fn preview(
     Ok(rows)
 }
 
-/// Parses the whole file. Any bad posted row rejects it, naming the line.
 pub fn parse(text: &str, mapping: &CsvMapping) -> Result<ParsedStatement, AppError> {
     let mut records = Records::new(text);
     let headers = records.header()?;
@@ -127,7 +118,6 @@ pub fn parse(text: &str, mapping: &CsvMapping) -> Result<ParsedStatement, AppErr
     })
 }
 
-/// R9: the within-file check, and the newest row's balance and date as the ledger.
 fn check_running_balance(
     rows: &[ParsedTransaction],
 ) -> (FileBalanceCheck, Option<(Cents, String)>) {
@@ -139,7 +129,6 @@ fn check_running_balance(
     let ledger = newest
         .running_balance_cents
         .map(|balance| (balance, newest.posted_date.clone()));
-    // Either order: the newer row's balance is the older row's balance plus the newer row's amount.
     let consistent = rows.iter().all(|row| row.running_balance_cents.is_some())
         && rows.iter().zip(rows.iter().skip(1)).all(|(a, b)| {
             let (older, newer) = if newest_first { (b, a) } else { (a, b) };
@@ -160,7 +149,6 @@ fn no_header() -> AppError {
     AppError::Import("This CSV file has no header row.".into())
 }
 
-/// Stores the first problem and turns the result into an `Option`.
 fn keep<T>(result: Result<T, FieldError>, error: &mut Option<String>) -> Option<T> {
     result
         .map_err(|problem| {
@@ -169,7 +157,6 @@ fn keep<T>(result: Result<T, FieldError>, error: &mut Option<String>) -> Option<
         .ok()
 }
 
-/// One CSV record with its 1-based line and its exact source text.
 struct Record<'a> {
     line: u32,
     cells: csv::StringRecord,
@@ -179,7 +166,6 @@ struct Record<'a> {
 struct Records<'a> {
     text: &'a str,
     reader: csv::Reader<&'a [u8]>,
-    /// Newlines are counted up to this byte; `line` is the 1-based line there.
     counted: usize,
     line: usize,
 }
@@ -228,13 +214,10 @@ impl<'a> Records<'a> {
         }))
     }
 
-    /// The 1-based line of the record at or after `byte`. The csv crate's positions can point at
-    /// the previous record's terminator, so line terminators and blank lines are skipped first.
     fn line_at(&mut self, byte: u64) -> u32 {
         let byte = to_usize(byte);
         let rest = self.text.get(byte..).unwrap_or_default();
         let start = byte + (rest.len() - rest.trim_start_matches(['\r', '\n']).len());
-        // Empty when `start` is at or before `counted`: nothing new to count.
         let skipped = self.text.get(self.counted..start).unwrap_or_default();
         self.line += skipped.matches('\n').count();
         self.counted = self.counted.max(start);
@@ -265,7 +248,6 @@ fn to_usize(byte: u64) -> usize {
     usize::try_from(byte).unwrap_or(usize::MAX)
 }
 
-/// A problem with one cell: "{column} {value} {problem}".
 struct FieldError {
     column: String,
     value: String,
@@ -312,7 +294,6 @@ impl Row<'_> {
         }
     }
 
-    /// The trimmed cell.
     fn cell(&self, column: u32) -> Result<&str, FieldError> {
         usize::try_from(column)
             .ok()
@@ -321,7 +302,6 @@ impl Row<'_> {
             .ok_or_else(|| self.error(column, "", "isn't in this file."))
     }
 
-    /// An optional text field; empty means `None`.
     fn text(&self, column: Option<u32>) -> Result<Option<String>, FieldError> {
         let Some(column) = column else {
             return Ok(None);
@@ -330,7 +310,6 @@ impl Row<'_> {
         Ok((!cell.is_empty()).then(|| cell.to_owned()))
     }
 
-    /// R5: with no status column every row counts as posted.
     fn posted(&self, column: Option<u32>) -> Result<bool, FieldError> {
         match column {
             Some(column) => Ok(self.cell(column)?.eq_ignore_ascii_case("posted")),
@@ -364,7 +343,6 @@ impl Row<'_> {
                         problem: "are both empty.".into(),
                     });
                 }
-                // Parsed amounts never reach i64::MIN, so the absolute value cannot fail.
                 let magnitude = |column: u32, cell: &str| match cell {
                     "" => Ok(Cents::new(0)),
                     _ => cents(cell)
@@ -375,14 +353,12 @@ impl Row<'_> {
                     magnitude(debit, debit_cell)?,
                     magnitude(credit, credit_cell)?,
                 );
-                // Both are non-negative, so the difference cannot overflow.
                 into.checked_sub(out)
                     .ok_or_else(|| self.error(credit, credit_cell, "isn't an amount."))
             }
         }
     }
 
-    /// A running balance; an empty cell is `None`.
     fn balance(&self, column: Option<u32>) -> Result<Option<Cents>, FieldError> {
         let Some(column) = column else {
             return Ok(None);
@@ -406,7 +382,6 @@ fn date_format_label(format: DateFormat) -> &'static str {
     }
 }
 
-/// A real calendar date in the given format, as "YYYY-MM-DD".
 fn iso_date(value: &str, format: DateFormat) -> Option<String> {
     let separator = if format == DateFormat::YyyyMmDd {
         '-'
@@ -434,7 +409,6 @@ fn iso_date(value: &str, format: DateFormat) -> Option<String> {
     is_date(&iso).then_some(iso)
 }
 
-/// R3: the CSV amount text rules live in `money::parse_amount`; this words its errors.
 fn cents(value: &str) -> Result<Cents, &'static str> {
     parse_amount(value, AmountStyle::Csv).map_err(|problem| match problem {
         AmountError::NotAnAmount => "isn't an amount.",
@@ -448,7 +422,6 @@ mod tests {
 
     const HEADER: &str = "Date,Description,Amount,Balance,Status\n";
 
-    /// Columns of `HEADER`.
     fn simple() -> CsvMapping {
         CsvMapping {
             date_format: DateFormat::MmDdYyyy,
@@ -464,7 +437,6 @@ mod tests {
         }
     }
 
-    /// The bank layout (PRD R11 header names).
     fn bank() -> CsvMapping {
         CsvMapping {
             date_format: DateFormat::MmDdYyyy,
@@ -794,7 +766,6 @@ mod tests {
             balance_check("10/01/2026,A,-5.00,95.00,Posted\n10/01/2026,B,-5.00,90.00,Posted\n");
         assert_eq!(statement.file_balance_check, FileBalanceCheck::Passed);
         assert_eq!(statement.ledger_balance_cents, Some(Cents::new(9000)));
-        // Read newest-first, the same rows would not add up.
         let reversed =
             balance_check("10/01/2026,B,-5.00,90.00,Posted\n10/01/2026,A,-5.00,95.00,Posted\n");
         assert_eq!(reversed.file_balance_check, FileBalanceCheck::Mismatch);
@@ -883,7 +854,6 @@ mod tests {
             Some("Date: 13/45/2026 isn't a MM/DD/YYYY date.")
         );
 
-        // A pending row is skipped on import, so its bad cells are no error.
         assert_eq!(rows[2].posting_status.as_deref(), Some("Pending"));
         assert_eq!(rows[2].error, None);
         assert_eq!(preview(HEADER, &simple(), 5).unwrap().len(), 0);
@@ -933,7 +903,6 @@ mod tests {
         assert_eq!(bank_file.file_balance_check, FileBalanceCheck::Passed);
         assert_eq!(bank_file.ledger_balance_cents, Some(Cents::new(630_401)));
         assert_eq!(bank_file.balance_as_of.as_deref(), Some("2026-11-30"));
-        // Ledger of checking-broken-balance.ofx plus checking-no-fitid.ofx's rows, then this file.
         let opening = 439_309 - 450 - 450 - 1999;
         assert_eq!(opening + amounts(&bank_file).iter().sum::<i64>(), 630_401);
         assert_eq!(

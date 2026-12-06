@@ -18,7 +18,6 @@ const DESCRIPTION_MAX = 200;
 
 export const kindLabels: Record<CategoryKind, string> = { spending: "Spending", income: "Income", transfer: "Transfer" };
 
-// Which field a Validation message belongs to, by the wording of src-tauri/src/categories.rs.
 function categoryErrorField(error: CommandError | null) {
   if (error?.kind !== "Validation") return null;
   if (/^(Enter a category name|A category named)/.test(error.message) || error.message === `Use at most ${NAME_MAX} characters.`)
@@ -27,7 +26,6 @@ function categoryErrorField(error: CommandError | null) {
   return null;
 }
 
-// Add a category, or edit the one passed in.
 export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormProps) {
   const queryClient = useQueryClient();
   const id = useId();
@@ -36,7 +34,6 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
   const [description, setDescription] = useState(editing?.description ?? "");
   const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? "spending");
   const [saved, setSaved] = useState(false);
-  // A new `editing` loads its values; going back to adding (after a save or Cancel) clears them and keeps "Saved.".
   const [shown, setShown] = useState(editing);
   if (editing !== shown) {
     setShown(editing);
@@ -60,7 +57,6 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
   const { reset } = save;
   useEffect(() => {
     reset();
-    // The form sits above the list, so move focus to it when editing starts.
     if (editing) form.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
   }, [editing, reset]);
   const field = categoryErrorField(save.error);
@@ -152,7 +148,6 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
                 Cancel
               </Button>
             )}
-            {/* Always mounted, so screen readers announce it. */}
             <p role="status" className="text-sm text-muted-foreground">
               {saved && "Saved."}
             </p>

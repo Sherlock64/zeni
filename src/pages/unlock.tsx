@@ -28,7 +28,6 @@ const reasons: Record<LockReason, string> = {
   keyMissing: "Zeni's key isn't in your system keyring. Once you unlock, Zeni saves it there again if it can.",
 };
 
-// Same rules as the backend: uppercase, drop spaces and dashes, then 20 Crockford base32 characters.
 export const recoveryCodeValid = (code: string) => /^[0-9A-HJKMNP-TV-Z]{20}$/.test(code.toUpperCase().replace(/[\s-]/g, ""));
 
 export function UnlockPage() {
@@ -36,13 +35,11 @@ export function UnlockPage() {
   const [mode, setMode] = useState<"password" | "recovery">("password");
   const [undone, setUndone] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  // AppShell shows this page only while the status is locked.
   if (status.data?.state !== "locked") return null;
   const { reason, canUndoRestore } = status.data;
 
   function switchTo(next: typeof mode) {
     flushSync(() => setMode(next));
-    // The button that was clicked unmounted with the form, so move focus to the heading.
     heading.current?.focus();
   }
 
@@ -78,7 +75,6 @@ export function UnlockPage() {
           )}
           <ResetDialog />
         </div>
-        {/* The undo button goes away once it worked, so focus moves to the heading if Zeni stays locked. */}
         {canUndoRestore && (
           <UndoRestore
             onUndone={() => {
@@ -97,7 +93,6 @@ export function UnlockPage() {
 
 const useRefetchStatus = () => {
   const queryClient = useQueryClient();
-  // Returning the promise keeps the mutation pending until the gate has the new status.
   return () => invalidate(queryClient, "security");
 };
 
@@ -245,7 +240,6 @@ function ResetDialog() {
         {mutation.isError && <CommandErrorAlert title="Couldn't erase" error={mutation.error} />}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          {/* A plain button, not AlertDialogAction, so the dialog stays open to show a failure. */}
           <Button
             variant="destructive"
             aria-disabled={mutation.isPending}
@@ -261,7 +255,6 @@ function ResetDialog() {
 
 function UndoRestore({ onUndone }: UndoRestoreProps) {
   const queryClient = useQueryClient();
-  // The restored data may unlock differently, so every query is re-read.
   const mutation = useMutation({
     mutationFn: undoRestore,
     onSuccess: async () => {

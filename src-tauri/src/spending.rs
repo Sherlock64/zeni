@@ -1,5 +1,3 @@
-//! Spending and income per category over a date range, from ledger totals.
-
 use crate::transactions::validate_range;
 use crate::types::{
     AppError, AppState, CategoryKind, CategorySpending, Cents, LedgerFilter, LedgerGroup,
@@ -7,7 +5,6 @@ use crate::types::{
 };
 use crate::{ledger, security};
 
-/// Totals by effective category over every account's rows from `from` to `to`, both inclusive.
 pub async fn summary(state: &AppState, query: SpendingQuery) -> Result<SpendingSummary, AppError> {
     validate_range(Some(&query.from), Some(&query.to))?;
     let mut conn = security::pool(state)?.acquire().await?;
@@ -56,7 +53,6 @@ mod tests {
     use super::*;
     use crate::testkit::{TestDb, run};
 
-    /// The kit's database, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -66,7 +62,6 @@ mod tests {
         }
     }
 
-    /// (account_id, posted_date, amount_cents, category name or uncategorized).
     const ROWS: [(i64, &str, i64, Option<&str>); 9] = [
         (1, "2026-10-01", -5000, Some("Groceries")),
         (1, "2026-10-02", 1000, Some("Groceries")),
@@ -75,7 +70,6 @@ mod tests {
         (1, "2026-10-05", -50000, Some("Savings transfer")),
         (1, "2026-10-06", -700, None),
         (1, "2026-10-07", -300, None),
-        // Outside the range on both sides.
         (1, "2026-09-30", -8888, Some("Groceries")),
         (1, "2026-11-01", -9999, Some("Groceries")),
     ];
@@ -152,7 +146,6 @@ mod tests {
             (october.uncategorized_count, october.uncategorized_cents),
             (2, Cents::new(-1000))
         );
-        // In sort order, only categories with rows, November left out.
         let names: Vec<&str> = october.categories.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Groceries", "Paycheck", "Savings transfer"]);
     }
@@ -160,7 +153,6 @@ mod tests {
     #[test]
     fn rejects_bad_ranges_with_the_list_messages() {
         let f = fixture("invalid");
-        // The list's range check owns the rules; one case shows it runs here.
         match run(summary(&f.state, range("2026-10-31", "2026-10-01"))) {
             Err(AppError::Validation(message)) => assert_eq!(message, "from must not be after to"),
             other => panic!("expected a validation error, got {other:?}"),

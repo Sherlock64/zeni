@@ -26,7 +26,6 @@ fn crypto_error() -> AppError {
     AppError::Crypto("Couldn't decrypt or encrypt a stored value.".into())
 }
 
-/// `N` bytes from the OS random number generator.
 pub fn random<const N: usize>() -> Result<[u8; N], AppError> {
     <[u8; N]>::try_generate().map_err(|_| AppError::Crypto("The system RNG failed.".into()))
 }
@@ -35,12 +34,10 @@ pub fn new_data_key() -> Result<DataKey, AppError> {
     Ok(DataKey(Zeroizing::new(random()?)))
 }
 
-/// Random 128-bit id, as 32 lowercase hex chars.
 pub fn new_key_id() -> Result<String, AppError> {
     Ok(random::<16>()?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// AES-256-GCM with a fresh random nonce; returns `nonce || ciphertext+tag`.
 pub fn encrypt(key: &DataKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, AppError> {
     let cipher = Aes256Gcm::new(&(*key.0).into());
     let nonce = Nonce::<Aes256Gcm>::try_generate().map_err(|_| crypto_error())?;
@@ -56,7 +53,6 @@ pub fn encrypt(key: &DataKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, A
     Ok([nonce.as_slice(), &ciphertext].concat())
 }
 
-/// Reverses `encrypt`. Fails with `Crypto` on a wrong key, wrong AAD or tampered blob.
 pub fn decrypt(key: &DataKey, aad: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u8>>, AppError> {
     if blob.len() < NONCE_LEN {
         return Err(crypto_error());
@@ -75,7 +71,6 @@ pub fn decrypt(key: &DataKey, aad: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u
         .map_err(|_| crypto_error())
 }
 
-/// Argon2id: a 256-bit key from `secret` and `salt`.
 fn derive_key(secret: &[u8], salt: &[u8], params: KdfParams) -> Result<DataKey, AppError> {
     let failed = |_| AppError::Crypto("Couldn't derive a key.".into());
     let params = Params::new(params.m_kib, params.t, params.p, Some(32)).map_err(failed)?;
@@ -86,14 +81,12 @@ fn derive_key(secret: &[u8], salt: &[u8], params: KdfParams) -> Result<DataKey, 
     Ok(out)
 }
 
-/// Encrypts the data key under a key derived from `secret`. Returns `(salt, wrapped_key)`.
 pub fn wrap_key(secret: &[u8], params: KdfParams, key: &DataKey) -> Result<KeyWrap, AppError> {
     let salt = random::<16>()?;
     let wrapping_key = derive_key(secret, &salt, params)?;
     Ok((salt, encrypt(&wrapping_key, DATA_KEY_AAD, &*key.0)?))
 }
 
-/// Reverses `wrap_key`. `None` means `secret` is wrong (or the row was tampered with).
 pub fn unwrap_key(
     secret: &[u8],
     salt: &[u8],
@@ -108,9 +101,7 @@ pub fn unwrap_key(
     Ok(Some(DataKey(Zeroizing::new(key))))
 }
 
-/// A new recovery code: 20 Crockford base32 chars (100 bits), unformatted.
 pub fn new_recovery_code() -> Result<String, AppError> {
-    // 256 is a multiple of 32, so masking keeps every char equally likely.
     let bytes = Zeroizing::new(random::<CODE_LEN>()?);
     Ok(bytes
         .iter()
@@ -118,7 +109,6 @@ pub fn new_recovery_code() -> Result<String, AppError> {
         .collect())
 }
 
-/// `XXXXX-XXXXX-XXXXX-XXXXX`, for display.
 pub fn format_recovery_code(code: &str) -> String {
     let chars: Vec<char> = code.chars().collect();
     chars
@@ -128,7 +118,6 @@ pub fn format_recovery_code(code: &str) -> String {
         .join("-")
 }
 
-/// Uppercases and drops spaces and `-`; the result must be 20 alphabet chars.
 pub fn normalize_recovery_code(input: &str) -> Result<Zeroizing<String>, AppError> {
     let code: Zeroizing<String> = Zeroizing::new(
         input
@@ -192,7 +181,6 @@ mod tests {
             decrypt(&key, ACCOUNT_NUMBER_AAD, &blob).unwrap().as_slice(),
             b"123456789"
         );
-        // A fresh nonce each time.
         assert_ne!(
             blob,
             encrypt(&key, ACCOUNT_NUMBER_AAD, b"123456789").unwrap()
@@ -249,10 +237,10 @@ mod tests {
             "ABCDEFGHJKMNPQRSTVWX"
         );
         for bad in [
-            "ABCDE-FGHJK-MNPQR-STVW",   // 19 chars
-            "ABCDE-FGHJK-MNPQR-STVWXY", // 21 chars
-            "ABCDE-FGHJK-MNPQR-STVWI",  // I isn't in the alphabet
-            "ABCDE_FGHJK_MNPQR_STVWX",  // other separators aren't dropped
+            "ABCDE-FGHJK-MNPQR-STVW",
+            "ABCDE-FGHJK-MNPQR-STVWXY",
+            "ABCDE-FGHJK-MNPQR-STVWI",
+            "ABCDE_FGHJK_MNPQR_STVWX",
             "",
         ] {
             assert!(matches!(

@@ -27,16 +27,12 @@ use crate::{
     ollama, overlay, release_notes, review, security, spending, startup, transactions, updates,
 };
 
-/// Shows the dialog `show` opens and waits for the chosen path. `None` when the user cancels;
-/// `unreadable` when the choice isn't a local path.
 async fn picked(
     show: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>),
     unreadable: AppError,
 ) -> Result<Option<PathBuf>, AppError> {
-    // The callback form never blocks a thread; the dialog answers through the channel.
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     show(Box::new(move |file| {
-        // Fails only when the command was dropped, so nobody is waiting for the answer.
         let _ = sender.try_send(file);
     }));
     let Some(file) = receiver.recv().await.flatten() else {
@@ -51,7 +47,6 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppI
     load_app_info(&state, package.name.clone(), package.version.to_string()).await
 }
 
-/// `app_info` without Tauri, so it can be tested directly.
 async fn load_app_info(
     state: &AppState,
     name: String,
@@ -147,14 +142,12 @@ pub async fn reveal_account_numbers(
     accounts::reveal(&state, request).await
 }
 
-/// Opens the native file picker and imports the chosen file. `None` when the user cancels.
 #[tauri::command]
 pub async fn import_file(
     app: AppHandle,
     state: State<'_, AppState>,
     request: ImportFileRequest,
 ) -> Result<Option<ImportStep>, AppError> {
-    // Fails before showing the picker when the database is unavailable.
     security::pool(&state)?;
     let show = |answer| {
         app.dialog()
@@ -255,13 +248,11 @@ pub async fn backup_settings(state: State<'_, AppState>) -> Result<BackupSetting
     backup::settings(&state).await
 }
 
-/// Opens the native folder picker and stores the chosen folder. `None` when the user cancels.
 #[tauri::command]
 pub async fn choose_backup_folder(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<BackupSettings>, AppError> {
-    // Fails before showing the picker when locked or the database is unavailable.
     backup::settings(&state).await?;
     let show = |answer| app.dialog().file().pick_folder(answer);
     let unreadable = AppError::Backup("Couldn't open the selected folder.".into());
@@ -289,7 +280,6 @@ pub async fn list_backups(state: State<'_, AppState>) -> Result<Vec<BackupFile>,
     backup::list(&state).await
 }
 
-/// Opens the native file picker and remembers the chosen file for `restore_backup`. `None` on cancel.
 #[tauri::command]
 pub async fn pick_restore_file(
     app: AppHandle,
@@ -579,13 +569,11 @@ pub fn clear_job_outcome(state: State<'_, AppState>) {
     jobs::clear_outcome(&state.jobs);
 }
 
-/// `Ready` unless startup is blocked; works without a database.
 #[tauri::command]
 pub fn startup_status(startup: State<'_, Startup>) -> StartupStatus {
     startup::current(&startup)
 }
 
-/// Retries startup after a failed pre-update backup, optionally without the backup.
 #[tauri::command]
 pub async fn continue_startup(
     app: AppHandle,
@@ -694,7 +682,6 @@ mod tests {
 
     #[test]
     fn app_info_maps_query_failure_to_database_error() {
-        // A database without migrations has no `_sqlx_migrations` table.
         let pool = tauri::async_runtime::block_on(SqlitePool::connect("sqlite::memory:")).unwrap();
         let state = AppState {
             db: std::sync::RwLock::new(Ok(Database {

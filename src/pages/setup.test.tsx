@@ -11,7 +11,6 @@ beforeEach(() => {
   backend.set("list_accounts", []);
 });
 
-// What the shell's gate sees; it swaps setup for the app once this reads unlocked.
 function Gate() {
   return <output aria-label="Gate">{useSecurityStatus().data?.state}</output>;
 }
@@ -83,7 +82,6 @@ test("saves the account, shows the recovery codes, and leaves setup only on cont
   expect(within(screen.getByRole("list", { name: "Recovery codes" })).getAllByRole("listitem")).toHaveLength(8);
   expect(screen.queryByText(/ask for your master password each time/)).toBeNull();
 
-  // Setup unlocked the backend, but the codes stay until the user confirms saving them.
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(gate()).toBe("needsSetup");
   fireEvent.click(screen.getByRole("checkbox", { name: "I've saved these codes" }));

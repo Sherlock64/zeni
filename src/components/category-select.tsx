@@ -5,18 +5,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { categoriesQuery } from "@/lib/queries";
 import type { CategorySelectProps } from "@/types/ui";
 
-// Radix Select values are strings and can't be empty, so no category and all categories get their own tokens.
 const UNCATEGORIZED = "uncategorized";
 const ALL = "all";
 
 export function CategorySelect({ value, onChange, allLabel, uncategorizedLabel, excludeId, id, disabled, defaultOpen, ...aria }: CategorySelectProps) {
   const categories = useQuery(categoriesQuery);
 
-  // Silent: the page around it announces its own loading, and a second status region would compete with it.
   if (categories.isPending) return <Skeleton aria-hidden="true" className="h-9 w-full" />;
   if (categories.isError) return <CommandErrorAlert title="Couldn't load categories" error={categories.error} />;
 
-  // The backend returns them in sort order.
   const options = categories.data.filter((category) => category.id !== excludeId);
   const selected =
     value === undefined ? (allLabel ? ALL : "") : value === null ? (uncategorizedLabel ? UNCATEGORIZED : "") : String(value);
@@ -26,7 +23,6 @@ export function CategorySelect({ value, onChange, allLabel, uncategorizedLabel, 
     <Select
       defaultOpen={defaultOpen}
       value={selected}
-      // ALL only renders with an allLabel, whose onChange takes undefined.
       onValueChange={(next) =>
         (onChange as (value: number | null | undefined) => void)(next === ALL ? undefined : next === UNCATEGORIZED ? null : Number(next))
       }

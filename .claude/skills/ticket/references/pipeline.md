@@ -13,7 +13,7 @@ For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*
 - GitHub-hosted `ubuntu-24.04` runners only.
 - First-party `actions/*` only, pinned to a major version.
 - No external services or build tools (Docker Hub, Codecov, Turborepo, release bots, hosted caches).
-- `permissions: contents: read` at workflow level; wider only on the job that needs it, with a why comment. `persist-credentials: false`.
+- `permissions: contents: read` at workflow level; wider only on the job that needs it, with the reason in the PR description. `persist-credentials: false`.
 - No secrets beyond `GITHUB_TOKEN`; no caches in a job with a write token.
 
 ## Fixing a failing run

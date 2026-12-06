@@ -14,7 +14,6 @@ import type { CommandError } from "@/types/command";
 const TITLE = "What's new in Zeni";
 const contentClass = "max-h-[85svh] overflow-y-auto sm:max-w-lg";
 
-// A line starting "- " is a list item and any other line a paragraph; neighbouring items share one list.
 function sections(notes: ReleaseNote[]) {
   return notes.map(({ version, lines }) => {
     const blocks: (string | string[])[] = [];
@@ -43,12 +42,10 @@ function sections(notes: ReleaseNote[]) {
   });
 }
 
-// After an update: opens once with the pending sections; closing it acknowledges them.
 export function PendingReleaseNotes() {
   const queryClient = useQueryClient();
   const notes = useQuery(releaseNotesQuery);
   const [closed, setClosed] = useState(false);
-  // A failed acknowledge only means the notes show again next launch.
   const acknowledge = useMutation({
     mutationFn: acknowledgeReleaseNotes,
     onSuccess: () => queryClient.setQueryData<ReleaseNotes>(RELEASE_NOTES_KEY, (old) => old && { ...old, pending: [] }),
@@ -64,7 +61,6 @@ export function PendingReleaseNotes() {
     <Dialog open={!closed && pending.length > 0} onOpenChange={(open) => !open && close()}>
       <DialogContent
         className={contentClass}
-        // Nothing opened it, so return focus to the page heading.
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           document.querySelector<HTMLElement>("main h1")?.focus();
@@ -80,11 +76,9 @@ export function PendingReleaseNotes() {
   );
 }
 
-// Release notes in Settings > About: every section, and closing acknowledges nothing.
 export function ReleaseNotesButton() {
   const notes = useQuery(releaseNotesQuery);
   const content = useRef<HTMLDivElement>(null);
-  // A refetch with no data resets the query to pending, so keep the error and Try again up meanwhile.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const error = notes.error ?? retriedError;
 
@@ -93,7 +87,6 @@ export function ReleaseNotesButton() {
     setRetriedError(notes.error);
     const result = await notes.refetch();
     setRetriedError(null);
-    // Try again goes away once the notes load, so keep focus in the dialog.
     if (result.isSuccess) content.current?.focus();
   }
 
@@ -107,7 +100,6 @@ export function ReleaseNotesButton() {
           <DialogTitle>{TITLE}</DialogTitle>
           <DialogDescription>Every version of Zeni, newest first.</DialogDescription>
         </DialogHeader>
-        {/* Always mounted, so screen readers announce the loading text and its clearing. */}
         <p role="status" className="sr-only">
           {notes.isPending ? "Loading release notes…" : ""}
         </p>

@@ -1,6 +1,3 @@
-//! OFX/QFX/CSV import into `imports` and `raw_transactions` (preview, review, commit), import
-//! history and revert.
-
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
@@ -19,7 +16,6 @@ use crate::types::{
 use crate::{accounts, backup, csv_import, csv_layouts, nicknames, ofx, security};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
-/// Data rows shown while mapping a CSV.
 const PREVIEW_ROWS: usize = 5;
 
 fn pending(state: &AppState) -> MutexGuard<'_, Option<PendingImport>> {
@@ -33,7 +29,6 @@ fn nothing_pending() -> AppError {
     AppError::NotFound("There is no import waiting. Choose the file again.".into())
 }
 
-/// The pending CSV's file name, account and text, while it waits for a mapping.
 fn mapping_file(pending: &Option<PendingImport>) -> Result<(&str, i64, &str), AppError> {
     match pending {
         Some(PendingImport {
@@ -44,7 +39,6 @@ fn mapping_file(pending: &Option<PendingImport>) -> Result<(&str, i64, &str), Ap
     }
 }
 
-/// Reads the file at `path`, then previews it into `account_id` (see `import_text`).
 pub async fn import_path(
     state: &AppState,
     path: &Path,
@@ -67,7 +61,6 @@ pub async fn import_path(
             ));
         }
     };
-    // Reads at most one byte past the limit, so a huge file is never loaded.
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes))
@@ -75,7 +68,6 @@ pub async fn import_path(
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(AppError::Import("This file is larger than 10 MiB.".into()));
     }
-    // Not UTF-8: mapping each byte to a char decodes the file as Latin-1.
     let text = String::from_utf8(bytes)
         .unwrap_or_else(|error| error.into_bytes().into_iter().map(char::from).collect());
     let file_name = path
@@ -89,8 +81,6 @@ pub async fn import_path(
     import_text(state, file_name, format, text, account_id).await
 }
 
-/// The account whose number an OFX/QFX file carries; `None` when none does. A file without
-/// an account number is rejected.
 async fn file_account(state: &AppState, text: &str) -> Result<Option<i64>, AppError> {
     let Some(number) = ofx::account_id(text) else {
         return Err(AppError::Import(
@@ -102,7 +92,6 @@ async fn file_account(state: &AppState, text: &str) -> Result<Option<i64>, AppEr
     accounts::find_by_number(&mut conn, &key, &number, None).await
 }
 
-/// NotFound unless the account exists.
 async fn check_account(pool: &SqlitePool, account_id: i64) -> Result<(), AppError> {
     let found: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)")
         .bind(account_id)
@@ -115,9 +104,6 @@ async fn check_account(pool: &SqlitePool, account_id: i64) -> Result<(), AppErro
     }
 }
 
-/// Previews a file's text into `account_id`. An OFX/QFX file goes into the account its number
-/// matches; a CSV with no account, or an OFX/QFX file matching none, waits for an account; a CSV
-/// with an unknown header waits for a mapping.
 pub async fn import_text(
     state: &AppState,
     file_name: String,
@@ -176,7 +162,6 @@ pub async fn import_text(
     }))
 }
 
-/// The pending CSV's first rows parsed with a draft mapping.
 pub fn preview_csv_mapping(
     state: &AppState,
     mapping: CsvMapping,
@@ -187,8 +172,6 @@ pub fn preview_csv_mapping(
     csv_import::preview(text, &mapping, PREVIEW_ROWS)
 }
 
-/// Parses the whole pending CSV with the mapping, saves the layout and previews the file.
-/// A file rejection saves nothing and keeps the file pending, so the mapping can be fixed.
 pub async fn save_csv_layout(
     state: &AppState,
     request: SaveCsvLayoutRequest,
@@ -219,13 +202,11 @@ pub async fn save_csv_layout(
     .await
 }
 
-/// Continues the import waiting for an account with `request.account_id`; an unknown account is NotFound.
 pub async fn choose_import_account(
     state: &AppState,
     request: ChooseImportAccountRequest,
 ) -> Result<ImportStep, AppError> {
     let pool = &security::pool(state)?;
-    // An unknown account keeps the file waiting, so another can be chosen.
     check_account(pool, request.account_id).await?;
     let taken = pending(state).take();
     let Some(PendingImport {
@@ -239,7 +220,6 @@ pub async fn choose_import_account(
     import_text(state, file_name, format, text, Some(request.account_id)).await
 }
 
-/// Stores the file under review, without the rows answered "Yes, duplicate".
 pub async fn commit_import(
     state: &AppState,
     request: CommitImportRequest,
@@ -255,7 +235,6 @@ pub async fn commit_import(
             *pending = None;
             return Err(nothing_pending());
         };
-        // A rejected list keeps the review pending, so it can be answered again.
         let mut seen = HashSet::new();
         for row in &request.skip_rows {
             if !suspect_rows.contains(row) {
@@ -297,12 +276,10 @@ pub async fn commit_import(
     .await
 }
 
-/// Drops the pending import; nothing is stored.
 pub fn cancel_import(state: &AppState) {
     *pending(state) = None;
 }
 
-/// Finds suspected cross-format duplicates. None: imports straight away; some: holds the file for review.
 async fn import_or_review(
     state: &AppState,
     file_name: String,
@@ -360,10 +337,8 @@ async fn import_or_review(
     Ok(ImportStep::Review(review))
 }
 
-/// Most days between a new row and a stored row from the other format family for a suspect.
 const SUSPECT_DAYS: i64 = 2;
 
-/// Reads the account's stored rows that the import plan decides on.
 async fn existing_rows(
     conn: &mut SqliteConnection,
     account_id: i64,
@@ -379,7 +354,6 @@ async fn existing_rows(
         .transactions
         .iter()
         .map(|row| row.posted_date.as_str());
-    // An empty statement gives "" twice, which matches no stored row.
     let first = dates.clone().min().unwrap_or_default();
     let last = dates.max().unwrap_or_default();
     let keys: Vec<(String, Cents, String)> = sqlx::query_as(
@@ -415,7 +389,6 @@ async fn existing_rows(
     })
 }
 
-/// The latest import's balance as of `as_of` or earlier, and the stored amounts dated after it up to `as_of`.
 async fn prior_balance(
     conn: &mut SqliteConnection,
     account_id: i64,
@@ -449,8 +422,6 @@ async fn prior_balance(
     }))
 }
 
-/// V3 exact dedupe against stored rows: the same FITID, or, without one, the same
-/// date + amount + description in an earlier import.
 fn is_stored(row: &ParsedTransaction, existing: &ExistingRows) -> bool {
     match &row.fitid {
         Some(fitid) => existing.fitids.contains(fitid),
@@ -462,8 +433,6 @@ fn is_stored(row: &ParsedTransaction, existing: &ExistingRows) -> bool {
     }
 }
 
-/// Plan, R8: for each row that passes exact dedupe, the closest stored row (then lowest id) from
-/// the other format family with the same amount, posted within `SUSPECT_DAYS`.
 fn plan_suspects(
     format: ImportFormat,
     statement: &ParsedStatement,
@@ -515,7 +484,6 @@ fn plan_suspects(
     pairs
 }
 
-/// Plan for a commit: the rows to store (not in `skip_rows`, not duplicates) and the balance check.
 fn plan_rows(
     statement: &ParsedStatement,
     skip_rows: &[u32],
@@ -529,7 +497,6 @@ fn plan_rows(
             review_skipped += 1;
             continue;
         }
-        // Without a FITID, only rows from earlier imports count, so two equal rows in one file both stay.
         let repeated_in_file = row
             .fitid
             .as_ref()
@@ -554,8 +521,6 @@ fn plan_rows(
     })
 }
 
-/// Compares the file's ledger balance with the prior import's balance plus the stored and new rows
-/// dated after its as-of date, up to and including this file's as-of date.
 fn plan_balance<'a>(
     statement: &ParsedStatement,
     new_rows: impl Iterator<Item = &'a ParsedTransaction>,
@@ -583,8 +548,6 @@ fn plan_balance<'a>(
     Ok((check, Some(expected)))
 }
 
-/// Shell: plans the commit inside one transaction, then stores the import and its new rows and
-/// matches nicknames. The unique FITID index is the last guard against a duplicate.
 async fn import_statement(
     pool: &SqlitePool,
     account_id: i64,
@@ -654,7 +617,6 @@ async fn import_statement(
     })
 }
 
-/// Every import, newest first.
 pub async fn list(state: &AppState) -> Result<Vec<ImportRecord>, AppError> {
     Ok(sqlx::query_as(
         "SELECT id, file_name, format, imported_at, account_id, \
@@ -666,7 +628,6 @@ pub async fn list(state: &AppState) -> Result<Vec<ImportRecord>, AppError> {
     .await?)
 }
 
-/// Takes a pre-revert backup, then deletes one import and its raw rows in one transaction.
 pub async fn revert(state: &AppState, request: RevertImportRequest) -> Result<(), AppError> {
     backup::before_revert(state).await?;
     let mut tx = security::pool(state)?.begin().await?;
@@ -698,7 +659,6 @@ mod tests {
     use proptest::prelude::*;
     use std::path::PathBuf;
 
-    /// A two-row CSV whose header no layout knows yet; `simple_mapping` reads it.
     fn simple_csv(dir: &Path) -> PathBuf {
         let path = dir.join("simple.csv");
         std::fs::write(
@@ -759,7 +719,6 @@ mod tests {
         }
     }
 
-    /// (account id, stored raw rows), by account.
     fn account_rows(pool: &SqlitePool) -> Vec<(i64, i64)> {
         run(sqlx::query_as(
             "SELECT account_id, COUNT(*) FROM raw_transactions GROUP BY account_id ORDER BY 1",
@@ -801,7 +760,6 @@ mod tests {
         }
     }
 
-    /// Previews `statement` as an OFX file named "a.ofx".
     async fn try_import(
         state: &AppState,
         statement: &ParsedStatement,
@@ -824,7 +782,6 @@ mod tests {
         }
     }
 
-    /// Stored rows for the plan: FITIDs, earlier keys, candidates and the prior balance.
     fn existing(
         fitids: &[&str],
         keys: &[(&str, i64, &str)],
@@ -973,7 +930,6 @@ mod tests {
         );
 
         use ImportFormat::{Csv, Ofx, Qfx};
-        // Name, new file's format, its rows, stored rows, expected (row index, candidate id).
         type SuspectCase = (
             &'static str,
             ImportFormat,
@@ -1144,7 +1100,6 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(rows, 1);
-            // Reverting makes the rows importable again.
             let again = import(
                 &state,
                 &statement(None, vec![row(Some("A"), "2026-10-01", 1, "X")]),
@@ -1159,7 +1114,6 @@ mod tests {
         });
     }
 
-    /// V5: commit fills the nickname lookup for its new rows; duplicates add none; revert cascades.
     #[test]
     fn nickname_matches_follow_commit_and_revert() {
         use crate::types::{MatchField, MatchMode, RuleInput, SaveNicknameRuleRequest};
@@ -1209,11 +1163,9 @@ mod tests {
                 (2, Some("2026-10-05"))
             );
 
-            // An all-duplicate re-import adds no rows and no lookup rows.
             assert_eq!(counts(&import(&state, &second).await), (0, 1));
             assert_eq!(lookup().await, [1, 3]);
 
-            // Revert cascades; count and last matched fall back to what remains.
             revert(&state, RevertImportRequest { import_id: 2 })
                 .await
                 .unwrap();
@@ -1291,7 +1243,6 @@ mod tests {
         });
     }
 
-    /// AC7: dedupe is per account, so one file goes into checking and savings in full.
     #[test]
     fn same_file_into_checking_and_savings_flags_no_duplicates() {
         let f = TestDb::new("imports-two-accounts");
@@ -1324,7 +1275,6 @@ mod tests {
             .collect();
         assert_eq!(records, [savings, 1]);
 
-        // Within savings the same rows are now duplicates.
         let again = summary_of(run(import_path(&f.state, &csv, Some(savings))).unwrap());
         assert_eq!(
             (again.account_id, again.added, again.duplicates),
@@ -1332,7 +1282,6 @@ mod tests {
         );
     }
 
-    /// AC2: an OFX/QFX file goes into the account whose number it carries, even if another was picked.
     #[test]
     fn ofx_file_picks_its_matching_account_over_the_picked_one() {
         let db = TestDb::unlocked("imports-ofx-match");
@@ -1342,7 +1291,6 @@ mod tests {
             (first.account_id, first.added, first.balance_check),
             (savings, 3, BalanceCheck::Baseline)
         );
-        // With no account picked the file still finds its own.
         let second = summary_of(step(&db.state, "savings-xml.ofx", None).unwrap());
         assert_eq!(
             (second.account_id, second.added, second.balance_check),
@@ -1351,7 +1299,6 @@ mod tests {
         assert_eq!(account_rows(&db.pool()), [(savings, 6)]);
     }
 
-    /// AC3: no account carries the file's number, so it waits for one, with the number to prefill.
     #[test]
     fn unmatched_ofx_needs_an_account_with_its_number() {
         let db = TestDb::unlocked("imports-ofx-unmatched");
@@ -1367,7 +1314,6 @@ mod tests {
         assert!(account_rows(&db.pool()).is_empty());
     }
 
-    /// AC3: the account made for a waiting file takes its rows; an unknown account is NotFound.
     #[test]
     fn choose_import_account_imports_into_the_new_account() {
         let db = TestDb::unlocked("imports-choose-account");
@@ -1388,14 +1334,12 @@ mod tests {
             (savings, "savings-sgml.qfx", 3, BalanceCheck::Baseline)
         );
         assert_eq!(account_rows(&db.pool()), [(savings, 3)]);
-        // Nothing waits any more.
         assert!(matches!(
             choose(&db.state, savings),
             Err(AppError::NotFound(_))
         ));
     }
 
-    /// Amendment 3: an OFX/QFX file without its own account number is rejected; nothing is stored or pending.
     #[test]
     fn ofx_without_an_account_id_is_rejected() {
         let TestDb { state, dir, .. } = TestDb::new("imports-ofx-no-acctid");
@@ -1433,7 +1377,6 @@ mod tests {
         assert!(matches!(choose(&state, 1), Err(AppError::NotFound(_))));
     }
 
-    /// AC9: the file's account number reaches only `AccountNeeded`, never an error or `Debug` output.
     #[test]
     fn account_numbers_stay_out_of_errors() {
         let db = TestDb::unlocked("imports-number-errors");
@@ -1459,7 +1402,6 @@ mod tests {
         }
     }
 
-    /// The chosen account goes with the pending mapping and review, and the commit stores into it.
     #[test]
     fn mapping_and_review_keep_the_chosen_account() {
         let f = TestDb::new("imports-review-account");
@@ -1477,7 +1419,6 @@ mod tests {
         );
         assert_eq!((ofx.account_id, ofx.added), (savings, 8));
 
-        // The overlapping CSV (fixtures README) is reviewed against savings' rows.
         assert!(matches!(
             step(&f.state, "checking-overlap-ofx.csv", Some(savings)).unwrap(),
             ImportStep::NeedsMapping(_)
@@ -1512,14 +1453,12 @@ mod tests {
                     "Zeni imports .ofx, .qfx and .csv files only."
                 );
             }
-            // An upper-case extension passes, so the size check is what rejects it.
             let big = dir.join("big.QFX");
             std::fs::write(&big, vec![b' '; 10 * 1024 * 1024 + 1]).unwrap();
             assert_eq!(
                 message(import_path(&state, &big, Some(1)).await),
                 "This file is larger than 10 MiB."
             );
-            // Exactly 10 MiB passes the size check and fails later, in the parser.
             std::fs::write(&big, vec![b' '; 10 * 1024 * 1024]).unwrap();
             assert_ne!(
                 message(import_path(&state, &big, Some(1)).await),
@@ -1544,7 +1483,6 @@ mod tests {
             .unwrap();
             let text = String::from_utf8(fixture).unwrap();
             let mut bytes = text.replace("BOOK NOOK", "CAF\u{1}").into_bytes();
-            // Byte 0xE9 alone is invalid UTF-8; in Latin-1 it is "é".
             *bytes.iter_mut().find(|byte| **byte == 1).unwrap() = 0xE9;
             let path = dir.join("latin1.ofx");
             std::fs::write(&path, bytes).unwrap();
@@ -1601,8 +1539,6 @@ mod tests {
         });
     }
 
-    /// AC4: a CSV with no account picked asks for one before the layout lookup or mapping, so
-    /// no layout is saved until it has one.
     #[test]
     fn csv_without_an_account_asks_before_mapping() {
         let TestDb { state, dir, .. } = TestDb::new("imports-csv-no-account");
@@ -1615,7 +1551,6 @@ mod tests {
         let asked = needed(run(import_path(&state, &csv, None)).unwrap());
         assert_eq!(asked.file_name, "simple.csv");
         assert_eq!(asked.account_number, None);
-        // It waits for an account, not a mapping.
         assert!(preview_csv_mapping(&state, simple_mapping()).is_err());
         assert_eq!(layouts(), 0);
 
@@ -1627,7 +1562,6 @@ mod tests {
         assert_eq!((summary.account_id, summary.added), (1, 2));
         assert_eq!(layouts(), 1);
 
-        // With its layout saved, the CSV still asks for an account first.
         needed(run(import_path(&state, &csv, None)).unwrap());
         assert_eq!(run(list(&state)).unwrap().len(), 1);
     }
@@ -1681,7 +1615,6 @@ mod tests {
                 expected
             );
 
-            // A CSV waiting for a mapping can't be committed, and committing clears it.
             let csv = dir.join("simple.csv");
             std::fs::write(&csv, "Date,Description,Amount\n2026-10-01,Coffee,-5.00\n").unwrap();
             assert!(matches!(
@@ -1694,7 +1627,6 @@ mod tests {
             );
             assert!(preview_csv_mapping(&state, mapping()).is_err());
 
-            // A bad mapping is a validation error and keeps the file pending.
             import_path(&state, &csv, Some(1)).await.unwrap();
             let bad = CsvMapping {
                 description: 0,
@@ -1714,13 +1646,11 @@ mod tests {
             ));
             assert_eq!(preview_csv_mapping(&state, mapping()).unwrap().len(), 1);
 
-            // A new import replaces the pending one.
             let ofx =
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/checking-no-fitid.ofx");
             import_path(&state, &ofx, None).await.unwrap();
             assert!(preview_csv_mapping(&state, mapping()).is_err());
 
-            // Saving imports the file and clears the slot.
             import_path(&state, &csv, Some(1)).await.unwrap();
             let step = save_csv_layout(&state, save()).await.unwrap();
             assert!(matches!(step, ImportStep::Imported(ref summary) if summary.added == 1));
@@ -1729,7 +1659,6 @@ mod tests {
         });
     }
 
-    /// Migrations 0003/0004: raw rows and imported file values can't be updated, FITIDs are unique per account, and enums are checked.
     #[test]
     fn imports_schema_protects_raw_rows() {
         let dir = db::temp_dir("imports-schema");
@@ -1806,7 +1735,6 @@ mod tests {
                     .contains("imported file data is never modified")
             );
             assert!(run("UPDATE imports SET id = 2").await.is_err());
-            // The balance check result is derived, so it may still be written.
             run("UPDATE imports SET expected_balance_cents = 5, balance_check = 'passed'")
                 .await
                 .unwrap();
@@ -1814,8 +1742,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Up to `MAX_PROPERTY_ROWS` rows over a few FITIDs (repeats allowed, maybe with other amounts
-    /// or dates), dates and descriptions, so dedupe has work to do.
     fn generated_rows() -> impl Strategy<Value = Vec<ParsedTransaction>> {
         let fitid = prop::option::of(0..8u8);
         let description = prop::sample::select(vec!["Coffee", "Rent", "Tea"]);
@@ -1844,7 +1770,6 @@ mod tests {
 
     #[test]
     fn shuffling_a_statement_keeps_the_plan_counts() {
-        // The rows, a shuffled copy, and which FITIDs and rows are already stored.
         let cases = generated_rows().prop_flat_map(|rows| {
             let len = rows.len();
             (

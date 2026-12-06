@@ -4,16 +4,13 @@ use zeroize::Zeroizing;
 
 use super::NewAccount;
 
-/// The 256-bit data key that encrypts account fields. Zeroized on drop; never Debug-printed.
 pub struct DataKey(pub Zeroizing<[u8; 32]>);
 
-/// The unlocked state. `keyring_saved` is cached at unlock time for `security_status`.
 pub struct Session {
     pub key: DataKey,
     pub keyring_saved: bool,
 }
 
-/// Argon2id parameters, stored per `key_wraps` row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KdfParams {
     pub m_kib: u32,
@@ -21,20 +18,15 @@ pub struct KdfParams {
     pub p: u32,
 }
 
-/// Result of reading the data key from the Secret Service.
 pub enum KeyringLoad {
     Found(DataKey),
-    /// No item, or one with a different key id.
     Missing,
     Locked,
-    /// No D-Bus service, an error, or a timeout.
     Unavailable,
 }
 
-/// A `key_wraps` value pair: `(salt, wrapped_key)`.
 pub type KeyWrap = ([u8; 16], Vec<u8>);
 
-/// A `key_wraps` row: `(id, salt, kdf_m_kib, kdf_t, kdf_p, wrapped_key)`.
 pub type KeyWrapRow = (i64, Vec<u8>, u32, u32, u32, Vec<u8>);
 
 #[derive(Debug, Serialize, TS)]
@@ -67,8 +59,6 @@ pub enum LockReason {
     KeyringUnavailable,
     KeyMissing,
 }
-
-// Secret-holding types below (passwords, codes) deliberately don't derive Debug.
 
 #[derive(Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

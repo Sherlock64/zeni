@@ -20,7 +20,6 @@ const RECOVERY_CODE_COUNT: usize = 8;
 const MIN_PASSWORD_CHARS: usize = 12;
 const MAX_PASSWORD_CHARS: usize = 1024;
 
-/// A clone of the current pool, so no lock is held across an await (a restore swaps it).
 pub fn pool(state: &AppState) -> Result<SqlitePool, AppError> {
     db::current(state).map(|(pool, _)| pool)
 }
@@ -41,7 +40,6 @@ fn wrong_password() -> AppError {
     AppError::WrongPassword("That master password is incorrect.".into())
 }
 
-/// A copy of the in-memory data key, so no lock is held across an await.
 pub fn session_key(state: &AppState) -> Result<DataKey, AppError> {
     session(state)
         .as_ref()
@@ -85,7 +83,6 @@ async fn is_set_up(pool: &SqlitePool) -> Result<bool, AppError> {
     Ok(exists)
 }
 
-/// For `unlock` and `recover`: setup is done and the key isn't loaded yet.
 async fn require_locked(state: &AppState, pool: &SqlitePool) -> Result<(), AppError> {
     if !is_set_up(pool).await? {
         return Err(AppError::Locked("Set up Zeni first.".into()));
@@ -103,7 +100,6 @@ async fn key_id(pool: &SqlitePool) -> Result<String, AppError> {
     Ok(id)
 }
 
-/// The first `kind` row whose wrap `secret` opens, with the data key inside.
 async fn find_key(
     pool: &SqlitePool,
     kind: &str,
@@ -144,7 +140,6 @@ async fn insert_wrap(
     Ok(())
 }
 
-/// 8 fresh codes (formatted for display) and their wraps. Derived before any transaction opens.
 fn new_recovery_wraps(key: &DataKey) -> Result<(Vec<String>, Vec<KeyWrap>), AppError> {
     let mut codes = Vec::with_capacity(RECOVERY_CODE_COUNT);
     let mut wraps = Vec::with_capacity(RECOVERY_CODE_COUNT);
@@ -166,7 +161,6 @@ async fn insert_recovery_wraps(
     Ok(())
 }
 
-/// After a password/code unlock: makes sure the keyring holds `key`, so the next launch skips the prompt.
 async fn save_to_keyring(
     pool: &SqlitePool,
     keyring: &impl Keyring,
@@ -283,7 +277,6 @@ pub async fn unlock(
     Ok(())
 }
 
-/// Opens with a recovery code (used up) and replaces the master password.
 pub async fn recover(
     state: &AppState,
     keyring: &impl Keyring,
@@ -312,7 +305,6 @@ pub async fn recover(
     Ok(())
 }
 
-/// "Erase and set up again": only from the lock screen.
 pub async fn reset(state: &AppState, keyring: &impl Keyring) -> Result<(), AppError> {
     let pool = &pool(state)?;
     if !is_set_up(pool).await? {
@@ -332,11 +324,9 @@ pub async fn reset(state: &AppState, keyring: &impl Keyring) -> Result<(), AppEr
     for statement in [
         "DELETE FROM key_wraps",
         "DELETE FROM app_meta WHERE key = 'data_key_id'",
-        // Imports reference accounts, so they go first; the user re-imports after setup.
         "DELETE FROM raw_transactions",
         "DELETE FROM imports",
         "DELETE FROM accounts",
-        // `sent` holds a copy of the example rows.
         "DELETE FROM model_builds",
     ] {
         sqlx::query(statement).execute(&mut *transaction).await?;
@@ -349,7 +339,6 @@ pub async fn reset(state: &AppState, keyring: &impl Keyring) -> Result<(), AppEr
     Ok(())
 }
 
-/// Replaces all recovery codes with 8 new ones, after re-checking the master password.
 pub async fn regenerate_recovery_codes(
     state: &AppState,
     request: UnlockRequest,
@@ -380,7 +369,6 @@ mod tests {
     use crate::testkit::{FakeKeyring, PASSWORD, TestDb, missing_db, run};
     use crate::types::{Account, AccountNumbers, Cents, NewAccount, RevealAccountNumbersRequest};
 
-    /// The kit's database and keyring, with this module's helpers.
     struct Fixture(TestDb);
 
     impl std::ops::Deref for Fixture {
@@ -412,7 +400,6 @@ mod tests {
             ))
             .unwrap()
         }
-        /// Forgets the in-memory key, like a fresh launch.
         fn relaunch(&self) {
             *session(&self.state) = None;
         }
@@ -536,7 +523,6 @@ mod tests {
         assert_eq!(numbers.account_number, "123456789012");
         assert_eq!(numbers.routing_number, "011000015");
 
-        // AC2: the stored blobs never contain the plaintext digits.
         let (account_number, routing_number): (Vec<u8>, Vec<u8>) = run(sqlx::query_as(
             "SELECT account_number, routing_number FROM accounts",
         )
@@ -593,7 +579,6 @@ mod tests {
         };
         assert_eq!(setup(&"a".repeat(11), sample_account()), "Validation");
         assert_eq!(setup(&"a".repeat(1025), sample_account()), "Validation");
-        // Not trimmed: 11 chars plus spaces is long enough.
         assert_eq!(setup(" aaaaaaaaaaa", sample_account()), "Database");
         assert_eq!(setup(&"a".repeat(12), sample_account()), "Database");
         assert_eq!(setup(&"é".repeat(1024), sample_account()), "Database");
@@ -626,7 +611,6 @@ mod tests {
             "Database"
         );
         assert_eq!(kind(run(accounts::list(&state))), "Database");
-        // Locked with no database: the database error wins.
         assert_eq!(
             kind(run(accounts::reveal(&state, reveal_request))),
             "Database"
@@ -649,7 +633,6 @@ mod tests {
         f.keyring.block(None);
         let key = f.keyring.items.lock().unwrap().drain().next().unwrap().1;
         assert_eq!(f.status_json(), locked("keyMissing"));
-        // An item under another key id (a stale install) counts as missing.
         f.keyring.items.lock().unwrap().insert("stale".into(), key);
         assert_eq!(f.status_json(), locked("keyMissing"));
 
@@ -662,7 +645,6 @@ mod tests {
                 ..
             }
         ));
-        // Now cached: a keyring outage mid-session changes nothing.
         f.keyring.block(Some(LockReason::KeyringUnavailable));
         assert!(matches!(f.status(), SecurityStatus::Unlocked { .. }));
         assert_eq!(f.reveal(1).unwrap().account_number, "123456789012");
@@ -684,14 +666,14 @@ mod tests {
     #[test]
     fn unlock_checks_the_password_and_restores_the_keyring_item() {
         let f = fixture("unlock");
-        assert_eq!(kind(f.unlock(PASSWORD)), "Locked"); // not set up
+        assert_eq!(kind(f.unlock(PASSWORD)), "Locked");
         f.setup();
-        assert_eq!(kind(f.unlock(PASSWORD)), "Locked"); // already unlocked
+        assert_eq!(kind(f.unlock(PASSWORD)), "Locked");
         f.relaunch();
         f.keyring.items.lock().unwrap().clear();
 
         assert_eq!(kind(f.unlock("")), "Validation");
-        assert_eq!(kind(f.unlock("short")), "WrongPassword"); // only empty is a validation error
+        assert_eq!(kind(f.unlock("short")), "WrongPassword");
         assert_eq!(kind(f.unlock(&format!("{PASSWORD}!"))), "WrongPassword");
         assert!(session_key(&f.state).is_err(), "nothing decrypted");
         assert_eq!(kind(f.reveal(1)), "Locked");
@@ -711,7 +693,6 @@ mod tests {
         );
         assert_eq!(f.reveal(1).unwrap().routing_number, "011000015");
 
-        // With the keyring locked the unlock still works but isn't saved.
         f.relaunch();
         f.keyring.block(Some(LockReason::KeyringLocked));
         f.unlock(PASSWORD).unwrap();
@@ -728,7 +709,7 @@ mod tests {
     fn recover_uses_up_a_code_and_replaces_the_password() {
         let f = fixture("recover");
         let codes = f.setup().recovery_codes;
-        assert_eq!(kind(f.recover(&codes[0], "new password 1")), "Locked"); // unlocked
+        assert_eq!(kind(f.recover(&codes[0], "new password 1")), "Locked");
         f.relaunch();
         f.keyring.items.lock().unwrap().clear();
 
@@ -743,7 +724,6 @@ mod tests {
         assert!(session_key(&f.state).is_err(), "nothing decrypted");
         assert_eq!(kind(f.recover(&codes[2], &"a".repeat(11))), "Validation");
 
-        // Lowercase, spaces instead of dashes.
         let typed = codes[2].to_lowercase().replace('-', " ");
         f.recover(&typed, &"a".repeat(12)).unwrap();
         assert!(matches!(
@@ -794,9 +774,9 @@ mod tests {
     #[test]
     fn reset_erases_everything_and_returns_to_setup() {
         let f = fixture("reset");
-        assert_eq!(kind(f.reset()), "Validation"); // needs setup
+        assert_eq!(kind(f.reset()), "Validation");
         f.setup();
-        assert_eq!(kind(f.reset()), "Locked"); // unlocked
+        assert_eq!(kind(f.reset()), "Locked");
         f.relaunch();
         f.keyring.block(Some(LockReason::KeyringLocked));
         assert!(matches!(f.status(), SecurityStatus::Locked { .. }));
@@ -812,7 +792,6 @@ mod tests {
         );
         assert!(f.keyring.items.lock().unwrap().is_empty());
 
-        // Setting up again works.
         f.setup();
         assert_eq!(f.accounts().len(), 1);
     }
@@ -871,13 +850,11 @@ mod tests {
         assert_eq!(kind(f.reveal(999)), "NotFound");
         run(sqlx::query("UPDATE accounts SET routing_number = account_number").execute(&f.pool()))
             .unwrap();
-        // Same key, wrong AAD: the swapped blob doesn't decrypt.
         assert_eq!(kind(f.reveal(1)), "Crypto");
     }
 
     #[test]
     fn secret_types_do_not_implement_debug() {
-        // Inherent consts win over the trait fallback only when `T: Debug`.
         trait NotDebug {
             const IS_DEBUG: bool = false;
         }

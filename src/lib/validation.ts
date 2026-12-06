@@ -1,6 +1,5 @@
 import type { FieldErrors } from "@/types/ui";
 
-// Mirrors the backend's rules for fast feedback; the backend still validates. Counts characters, not UTF-16 units.
 export function masterPasswordErrors(password: string, confirm: string, field = "masterPassword"): FieldErrors {
   const length = [...password].length;
   if (length < 12) return { [field]: "Use at least 12 characters." };
@@ -9,7 +8,6 @@ export function masterPasswordErrors(password: string, confirm: string, field = 
   return {};
 }
 
-// Account fields, by the rules of src-tauri/src/accounts.rs.
 export function textError(value: string, what: string) {
   const length = [...value.trim()].length;
   if (length === 0) return `Enter ${what}.`;
@@ -30,5 +28,4 @@ export const accountNumberError = (value: string) => (/^\d{4,17}$/.test(digits(v
 export const routingNumberError = (value: string) =>
   routingNumberValid(value) ? undefined : "Enter a valid 9-digit routing number.";
 
-// The owner may be blank (no owner).
 export const ownerError = (value: string) => (value.trim() ? textError(value, "the account owner") : undefined);

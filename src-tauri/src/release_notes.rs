@@ -1,5 +1,3 @@
-//! Release notes from the built-in `CHANGELOG.md`.
-
 use crate::types::{AppError, AppState, ReleaseNote, ReleaseNotes};
 use crate::{db, version};
 
@@ -11,7 +9,6 @@ pub async fn notes(state: &AppState) -> Result<ReleaseNotes, AppError> {
     Ok(build(CHANGELOG, since.as_deref(), version::APP_VERSION))
 }
 
-/// Clears the pending notes.
 pub async fn acknowledge(state: &AppState) -> Result<(), AppError> {
     let (pool, _) = db::current(state)?;
     sqlx::query("DELETE FROM app_meta WHERE key = 'release_notes_since'")
@@ -20,12 +17,10 @@ pub async fn acknowledge(state: &AppState) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Sections up to `app`, newest first; pending are those after `since` (none when absent).
 fn build(changelog: &str, since: Option<&str>, app: &str) -> ReleaseNotes {
     let app = version::parse(app);
     let since = since.and_then(version::parse);
     let mut all = Vec::new();
-    // Lines above the first `## ` heading (the `# Changelog` title) belong to no section.
     for line in changelog.lines().map(str::trim) {
         if let Some(heading) = line.strip_prefix("## ") {
             let heading = heading.trim();
@@ -42,7 +37,6 @@ fn build(changelog: &str, since: Option<&str>, app: &str) -> ReleaseNotes {
             note.lines.push(line.into());
         }
     }
-    // A heading that isn't a version (or is newer than the app) is dropped with its lines.
     all.retain(|(v, _)| v.is_some() && *v <= app);
     all.sort_by_key(|(v, _)| std::cmp::Reverse(*v));
     let pending = all
@@ -116,7 +110,6 @@ mod tests {
         assert_eq!(notes.all[2].lines, ["- a"]);
     }
 
-    /// The built-in changelog's version just below this one, so these tests hold every release.
     fn previous_version() -> String {
         build(CHANGELOG, None, version::APP_VERSION).all[1]
             .version

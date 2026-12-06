@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Release gate for a pushed tag. Spec: snapshots/V7/contracts.md (Pipeline > Release).
-# Usage (from the repo root): scripts/release-check.sh <tag> [notes file, default release-notes.md]
-# Exit 0 + release=true: tag v<major>.<minor>.<patch> matches src-tauri/Cargo.toml and the notes file holds
-#   that version's CHANGELOG.md section. Exit 0 + release=false: not a release tag. Exit 1: publish nothing.
-# Writes release=<true|false> and version=<x.y.z> to $GITHUB_OUTPUT when it is set.
 set -euo pipefail
 tag=${1:?usage: scripts/release-check.sh <tag> [notes file]}
 notes=${2:-release-notes.md}
@@ -17,7 +12,6 @@ if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 version=${tag#v}
 
-# The first version line of the [package] section.
 app=$(awk '/^\[/ { pkg = ($0 == "[package]"); next }
            pkg && /^version[[:space:]]*=/ { gsub(/^version[[:space:]]*=[[:space:]]*"|".*$/, ""); print; exit }' \
   src-tauri/Cargo.toml)
@@ -26,7 +20,6 @@ if [[ $app != "$version" ]]; then
   exit 1
 fi
 
-# The lines under "## <version>" up to the next "## " heading, without leading or trailing blank lines.
 if ! grep -qxF "## $version" CHANGELOG.md; then
   echo "CHANGELOG.md has no ## $version section" >&2
   exit 1

@@ -1,5 +1,3 @@
-//! The daily update check against the latest GitHub release.
-
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -22,10 +20,8 @@ const ENABLED_KEY: &str = "update_checks";
 const LAST_KEY: &str = "update_last";
 const DISMISSED_KEY: &str = "update_dismissed";
 
-/// The database path of each check in flight; one entry per check, so overlapping checks count.
 static CHECKING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-/// Marks a check in flight until dropped, even when the check panics.
 struct Checking(PathBuf);
 
 impl Checking {
@@ -52,7 +48,6 @@ async fn enabled(pool: &SqlitePool) -> Result<bool, AppError> {
     Ok(meta(pool, ENABLED_KEY).await?.as_deref() != Some("off"))
 }
 
-/// An unreadable stored result reads as "not checked yet".
 async fn last(pool: &SqlitePool) -> Result<Option<UpdateCheck>, AppError> {
     Ok(meta(pool, LAST_KEY)
         .await?
@@ -63,7 +58,6 @@ async fn load(pool: &SqlitePool, path: &Path) -> Result<UpdateStatus, AppError> 
     let last = last(pool).await?;
     let dismissed = meta(pool, DISMISSED_KEY).await?;
     let banner = match last.as_ref().map(|check| &check.result) {
-        // Also hidden once the installed app has caught up with the stored release.
         Some(UpdateResult::Newer { version, url })
             if Some(version) != dismissed.as_ref()
                 && version::parse(version) > version::parse(version::APP_VERSION) =>
@@ -88,12 +82,10 @@ pub async fn status(state: &AppState) -> Result<UpdateStatus, AppError> {
     load(&pool, &path).await
 }
 
-/// Always checks once, setting on or off; keeps any dismissal.
 pub async fn check_now(state: &AppState) -> Result<UpdateStatus, AppError> {
     check_with(state, &state.clock.today(), &GitHub).await
 }
 
-/// Hides the banner for its current version.
 pub async fn dismiss(state: &AppState) -> Result<UpdateStatus, AppError> {
     let (pool, path) = db::current(state)?;
     if let Some(banner) = load(&pool, &path).await?.banner {
@@ -112,21 +104,17 @@ pub async fn set_enabled(
     load(&pool, &path).await
 }
 
-/// The launch check: once a day when checks are on; failures are stored, not returned.
 pub async fn launch_check(state: &AppState) {
     launch_with(state, &state.clock.today(), &GitHub).await
 }
 
-/// Where the latest release comes from.
 pub trait ReleaseSource {
-    /// The status code and body of one request, or why it never got an answer.
     fn fetch(
         &self,
         request: reqwest::Request,
     ) -> impl Future<Output = Result<(u16, String), String>> + Send;
 }
 
-/// The real release source.
 struct GitHub;
 
 impl ReleaseSource for GitHub {
@@ -147,7 +135,6 @@ async fn github(request: reqwest::Request) -> Result<(u16, String), String> {
     Ok((status, response.text().await.map_err(reason)?))
 }
 
-/// The one request: no cookies, auth or query, and no header but these two.
 fn request() -> reqwest::Request {
     let mut request = reqwest::Request::new(
         reqwest::Method::GET,
@@ -167,7 +154,6 @@ fn request() -> reqwest::Request {
 }
 
 async fn launch_with(state: &AppState, today: &str, source: &impl ReleaseSource) {
-    // A database error here leaves the check for the next launch; nothing to show.
     let _ = try_launch(state, today, source).await;
 }
 
@@ -209,7 +195,6 @@ async fn check_with(
     load(&pool, &path).await
 }
 
-/// The release link must be a Zeni release page on github.com over https.
 fn is_release_page(link: &str) -> bool {
     if link.contains("/../") || link.contains("/./") {
         return false;
@@ -265,7 +250,6 @@ mod tests {
     const DAY: &str = "2026-01-01";
     const NEXT_DAY: &str = "2026-01-02";
 
-    /// A stand-in for GitHub that answers every request the same way and keeps each request.
     struct Fake {
         answer: Result<(u16, String), String>,
         requests: Mutex<Vec<reqwest::Request>>,
@@ -453,11 +437,9 @@ mod tests {
         db.state.clock = Box::new(FixedClock::at("2026-01-01 23:59:59"));
         let stored = UpdateCheck {
             date: DAY.into(),
-            // No real check can produce this, so any request would replace it.
             result: failed("stored"),
         };
         store_last(&db.state, &stored);
-        // The public entry point, so the date comes from the clock.
         run(launch_check(&db.state));
         assert_eq!(result_of(&db.state), failed("stored"));
     }
@@ -532,10 +514,8 @@ mod tests {
         launch(&state, DAY, &github);
         assert_eq!(github.calls(), 2, "already ran today");
         assert_eq!(run(status(&state)).unwrap().banner, None);
-        // A newer version than the dismissed one shows again.
         assert!(check(&state, &release("v99.1.0")).banner.is_some());
         check(&state, &github);
-        // Tomorrow's launch check clears the dismissal.
         launch(&state, NEXT_DAY, &github);
         assert_eq!(github.calls(), 4);
         assert_eq!(meta(&state, "update_dismissed"), None);
@@ -550,7 +530,6 @@ mod tests {
         assert_eq!(run(status(&state)).unwrap().banner, None);
         assert_eq!(run(dismiss(&state)).unwrap().banner, None);
         assert_eq!(meta(&state, "update_dismissed"), None);
-        // A stored result the installed app has since caught up with.
         let caught_up = UpdateCheck {
             date: "2000-01-01".into(),
             result: newer(APP_VERSION),
@@ -611,7 +590,6 @@ mod tests {
             state, dir: _dir, ..
         } = fixture("checking");
         assert!(!run(status(&state)).unwrap().checking);
-        /// Reads the status while the check is in flight.
         struct Peek<'a> {
             state: &'a AppState,
             during: Mutex<Option<bool>>,
@@ -658,7 +636,6 @@ mod tests {
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/latest", listener.local_addr().unwrap());
-        // Answers one request only, so a followed redirect would fail the fetch.
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let _ = stream.read(&mut [0; 4096]);

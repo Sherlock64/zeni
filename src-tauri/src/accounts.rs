@@ -11,7 +11,6 @@ use crate::{backup, ledger, security};
 
 const MAX_TEXT_CHARS: usize = 100;
 
-/// Trims the text fields and strips spaces from the numbers; rejects anything out of range.
 pub fn validate(account: NewAccount) -> Result<NewAccount, AppError> {
     Ok(NewAccount {
         name: text("name", &account.name)?,
@@ -36,7 +35,6 @@ fn text(field: &str, value: &str) -> Result<String, AppError> {
     Ok(value.to_owned())
 }
 
-/// Like `text`, but blank means no owner and is kept as "".
 fn owner(value: &str) -> Result<String, AppError> {
     if value.trim().is_empty() {
         return Ok(String::new());
@@ -71,7 +69,6 @@ fn routing_number(value: &str) -> Result<String, AppError> {
     Ok(number)
 }
 
-/// Inserts a validated account, encrypting its numbers with `key`, and returns its id.
 pub async fn insert(
     connection: &mut SqliteConnection,
     key: &DataKey,
@@ -96,8 +93,6 @@ pub async fn insert(
     Ok(id)
 }
 
-/// The id of the first account whose decrypted account number (and routing number, when
-/// given) equals `number`/`routing`, whitespace ignored.
 pub async fn find_by_number(
     connection: &mut SqliteConnection,
     key: &DataKey,
@@ -126,7 +121,6 @@ pub async fn find_by_number(
     Ok(None)
 }
 
-/// The plain-text fields of every account, by id. Works locked or unlocked.
 pub async fn list(state: &AppState) -> Result<Vec<Account>, AppError> {
     let pool: &SqlitePool = &security::pool(state)?;
     Ok(sqlx::query_as!(
@@ -137,8 +131,6 @@ pub async fn list(state: &AppState) -> Result<Vec<Account>, AppError> {
     .await?)
 }
 
-/// Validates and adds an account, encrypting its numbers. Needs the data key in memory.
-/// An account with both numbers already saved is returned as it is; nothing is added.
 pub async fn add(state: &AppState, account: NewAccount) -> Result<Account, AppError> {
     let account = validate(account)?;
     let pool = security::pool(state)?;
@@ -169,7 +161,6 @@ pub async fn add(state: &AppState, account: NewAccount) -> Result<Account, AppEr
     })
 }
 
-/// Changes an account's name, type, owner and bank; its numbers can't be edited.
 pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<Account, AppError> {
     let account = Account {
         id: request.account_id,
@@ -195,7 +186,6 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
     Ok(account)
 }
 
-/// How many imports and transactions deleting the account would remove.
 pub async fn delete_counts(
     state: &AppState,
     request: DeleteAccountRequest,
@@ -225,10 +215,8 @@ fn no_account() -> AppError {
     AppError::NotFound("That account doesn't exist.".into())
 }
 
-/// Takes a pre-delete backup, then deletes the account with its imports and transactions.
 pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(), AppError> {
     let id = request.account_id;
-    // Checked before the backup, so a refused delete writes none.
     let row = sqlx::query!(
         r#"SELECT COUNT(*) AS "total!: u32", COUNT(CASE WHEN id = ? THEN 1 END) AS "found!: u32"
            FROM accounts"#,
@@ -244,7 +232,6 @@ pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(
     }
     backup::before_delete(state).await?;
     let mut tx = security::pool(state)?.begin().await?;
-    // raw_transactions.account_id doesn't cascade; their overlays and matches cascade from them.
     sqlx::query!("DELETE FROM raw_transactions WHERE account_id = ?", id)
         .execute(&mut *tx)
         .await?;
@@ -258,7 +245,6 @@ pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(
     if deleted == 0 {
         return Err(no_account());
     }
-    // Checked again after the writes took the lock: another delete may have run during the backup.
     let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!: u32" FROM accounts"#)
         .fetch_one(&mut *tx)
         .await?;
@@ -269,7 +255,6 @@ pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(
     Ok(())
 }
 
-/// Decrypts one account's numbers. Needs the data key in memory.
 pub async fn reveal(
     state: &AppState,
     request: RevealAccountNumbersRequest,
@@ -399,7 +384,6 @@ mod tests {
         );
         assert_eq!(run(list(&db.state)).unwrap().len(), 1);
 
-        // Same account number at another bank is a different account.
         let other_bank = NewAccount {
             routing_number: "021000021".into(),
             ..sample_account()
@@ -527,12 +511,10 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// One string per row of a single-text-column query.
     fn texts(db: &TestDb, sql: &'static str) -> Vec<String> {
         run(sqlx::query_scalar(sql).fetch_all(&db.pool())).unwrap()
     }
 
-    /// Every account-owned row, tagged by table and the account it belongs to.
     fn owned_rows(db: &TestDb) -> Vec<String> {
         texts(
             db,
@@ -550,7 +532,6 @@ mod tests {
         )
     }
 
-    /// Makes every backup fail: the chosen folder doesn't exist and is never created.
     fn unplug_backups(db: &TestDb) {
         run(crate::db::set_meta(
             &db.pool(),
@@ -622,7 +603,6 @@ mod tests {
         };
         let categories_before = categories();
         let before = owned_rows(&db);
-        // Every kind of row exists for both accounts, so the filter below proves something.
         assert_eq!(before.len(), 10, "{before:?}");
 
         delete_account(&db, savings).unwrap();
@@ -632,7 +612,6 @@ mod tests {
             .filter(|row| row.split(' ').nth(1) != Some("2"))
             .collect();
         assert_eq!(owned_rows(&db), expected);
-        // The joins above would hide orphans.
         assert_eq!(
             texts(
                 &db,

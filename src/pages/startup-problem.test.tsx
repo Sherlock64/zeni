@@ -9,7 +9,6 @@ import type { StartupStatus } from "@/types/bindings/StartupStatus";
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 const backupFailed: StartupStatus = { state: "backupFailed", reason: "The backup folder doesn't exist." };
-// Like the backend: a retry with a backup that works, or going on without one, leaves startup ready.
 const continued: string[] = [];
 beforeEach(() => {
   continued.length = 0;
@@ -20,7 +19,6 @@ beforeEach(() => {
   });
 });
 
-// What the app's startup gate sees.
 function Gate() {
   return <output aria-label="Gate">{useStartupStatus().data?.state}</output>;
 }

@@ -12,23 +12,18 @@ export function useRefreshNicknames() {
   return () => invalidate(queryClient, "nickname");
 }
 
-// The whole nickname goes back on every update, so a save never clears its default category by accident.
-// The request omits a null default, which clears it.
 export const updateRequest = ({ id, name, enabled, staleExempt, defaultCategoryId }: Nickname) =>
   updateNickname({ id, name, enabled, staleExempt, defaultCategoryId: defaultCategoryId ?? undefined });
 
-/** The Nicknames page's data: the list, the stale filter, retry, the flag changes and deletes. */
 export function useNicknamesPage() {
   const queryClient = useQueryClient();
   const refresh = useRefreshNicknames();
   const nicknames = useQuery(nicknamesQuery);
-  // A refetch clears the query's error while it runs, so keep showing the last one until the retry settles.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const listError = nicknames.error ?? retriedError;
   const [onlyStale, setOnlyStale] = useState(false);
   const shown = (onlyStale ? nicknames.data?.filter((nickname) => nickname.stale) : nicknames.data) ?? [];
 
-  // Switches and checkboxes change at once and go back if the save fails.
   const toggle = useMutation({
     mutationFn: updateRequest,
     onMutate: async (request) => {
@@ -42,7 +37,6 @@ export function useNicknamesPage() {
     onError: (_error, _request, previous) => queryClient.setQueryData(NICKNAMES_KEY, previous),
     onSettled: refresh,
   });
-  // The refresh is awaited, so a caller's onSuccess runs once the list shows the change.
   const remove = useMutation({
     mutationFn: ({ nickname, rule }: NicknameDeleteTarget) =>
       rule ? deleteNicknameRule({ id: rule.id }) : deleteNickname({ id: nickname.id }),
@@ -59,7 +53,6 @@ export function useNicknamesPage() {
     setRetriedError(nicknames.error);
     const result = await nicknames.refetch();
     setRetriedError(null);
-    // The retry button unmounts on success, so move focus to the page heading.
     if (result.isSuccess) document.querySelector<HTMLElement>("main h1")?.focus();
   }
 

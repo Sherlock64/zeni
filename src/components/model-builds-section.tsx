@@ -46,7 +46,6 @@ export function ModelBuildsSection() {
   const status = useQuery(ollamaStatusQuery);
   const job = useJobStatus();
   const baseModel = settings.data?.baseModel;
-  // The base model is in the key so picking another one rechecks its window.
   const preview = useQuery(buildPreviewQuery(baseModel));
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -55,12 +54,9 @@ export function ModelBuildsSection() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [examples, setExamples] = useState<string | null>(null);
   const [examplesRangeError, setExamplesRangeError] = useState(false);
-  // Show a build's outcome only when this section saw it run, so an old one doesn't linger.
   const [sawBuild, setSawBuild] = useState(false);
-  // A refetch from an error with no data goes back to pending, so keep the error up while trying again.
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
 
-  // A build or a delete changes the models Ollama has installed.
   const refreshBuilds = () => invalidate(queryClient, "ollama");
   const start = useMutation({
     mutationFn: startBuild,
@@ -70,7 +66,6 @@ export function ModelBuildsSection() {
     mutationFn: activateBuild,
     onSuccess: async () => {
       await invalidate(queryClient, "ollama");
-      // The pressed "Make active" button unmounts once its build is active, so don't leave focus on nothing.
       heading.current?.focus();
     },
   });
@@ -81,7 +76,6 @@ export function ModelBuildsSection() {
       setDeleteOpen(false);
     },
   });
-  // Both settings change what the next build uses, so recheck the preview.
   const savedSettings = (saved: OllamaSettings) => {
     queryClient.setQueryData(OLLAMA_SETTINGS_KEY, saved);
     invalidate(queryClient, "ollama");
@@ -145,7 +139,6 @@ export function ModelBuildsSection() {
   function submitExamples(event: FormEvent) {
     event.preventDefault();
     if (saveExamples.isPending) return;
-    // Mirrors the backend's range.
     const value = Number(examplesValue);
     const valid = examplesValue.trim() !== "" && Number.isInteger(value) && value >= 1 && value <= 20;
     setExamplesRangeError(!valid);
@@ -157,7 +150,6 @@ export function ModelBuildsSection() {
     setRetriedError(preview.error);
     const result = await preview.refetch();
     setRetriedError(null);
-    // Try again unmounts on success and on the no-examples error, so don't leave focus on nothing.
     if (result.isSuccess || result.error?.kind === "Validation") heading.current?.focus();
   }
 
@@ -212,15 +204,12 @@ export function ModelBuildsSection() {
       {baseModel &&
         (previewError ? (
           <div className="flex flex-col items-start gap-3">
-            {/* A new key remounts the alert, so a repeat failure is announced again. */}
             <CommandErrorAlert
               key={preview.errorUpdatedAt}
               title="Couldn't check Ollama's context window"
               error={previewError}
-              // "Review some rows first" already says what to do.
               nextStep={previewError.kind === "Validation" ? "" : undefined}
             />
-            {/* Trying again can't help until rows are reviewed. */}
             {previewError.kind !== "Validation" && (
               <Button variant="outline" aria-disabled={preview.isFetching} onClick={retryPreview}>
                 {preview.isFetching ? "Trying again…" : "Try again"}
@@ -273,7 +262,6 @@ export function ModelBuildsSection() {
         <CommandErrorAlert
           title="Couldn't start the build"
           error={start.error}
-          // The message already says what to do; "Check your entries" doesn't fit a button with no fields.
           nextStep={start.error.kind === "Validation" ? "" : undefined}
         />
       )}
@@ -349,7 +337,6 @@ export function ModelBuildsSection() {
       <AlertDialog open={deleteOpen} onOpenChange={(next) => !remove.isPending && setDeleteOpen(next)}>
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
-            // The deleted row's buttons go away once the list refetches, so focus the heading instead.
             event.preventDefault();
             (remove.isSuccess ? heading.current : opener.current)?.focus();
           }}

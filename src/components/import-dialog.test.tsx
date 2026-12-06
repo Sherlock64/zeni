@@ -28,7 +28,6 @@ async function pick(combobox: HTMLElement, name: RegExp) {
   fireEvent.click(await screen.findByRole("option", { name }));
 }
 
-// Fills the new account form's required fields, leaving a prefilled account number alone.
 function saveAccount(form: HTMLElement, numbers: { accountNumber?: string; routingNumber: string }) {
   const type = (label: string, value: string) => fireEvent.change(within(form).getByRole("textbox", { name: label }), { target: { value } });
   type("Account name", "Rainy day");
@@ -62,7 +61,6 @@ test("says_the_file_chose_another_account", async () => {
 test("unmatched_ofx_opens_the_account_form_prefilled_and_imports", async () => {
   backend.set("import_file", needsAccount("savings.qfx", "5550001111")).set("choose_import_account", { step: "imported", data: qfx });
   const dialog = await openImport();
-  // The file beats the selection: the form opens even with an account picked.
   await pick(await dialog.findByRole("combobox", { name: "Account" }), /Checking/);
   chooseFile(dialog);
 
@@ -98,7 +96,6 @@ test("offers_to_create_an_account_when_there_are_none", async () => {
   fireEvent.click(dialog.getByRole("button", { name: "Create account" }));
   saveAccount(await screen.findByRole("dialog", { name: "Add an account" }), { accountNumber: "5550001111", routingNumber: "021000021" });
 
-  // Back on the import dialog with the new account picked.
   const back = within(await screen.findByRole("dialog", { name: "Import a file" }));
   await waitFor(() => expect(back.getByRole("combobox", { name: "Account" }).textContent).toContain("Rainy day"));
   chooseFile(back);
@@ -107,7 +104,6 @@ test("offers_to_create_an_account_when_there_are_none", async () => {
 });
 
 test("saving_existing_numbers_selects_that_account", async () => {
-  // Checking holds the fake's default numbers, 000123456789 and 011000015.
   onlyChecking();
   backend.set("import_file", needsAccount("savings.qfx", "000123456789")).set("choose_import_account", { step: "imported", data: qfx });
   chooseFile(await openImport());
@@ -125,7 +121,6 @@ test("cancelling_the_picker_leaves_no_stale_moved_note", async () => {
   chooseFile(dialog);
   await screen.findByText("Imported savings.qfx");
 
-  // A second import picks another account, then the file picker is cancelled.
   backend.set("import_file", null);
   const release = backend.hold("import_file");
   fireEvent.click(screen.getByRole("button", { name: "Import file" }));

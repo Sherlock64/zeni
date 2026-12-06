@@ -1,12 +1,9 @@
-// A private virtual X server for verify runs: the app, its file picker and xdotool live there,
-// so nothing reaches the user's desktop and the compositor never asks to grant input control.
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import type { Xvfb } from "../../src/types/verify.ts";
 
 export const startXvfb = (bin = "Xvfb"): Promise<Xvfb> =>
   new Promise((resolve, reject) => {
-    // -displayfd: Xvfb picks a free display and writes its number to fd 3 once it accepts clients.
     const child = spawn(bin, ["-displayfd", "3", "-screen", "0", "1920x1080x24", "-nolisten", "tcp"], {
       stdio: ["ignore", "ignore", "inherit", "pipe"],
     });

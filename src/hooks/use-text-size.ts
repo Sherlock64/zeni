@@ -17,7 +17,6 @@ function loadTextSize(): TextSize {
 
 function apply(size: TextSize) {
   current = size;
-  // Tailwind sizes are rem, so the root font size scales the whole app.
   document.documentElement.style.fontSize = size === 100 ? "" : `${size}%`;
   listeners.forEach((listener) => listener());
 }
@@ -27,7 +26,6 @@ export function setTextSize(size: TextSize) {
   try {
     localStorage.setItem(STORAGE_KEY, String(size));
   } catch {
-    // Storage blocked: the size still applies until the app closes.
   }
 }
 
@@ -45,7 +43,6 @@ function onKeyDown(event: KeyboardEvent) {
   event.preventDefault();
 }
 
-// Called once at startup, before the first render.
 export function initTextSize() {
   apply(loadTextSize());
   window.removeEventListener("keydown", onKeyDown);

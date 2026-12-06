@@ -46,7 +46,6 @@ import type {
 const modeLabels = { exact: "Exact", contains: "Contains", regex: "Regex" } as const;
 const fieldLabels = { description: "Description", memo: "Memo" } as const;
 
-// Last matched date over the match count, so the table fits a narrow window.
 function NicknameMatches({ count, last }: NicknameMatchesProps) {
   return (
     <span className="flex flex-col">
@@ -58,12 +57,10 @@ function NicknameMatches({ count, last }: NicknameMatchesProps) {
   );
 }
 
-// A row's actions in one menu. An item with `disabledReason` stays focusable and says why it can't be used.
 function NicknameRowMenu({ label, items, menuFor }: NicknameRowMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const reasonId = useId();
   return (
-    // Not modal, so a dialog opened from an item takes focus cleanly.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={label} data-nickname-menu={menuFor}>
@@ -84,7 +81,6 @@ function NicknameRowMenu({ label, items, menuFor }: NicknameRowMenuProps) {
             }}
           >
             {item.label}
-            {/* Hidden from the item's name; aria-describedby still reads it as the description. */}
             {item.disabledReason && (
               <span id={`${reasonId}-${index}`} aria-hidden="true" className="text-xs">
                 {item.disabledReason}
@@ -102,12 +98,10 @@ export function NicknamesPage() {
   const table = useRef<HTMLDivElement>(null);
   const staleFilter = useRef<HTMLButtonElement>(null);
   const hintId = useId();
-  // The button that opened a dialog; when a delete removed it, the nickname's menu or Add nickname.
   const opener = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const [target, setTarget] = useState<NicknameDialogTarget>({ kind: "add" });
   const [formOpen, setFormOpen] = useState(false);
-  // Remounts the form dialog on every open, so it starts from the target's values.
   const [formKey, setFormKey] = useState(0);
   const [deleting, setDeleting] = useState<NicknameDeleteTarget | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -157,7 +151,6 @@ export function NicknamesPage() {
     if (listError) {
       return (
         <div className="flex flex-col items-start gap-3">
-          {/* A new key remounts the alert, so a repeat failure is announced again. */}
           <CommandErrorAlert key={nicknames.errorUpdatedAt} title="Couldn't load nicknames" error={listError} />
           <Button variant="outline" onClick={retry} aria-disabled={nicknames.isFetching}>
             {nicknames.isFetching ? "Trying again…" : "Try again"}
@@ -213,7 +206,6 @@ export function NicknamesPage() {
                 variant="outline"
                 onClick={() => {
                   setOnlyStale(false);
-                  // This button goes away with the filter, so focus the filter's toggle.
                   staleFilter.current?.focus();
                 }}
               >
@@ -227,8 +219,6 @@ export function NicknamesPage() {
               Default category: rows this nickname matches get this category without asking the model.
             </p>
             <div ref={table} className="rounded-xl border" aria-busy={nicknames.isFetching}>
-              {/* Fixed column widths, so the columns don't shift when the filter changes the rows. */}
-              {/* A minimum width keeps the name column readable; a narrow window scrolls the table sideways. */}
               <Table aria-label="Nicknames" className="min-w-[42rem] table-fixed">
                 <TableHeader>
                   <TableRow>
@@ -296,7 +286,6 @@ export function NicknamesPage() {
                           items={[
                             { label: "Rename", onSelect: (from) => openForm({ kind: "rename", nickname }, from) },
                             { label: "Add rule", onSelect: (from) => openForm({ kind: "addRule", nickname }, from) },
-                            // With one rule, its actions live here, so the nickname has one menu.
                             ...(nickname.rules.length === 1 ? ruleItems(nickname, nickname.rules[0]) : []),
                             { label: "Delete nickname", destructive: true, onSelect: (from) => startDelete({ nickname }, from) },
                           ]}
@@ -312,7 +301,6 @@ export function NicknamesPage() {
                           <code className="font-mono text-xs wrap-anywhere">{rule.pattern}</code>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {/* With one rule its figures are the nickname's, shown on the row above. */}
                           {nickname.rules.length > 1 && <NicknameMatches count={rule.matchCount} last={rule.lastMatched} />}
                         </TableCell>
                         <TableCell />
@@ -341,7 +329,6 @@ export function NicknamesPage() {
       title="Nicknames"
       description="Names Zeni shows instead of the bank's text on the transactions each rule matches."
     >
-      {/* Always mounted, so screen readers announce each change to its text. */}
       <p role="status" className="sr-only">
         {status}
       </p>
@@ -396,7 +383,6 @@ export function NicknamesPage() {
 
 const blankRule: RuleInput = { mode: "exact", field: "description", pattern: "" };
 
-// Add nickname, Rename, Add rule and Edit rule: a name field, rule fields or both.
 function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: NicknameFormDialogProps) {
   const refresh = useRefreshNicknames();
   const nickname = target.kind === "add" ? null : target.nickname;
@@ -408,7 +394,6 @@ function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: Ni
   const nicknames = useQuery({ ...nicknamesQuery, enabled: open && target.kind === "add" });
   const save = useMutation({
     mutationFn: async () => {
-      // A rule added to an existing nickname keeps its default category; the request omits a null one, which clears it.
       if (target.kind === "add") return saveNicknameRule({ name, rule, defaultCategoryId: existing?.defaultCategoryId ?? undefined });
       if (target.kind === "addRule") {
         return saveNicknameRule({ name: target.nickname.name, rule, defaultCategoryId: target.nickname.defaultCategoryId ?? undefined });
@@ -416,7 +401,6 @@ function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: Ni
       if (target.kind === "editRule") return updateNicknameRule({ id: target.rule.id, rule });
       return updateRequest({ ...target.nickname, name });
     },
-    // Close once the list shows the change, so focus can go back to a button that still exists.
     onSuccess: async () => {
       await refresh();
       onOpenChange(false);
@@ -441,7 +425,6 @@ function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: Ni
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    // Adding to an existing name keeps its default, so wait for the list that holds it.
     if (!save.isPending && !(target.kind === "add" && !nicknames.data)) save.mutate();
   }
 
@@ -468,7 +451,6 @@ function NicknameFormDialog({ target, open, onOpenChange, onCloseAutoFocus }: Ni
                     setName(event.target.value);
                   }}
                 />
-                {/* Always mounted, so screen readers announce the merge when it appears. */}
                 <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
                   {existing && `Adds this rule to ${existing.name}.`}
                 </p>

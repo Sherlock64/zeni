@@ -1,16 +1,9 @@
-//! Hand-written OFX 1.x (SGML) and 2.x (XML) bank statement parser.
-//!
-//! Both flavors close every aggregate (`</STMTTRN>`); only SGML leaf elements may stay
-//! unclosed, so a leaf's value is the text up to the next `<`. Header lines and XML
-//! processing instructions sit before `<OFX>` and are skipped.
-
 use crate::money::parse_amount;
 use crate::transactions::is_date;
 use crate::types::{
     AmountStyle, AppError, Cents, FileBalanceCheck, ParsedStatement, ParsedTransaction,
 };
 
-/// Parses one OFX/QFX bank statement.
 pub fn parse(text: &str) -> Result<ParsedStatement, AppError> {
     let ofx = text
         .find("<OFX>")
@@ -46,8 +39,6 @@ pub fn parse(text: &str) -> Result<ParsedStatement, AppError> {
             fitid: leaf(block, "FITID"),
             posted_date: date(&required(block, "DTPOSTED")?)?,
             amount_cents: cents(&required(block, "TRNAMT")?)?,
-            // NAME and PAYEE are mutually exclusive, so the first <NAME> is NAME or PAYEE/NAME.
-            // Without either, MEMO is the description (our reading of V3-R4).
             description: leaf(block, "NAME")
                 .or_else(|| memo.clone())
                 .unwrap_or_default(),
@@ -69,7 +60,6 @@ pub fn parse(text: &str) -> Result<ParsedStatement, AppError> {
     })
 }
 
-/// The statement's own account number (`BANKACCTFROM/ACCTID`), if the file has one.
 pub fn account_id(text: &str) -> Option<String> {
     leaf(aggregate(text, "BANKACCTFROM")?, "ACCTID")
 }
@@ -82,8 +72,6 @@ fn incomplete() -> AppError {
     error("A transaction in this file is incomplete.")
 }
 
-/// `block` without `<BANKACCTTO>`/`<CCACCTTO>`: they hold a transfer target's routing and account
-/// numbers, which must never be stored in plain text.
 fn without_transfer_accounts(block: &str) -> Result<String, AppError> {
     let mut original = block.to_owned();
     for tag in ["BANKACCTTO", "CCACCTTO"] {
@@ -97,7 +85,6 @@ fn without_transfer_accounts(block: &str) -> Result<String, AppError> {
     Ok(original)
 }
 
-/// The first `<TAG>...</TAG>` in `text`, both tags included.
 fn aggregate<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let start = text.find(&format!("<{tag}>"))?;
     let close = format!("</{tag}>");
@@ -105,7 +92,6 @@ fn aggregate<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     Some(&text[start..end])
 }
 
-/// The decoded, trimmed text after the first `<TAG>`; `None` if missing or empty.
 fn leaf(text: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
     let value = &text[text.find(&open)? + open.len()..];
@@ -118,7 +104,6 @@ fn required(text: &str, tag: &str) -> Result<String, AppError> {
 }
 
 fn decode(value: &str) -> String {
-    // &amp; last, so "&amp;lt;" stays the literal text "&lt;".
     value
         .replace("&lt;", "<")
         .replace("&gt;", ">")
@@ -127,13 +112,11 @@ fn decode(value: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// Decimal text to integer cents; OFX allows `.` or `,` as the decimal mark.
 fn cents(value: &str) -> Result<Cents, AppError> {
     parse_amount(value, AmountStyle::Ofx)
         .map_err(|_| error(format!("\"{value}\" is not a valid amount.")))
 }
 
-/// The first 8 digits of an OFX date (`YYYYMMDD[HHMMSS[.XXX]][[TZ]]`) as "YYYY-MM-DD".
 fn date(value: &str) -> Result<String, AppError> {
     let invalid = || error(format!("\"{value}\" is not a valid date."));
     let digits = value
@@ -309,7 +292,6 @@ mod tests {
             include_str!("../tests/fixtures/checking-no-fitid.ofx"),
         ];
         for text in files {
-            // Every aggregate closes in both flavors, so a mismatch means a broken fixture.
             assert_eq!(
                 text.matches("<STMTTRN>").count(),
                 text.matches("</STMTTRN>").count()

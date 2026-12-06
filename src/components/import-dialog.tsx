@@ -11,7 +11,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { accountsQuery } from "@/lib/queries";
 import type { ImportDialogProps } from "@/types/ui";
 
-// Picks the account before the file; with `needed`, picks it for a file already chosen that names none.
 export function ImportDialog({ needed, busy, cancelling, onChoose, onContinue, onClose, onCloseAutoFocus }: ImportDialogProps) {
   const id = useId();
   const accounts = useQuery(accountsQuery);
@@ -105,7 +104,6 @@ export function ImportDialog({ needed, busy, cancelling, onChoose, onContinue, o
             setPicked(account.id);
             setCreating(false);
           }}
-          // The Create account button is gone once an account exists.
           onCloseAutoFocus={(event) => {
             if (!trigger.current) return;
             event.preventDefault();

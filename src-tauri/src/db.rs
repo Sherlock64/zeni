@@ -8,7 +8,6 @@ use sqlx::sqlite::SqliteConnectOptions;
 
 use crate::types::{AppError, AppState};
 
-/// Debug builds (`pnpm tauri dev`) keep their own database in `dev/`, so they never touch real data.
 pub fn data_dir(app_data_dir: PathBuf) -> PathBuf {
     if cfg!(debug_assertions) {
         app_data_dir.join("dev")
@@ -17,7 +16,6 @@ pub fn data_dir(app_data_dir: PathBuf) -> PathBuf {
     }
 }
 
-/// Opens and migrates `zeni.db` inside `data_dir` for tests; the app starts through `startup::prepare`.
 #[cfg(test)]
 pub async fn connect(data_dir: &Path) -> Result<crate::types::Database, String> {
     let path = data_dir.join("zeni.db");
@@ -30,44 +28,37 @@ pub async fn connect(data_dir: &Path) -> Result<crate::types::Database, String> 
     Ok(crate::types::Database { pool, path })
 }
 
-/// Describes a failure opening the database at `path` for the UI.
 pub fn open_failed(path: &Path, error: AppError) -> String {
     format!("Couldn't open the database at {}: {error}", path.display())
 }
 
-/// Creates `dir` (and parents) readable only by the current user; tightens it if it already exists.
 pub fn create_private_dir(dir: &Path) -> Result<(), AppError> {
     DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     fs::set_permissions(dir, Permissions::from_mode(0o700))?;
     Ok(())
 }
 
-/// Opens (creating if missing) the database, makes it owner-only, and applies pending migrations.
 pub async fn open(path: &Path) -> Result<SqlitePool, AppError> {
     let pool = open_unmigrated(path).await?;
     migrate(&pool).await?;
     Ok(pool)
 }
 
-/// Opens (creating if missing) the database and makes it owner-only, without migrating.
 pub async fn open_unmigrated(path: &Path) -> Result<SqlitePool, AppError> {
-    // Create it owner-only before SQLite opens it: SQLite gives its -journal/-wal/-shm files the same mode.
     OpenOptions::new()
         .write(true)
         .create(true)
-        .truncate(false) // never wipe an existing database
+        .truncate(false)
         .mode(0o600)
         .open(path)?;
-    fs::set_permissions(path, Permissions::from_mode(0o600))?; // tighten a file from an older run
+    fs::set_permissions(path, Permissions::from_mode(0o600))?;
     Ok(SqlitePool::connect_with(SqliteConnectOptions::new().filename(path)).await?)
 }
 
-/// Applies pending migrations.
 pub async fn migrate(pool: &SqlitePool) -> Result<(), AppError> {
     Ok(sqlx::migrate!("./migrations").run(pool).await?)
 }
 
-/// The current pool and database path, read under the lock once and without holding it.
 pub fn current(state: &AppState) -> Result<(SqlitePool, PathBuf), AppError> {
     match &*state.db.read().unwrap_or_else(PoisonError::into_inner) {
         Ok(database) => Ok((database.pool.clone(), database.path.clone())),
@@ -75,7 +66,6 @@ pub fn current(state: &AppState) -> Result<(SqlitePool, PathBuf), AppError> {
     }
 }
 
-/// The `app_meta` value for `key`, if set.
 pub(crate) async fn meta(pool: &SqlitePool, key: &str) -> Result<Option<String>, AppError> {
     Ok(
         sqlx::query_scalar("SELECT value FROM app_meta WHERE key = ?")
@@ -85,7 +75,6 @@ pub(crate) async fn meta(pool: &SqlitePool, key: &str) -> Result<Option<String>,
     )
 }
 
-/// Sets the `app_meta` value for `key`.
 pub(crate) async fn set_meta(pool: &SqlitePool, key: &str, value: &str) -> Result<(), AppError> {
     sqlx::query("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)")
         .bind(key)
@@ -119,7 +108,6 @@ mod tests {
 
     #[test]
     fn debug_builds_use_a_separate_dev_folder() {
-        // Tests are debug builds, so this is what `pnpm tauri dev` opens.
         let base = PathBuf::from("/data/com.sherlock64.zeni");
         assert_eq!(data_dir(base.clone()), base.join("dev"));
     }
@@ -141,7 +129,6 @@ mod tests {
             pool.close().await;
             assert_eq!(mode(&path), 0o600);
 
-            // A second launch finds nothing new to apply.
             let pool = open(&path).await.unwrap();
             assert_eq!(applied_migrations(&pool).await.unwrap(), expected);
             pool.close().await;
@@ -177,7 +164,6 @@ mod tests {
         create_private_dir(&dir).unwrap();
         tauri::async_runtime::block_on(async {
             let pool = open(&path).await.unwrap();
-            // The app uses SQLite's default journal; WAL is the case with long-lived side files.
             let wal = SqliteConnectOptions::new()
                 .filename(&path)
                 .journal_mode(SqliteJournalMode::Wal);
@@ -207,7 +193,6 @@ mod tests {
 
             let pool = open(&path).await.unwrap();
             assert_eq!(mode(&path), 0o600);
-            // Still migrated, so the existing file was reused, not truncated.
             assert_eq!(applied_migrations(&pool).await.unwrap(), expected);
             pool.close().await;
         });
@@ -225,7 +210,6 @@ mod tests {
             async move { sqlx::query(sql).execute(&pool).await }
         };
         tauri::async_runtime::block_on(async {
-            // A V3 database: migrations up to 0003, with two imports and their rows.
             let mut v3 = sqlx::migrate!("./migrations");
             v3.migrations = v3
                 .migrations
@@ -291,13 +275,11 @@ mod tests {
                     .is_empty()
             );
 
-            // Deleting an import still cascades to its raw rows.
             exec(&pool, "DELETE FROM imports WHERE id = 1")
                 .await
                 .unwrap();
             assert_eq!(raw_count(pool.clone()).await, 1);
 
-            // A CSV import with a layout and a bank category; deleting the layout only clears the link.
             for sql in [
                 "INSERT INTO csv_layouts (id, name, header_fingerprint, date_format, posted_date_column, \
                  description_column, amount_column) VALUES (7, 'Bank', 'posting date\namount', 'MM/DD/YYYY', 0, 1, 2)",
@@ -317,7 +299,6 @@ mod tests {
             .unwrap();
             assert_eq!(row, (None, "mismatch".into()));
 
-            // File data stays immutable; the derived V3 check columns stay writable.
             for sql in [
                 "UPDATE imports SET file_name = 'x' WHERE id = 2",
                 "UPDATE imports SET format = 'csv' WHERE id = 2",
@@ -335,7 +316,6 @@ mod tests {
             )
             .await
             .unwrap();
-            // The layout CHECK needs one signed amount or a debit/credit pair.
             assert!(
                 exec(
                     &pool,
@@ -399,17 +379,14 @@ mod tests {
                 assert!(exec(sql).await.is_err(), "{sql}");
             }
 
-            // Deleting a rule drops only its matches.
             exec("DELETE FROM nickname_rules WHERE id = 1")
                 .await
                 .unwrap();
             let matches = "SELECT COUNT(*) FROM nickname_matches";
             assert_eq!(count(matches).await, 2);
-            // Deleting a nickname drops its rules and their matches.
             exec("DELETE FROM nicknames WHERE id = 1").await.unwrap();
             assert_eq!(count("SELECT COUNT(*) FROM nickname_rules").await, 1);
             assert_eq!(count(matches).await, 1);
-            // Deleting an import drops the matches of its raw rows.
             exec("DELETE FROM imports WHERE id = 1").await.unwrap();
             assert_eq!(count(matches).await, 0);
             pool.close().await;
@@ -459,7 +436,6 @@ mod tests {
                 "INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (1, 1), (2, 1)",
                 "INSERT INTO model_builds (id, name, base_model, example_count, sent) \
                  VALUES (1, 'zeni-1', 'phi4-mini', 3, '{}')",
-                // Row 1: user beats nickname and model. Row 2: nickname beats model. Row 3: model only.
                 "INSERT INTO transaction_categories (raw_transaction_id, user_category_id, \
                  model_category_id, model_build_id, model_reviewed, note) VALUES \
                  (1, 4, 8, 1, 0, 'mine'), (2, NULL, 8, 1, 0, NULL), (3, NULL, 8, 1, 0, NULL)",
@@ -499,13 +475,11 @@ mod tests {
                     (4, None, None, 0, None, None),
                 ]
             );
-            // A disabled nickname's default no longer applies.
             exec("UPDATE nicknames SET enabled = 0 WHERE id = 1")
                 .await
                 .unwrap();
             assert_eq!(effective(pool.clone()).await[1].2.as_deref(), Some("model"));
 
-            // Any category change marks every build out of date.
             exec("UPDATE categories SET description = 'd' WHERE id = 1")
                 .await
                 .unwrap();
@@ -516,7 +490,6 @@ mod tests {
             assert_eq!(out_of_date, 1);
             assert!(exec("INSERT INTO categories (name, kind, sort_order) VALUES ('HOUSING', 'spending', 23)").await.is_err());
 
-            // Deleting a category clears the links; deleting raw rows drops their overlay.
             exec("DELETE FROM categories WHERE id = 5").await.unwrap();
             let default: Option<i64> =
                 sqlx::query_scalar("SELECT default_category_id FROM nicknames WHERE id = 1")
@@ -542,7 +515,6 @@ mod tests {
         let path = dir.join("zeni.db");
         create_private_dir(&dir).unwrap();
         tauri::async_runtime::block_on(async {
-            // A V6 database with one account.
             let mut v6 = sqlx::migrate!("./migrations");
             v6.migrations = v6
                 .migrations
@@ -595,7 +567,6 @@ mod tests {
 
     #[test]
     fn connect_describes_failure_with_path() {
-        // A regular file where the data folder should be makes the folder impossible to create.
         let blocker = temp_dir("blocker");
         fs::write(&blocker, "").unwrap();
         let error = tauri::async_runtime::block_on(connect(&blocker.join("data")))

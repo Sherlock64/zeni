@@ -1,17 +1,11 @@
-//! The one parser from amount text to integer cents, shared by the OFX and CSV importers.
-
 use crate::types::{AmountError, AmountStyle, Cents};
 
-/// What one source's amount text may look like.
 struct Rules {
     plus: bool,
     dollar: bool,
     marks: &'static [char],
-    /// Most digits after the mark; digits past the second must be zero.
     max_fraction: usize,
-    /// `.5` is an amount.
     empty_whole: bool,
-    /// `7.` is an amount.
     empty_fraction: bool,
 }
 
@@ -33,7 +27,6 @@ const CSV: Rules = Rules {
     empty_fraction: false,
 };
 
-/// Decimal text to integer cents without floats.
 pub fn parse_amount(text: &str, style: AmountStyle) -> Result<Cents, AmountError> {
     let rules = match style {
         AmountStyle::Ofx => OFX,
@@ -89,7 +82,6 @@ pub fn parse_amount(text: &str, style: AmountStyle) -> Result<Cents, AmountError
     let fraction: i64 = format!("{fraction:0<2}")
         .parse()
         .map_err(|_| AmountError::NotAnAmount)?;
-    // The magnitude is checked first, so i64::MIN is never accepted.
     let total = whole
         .checked_mul(100)
         .and_then(|c| c.checked_add(fraction))
@@ -118,7 +110,6 @@ mod tests {
             let _ = parse_amount(&text, AmountStyle::Csv);
         }
 
-        // i64::MIN is left out: the parser rejects it on purpose (example tests above and below).
         #[test]
         fn displayed_cents_parse_back(cents in -i64::MAX..=i64::MAX) {
             let text = Cents::new(cents).to_string();

@@ -3,7 +3,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { TextFieldProps } from "@/types/ui";
 
-// A label, an input, and its hint or error wired up with aria-describedby. The error replaces the hint.
 export function TextField({ label, hint: hintText, error, announce, ...props }: TextFieldProps) {
   const id = useId();
   const hint = !error && hintText;

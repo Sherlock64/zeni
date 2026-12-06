@@ -12,9 +12,7 @@ import { invalidate } from "@/lib/query-keys";
 import type { JobKind } from "@/types/bindings/JobKind";
 import type { JobOutcome } from "@/types/bindings/JobOutcome";
 
-// Download progress belongs to the Ollama card; builds have no other place to show progress or cancel.
 const isShown = (kind: JobKind) => kind !== "download";
-// The backend labels a build job "Build <model>".
 const builtModel = (label: string) => label.replace(/^Build /, "");
 const percent = (done: number, total: number) => Math.floor((done * 100) / total);
 
@@ -28,7 +26,6 @@ export function CategorizeBanner() {
   const running = job.data?.running && isShown(job.data.running.kind) ? job.data.running : null;
   const last = !job.data?.running && job.data?.last && isShown(job.data.last.kind) ? job.data.last : null;
 
-  // A finished run changed categories on many rows; a finished build changed the builds list.
   const runningKind = running?.kind ?? null;
   const endedKind = useRef<JobKind | null>(null);
   useEffect(() => {
@@ -41,7 +38,6 @@ export function CategorizeBanner() {
     }
   }, [runningKind, queryClient]);
 
-  // The progress block or the summary is gone, so don't leave a keyboard user's focus on nothing.
   const hasRunning = Boolean(running);
   const hasLast = Boolean(last);
   const shown = useRef({ running: false, last: false });
@@ -53,7 +49,6 @@ export function CategorizeBanner() {
     }
   }, [hasRunning, hasLast]);
 
-  // An oversized build stalls Ollama, so a stopped categorize run says so.
   const oversized = useOversizedBuild(Boolean(last?.error && last.kind !== "build"));
 
   const visible = running || last || job.isError || cancel.isError || dismiss.isError;
@@ -65,7 +60,6 @@ export function CategorizeBanner() {
 
   return (
     <div className={`${PAGE_WIDTH} flex flex-col gap-3 ${visible ? "pt-6" : ""}`}>
-      {/* Always mounted and coarse, so screen readers hear the start, every quarter and the end, not every poll. */}
       <div role="status" className="sr-only">
         {announcement}
       </div>
@@ -75,7 +69,6 @@ export function CategorizeBanner() {
             {running.kind === "build" ? runningJobLabel(running) : `Categorizing ${running.done} of ${running.total}`}
           </p>
           <div className="flex items-center gap-3">
-            {/* A total of 0 is unknown, so the bar stays indeterminate and pulses to show it is working. */}
             <Progress
               aria-labelledby={labelId}
               className={`flex-1 ${running.total ? "" : "animate-pulse bg-primary/40"}`}
