@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Cents, SetBy};
+use super::{AccountKind, Cents, SetBy};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -10,6 +10,9 @@ pub enum TransactionSort {
     Date,
     Amount,
     Description,
+    AccountName,
+    AccountKind,
+    Owner,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
@@ -38,6 +41,18 @@ pub struct TransactionQuery {
     #[serde(default)]
     #[ts(optional)]
     pub uncategorized: Option<bool>,
+    /// Only rows of this account.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub account_id: Option<i64>,
+    /// Only rows of accounts of this type.
+    #[serde(default)]
+    #[ts(optional)]
+    pub account_kind: Option<AccountKind>,
+    /// Only rows of accounts with this owner; empty means no owner.
+    #[serde(default)]
+    #[ts(optional)]
+    pub owner: Option<String>,
     pub sort: TransactionSort,
     pub direction: SortDirection,
     /// 0-based.
@@ -54,6 +69,9 @@ pub struct Transaction {
     pub id: i64,
     #[ts(type = "number")]
     pub import_id: i64,
+    #[ts(type = "number")]
+    pub account_id: i64,
+    pub account_name: String,
     /// "YYYY-MM-DD".
     pub posted_date: String,
     /// Negative means money out.
@@ -96,6 +114,9 @@ mod tests {
             "from": "2026-10-01",
             "to": null,
             "search": "coffee",
+            "accountId": 3,
+            "accountKind": "savings",
+            "owner": "",
             "sort": "amount",
             "direction": "asc",
             "page": 2,
@@ -106,11 +127,17 @@ mod tests {
         assert_eq!(query.to, None);
         assert_eq!(query.search.as_deref(), Some("coffee"));
         assert_eq!(query.sort, TransactionSort::Amount);
+        assert_eq!(query.account_id, Some(3));
+        assert_eq!(query.account_kind, Some(AccountKind::Savings));
+        assert_eq!(query.owner.as_deref(), Some(""));
         assert_eq!(query.direction, SortDirection::Asc);
         assert_eq!((query.page, query.page_size), (2, 50));
         for (text, sort) in [
             ("date", TransactionSort::Date),
             ("description", TransactionSort::Description),
+            ("accountName", TransactionSort::AccountName),
+            ("accountKind", TransactionSort::AccountKind),
+            ("owner", TransactionSort::Owner),
         ] {
             assert_eq!(
                 serde_json::from_value::<TransactionSort>(text.into()).unwrap(),
@@ -127,6 +154,8 @@ mod tests {
                 rows: vec![Transaction {
                     id: 5,
                     import_id: 2,
+                    account_id: 3,
+                    account_name: "Joint".into(),
                     posted_date: "2026-10-03".into(),
                     amount_cents: Cents::new(-1299),
                     description: "CORNER COFFEE".into(),
@@ -147,6 +176,8 @@ mod tests {
                 "rows": [{
                     "id": 5,
                     "importId": 2,
+                    "accountId": 3,
+                    "accountName": "Joint",
                     "postedDate": "2026-10-03",
                     "amountCents": -1299,
                     "description": "CORNER COFFEE",

@@ -21,6 +21,8 @@ const category = (id: number, name: string): Category => ({
 const row = (id: number, description: string, categoryId: number, extra: Partial<Transaction> = {}): Transaction => ({
   id,
   importId: 1,
+  accountId: 1,
+  accountName: "Checking",
   postedDate: "2026-10-29",
   amountCents: -8642,
   description,
@@ -80,8 +82,9 @@ test("shows each group open with its rows: date, nickname or description, amount
   expect(rows).toHaveLength(2);
   rows.forEach((tr, i) => {
     // The first cell is the row's checkbox; the description cell also holds Select all like this.
-    const [, date, description, amount] = within(tr).getAllByRole("cell");
-    expect([date.textContent, amount.textContent]).toEqual([expected[i][0], expected[i][2]]);
+    const [, date, description] = within(tr).getAllByRole("cell");
+    expect(date.textContent).toBe(expected[i][0]);
+    expect(within(tr).getByText(expected[i][2])).toBeTruthy();
     expect(within(description).getByText(expected[i][1])).toBeTruthy();
   });
   expect(within(group("Dining out (1)")).getByText("Pizza night")).toBeTruthy();
@@ -90,6 +93,19 @@ test("shows each group open with its rows: date, nickname or description, amount
   expect(control.textContent).toBe("Groceries");
   expect(control.getAttribute("aria-haspopup")).toBe("listbox");
   expect(control.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("review_rows_show_their_account", async () => {
+  backend.set("review_groups", [{ ...groceries, rows: [greenleaf, { ...freshMart, accountId: 2, accountName: "Joint savings" }] }]);
+  renderPage();
+  const region = await screen.findByRole("region", { name: "Groceries (2)" });
+  const column = within(region).getAllByRole("columnheader").findIndex((header) => header.textContent === "Account");
+  expect(column).toBeGreaterThan(-1);
+  const names = within(region)
+    .getAllByRole("row")
+    .slice(1)
+    .map((tr) => within(tr).getAllByRole("cell")[column].textContent);
+  expect(names).toEqual(["Checking", "Joint savings"]);
 });
 
 test("a group collapses and opens again", async () => {

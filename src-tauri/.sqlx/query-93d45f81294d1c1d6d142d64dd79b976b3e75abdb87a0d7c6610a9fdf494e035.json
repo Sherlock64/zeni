@@ -1,0 +1,203 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id, r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS \"amount_cents: Cents\",\n             r.raw_description, r.memo, r.transaction_type,\n             r.running_balance_cents AS \"running_balance_cents: Cents\", r.bank_category,\n             e.nickname AS \"nickname?: String\", e.category_id AS \"category_id?: i64\",\n             c.name AS \"category?: String\", e.set_by AS \"set_by?: SetBy\",\n             e.reviewed AS \"reviewed!: bool\", e.note AS \"note?: String\"\n           FROM raw_transactions r\n           JOIN accounts a ON a.id = r.account_id\n           JOIN effective_categories e ON e.raw_transaction_id = r.id\n           LEFT JOIN categories c ON c.id = e.category_id\n           WHERE (?1 IS NULL OR r.account_id = ?1)\n             AND (?2 IS NULL OR r.posted_date >= ?2)\n             AND (?3 IS NULL OR r.posted_date <= ?3)\n             AND (?4 IS NULL OR e.category_id = ?4)\n             AND (NOT ?5 OR e.category_id IS NULL)\n             AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))\n             AND (?7 IS NULL OR e.reviewed = ?7)\n             AND (?8 IS NULL OR r.import_id = ?8)\n             AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\\' OR r.raw_description LIKE ?9 ESCAPE '\\'\n                  OR r.memo LIKE ?9 ESCAPE '\\' OR e.note LIKE ?9 ESCAPE '\\')\n             AND (?10 IS NULL OR a.kind = ?10)\n             AND (?11 IS NULL OR a.owner = ?11)\n           ORDER BY\n             CASE WHEN ?12 = 'accountNameAsc' THEN a.name END COLLATE NOCASE,\n             CASE WHEN ?12 = 'accountNameDesc' THEN a.name END COLLATE NOCASE DESC,\n             CASE WHEN ?12 = 'accountKindAsc' THEN a.kind END,\n             CASE WHEN ?12 = 'accountKindDesc' THEN a.kind END DESC,\n             CASE WHEN ?12 = 'ownerAsc' THEN a.owner END COLLATE NOCASE,\n             CASE WHEN ?12 = 'ownerDesc' THEN a.owner END COLLATE NOCASE DESC,\n             CASE WHEN ?12 = 'category' THEN c.sort_order END,\n             CASE WHEN ?12 = 'category' THEN c.id END,\n             CASE WHEN ?12 IN ('category', 'dateDesc', 'accountNameAsc', 'accountNameDesc',\n               'accountKindAsc', 'accountKindDesc', 'ownerAsc', 'ownerDesc') THEN r.posted_date END DESC,\n             CASE WHEN ?12 = 'dateAsc' THEN r.posted_date END,\n             CASE WHEN ?12 = 'amountAsc' THEN r.amount_cents END,\n             CASE WHEN ?12 = 'amountDesc' THEN r.amount_cents END DESC,\n             CASE WHEN ?12 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END\n               COLLATE NOCASE,\n             CASE WHEN ?12 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END\n               COLLATE NOCASE DESC,\n             CASE WHEN ?12 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END\n               DESC,\n             r.id\n           LIMIT ?13 OFFSET ?14",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "import_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "import_id"
+          }
+        }
+      },
+      {
+        "name": "account_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "account_name",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "posted_date",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "posted_date"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "raw_description",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "raw_description"
+          }
+        }
+      },
+      {
+        "name": "memo",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "memo"
+          }
+        }
+      },
+      {
+        "name": "transaction_type",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "transaction_type"
+          }
+        }
+      },
+      {
+        "name": "running_balance_cents: Cents",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "running_balance_cents"
+          }
+        }
+      },
+      {
+        "name": "bank_category",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "bank_category"
+          }
+        }
+      },
+      {
+        "name": "nickname?: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nicknames",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "category_id?: i64",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "category?: String",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "set_by?: SetBy",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "reviewed!: bool",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "note?: String",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction_categories",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "93d45f81294d1c1d6d142d64dd79b976b3e75abdb87a0d7c6610a9fdf494e035"
+}

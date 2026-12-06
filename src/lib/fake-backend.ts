@@ -296,19 +296,36 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     list_transactions: (query: TransactionQuery) => {
       const { rows, total } = page();
       const search = query.search?.toLowerCase();
+      const accounts = new Map(get<Account[]>("list_accounts").map((a) => [a.id, a]));
       const matches = rows.filter(
         (row) =>
+          (query.accountId === undefined || row.accountId === query.accountId) &&
+          (query.accountKind === undefined || accounts.get(row.accountId)?.kind === query.accountKind) &&
+          (query.owner === undefined || accounts.get(row.accountId)?.owner === query.owner) &&
           (!query.from || row.postedDate >= query.from) &&
           (!query.to || row.postedDate <= query.to) &&
           (!search || [row.description, row.memo, row.nickname].some((text) => text?.toLowerCase().includes(search))) &&
           (query.categoryId === undefined || row.categoryId === query.categoryId) &&
           (!query.uncategorized || row.categoryId === null),
       );
-      const key = (row: TransactionPage["rows"][number]) =>
-        query.sort === "amount" ? row.amountCents : query.sort === "description" ? (row.nickname ?? row.description).toLowerCase() : row.postedDate;
+      // Text ignores case. Account sorts break ties newest first, whatever the direction.
+      const keys: Record<TransactionQuery["sort"], (row: TransactionPage["rows"][number]) => number | string> = {
+        date: (row) => row.postedDate,
+        amount: (row) => row.amountCents,
+        description: (row) => (row.nickname ?? row.description).toLowerCase(),
+        accountName: (row) => row.accountName.toLowerCase(),
+        accountKind: (row) => accounts.get(row.accountId)?.kind ?? "",
+        owner: (row) => accounts.get(row.accountId)?.owner.toLowerCase() ?? "",
+      };
+      const key = keys[query.sort];
       const sign = query.direction === "asc" ? 1 : -1;
-      matches.sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : sign * (a.id - b.id)));
-      const filtered = query.from || query.to || search || query.categoryId !== undefined || query.uncategorized;
+      const byAccount = ["accountName", "accountKind", "owner"].includes(query.sort);
+      const tie = (a: TransactionPage["rows"][number], b: TransactionPage["rows"][number]) =>
+        byAccount ? b.postedDate.localeCompare(a.postedDate) || b.id - a.id : sign * (a.id - b.id);
+      matches.sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : tie(a, b)));
+      const filtered =
+        query.from || query.to || search || query.categoryId !== undefined || query.uncategorized ||
+        query.accountId !== undefined || query.accountKind !== undefined || query.owner !== undefined;
       const start = query.page * query.pageSize;
       return { rows: matches.slice(start, start + query.pageSize), total: filtered ? matches.length : Math.max(total, rows.length) };
     },

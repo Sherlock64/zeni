@@ -1,19 +1,18 @@
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, TagIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
 import { useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CategorizeActions } from "@/components/categorize-actions";
-import { CategorySelect } from "@/components/category-select";
 import { CategorizeDialog } from "@/components/categorize-dialog";
 import { ImportControls } from "@/components/import-controls";
 import { Page } from "@/components/page";
 import { RenameDialog } from "@/components/rename-dialog";
-import { TextField } from "@/components/text-field";
+import { TransactionFilters } from "@/components/transaction-filters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -47,7 +46,8 @@ export function TransactionsPage() {
   const [categorizeOpen, setCategorizeOpen] = useState(false);
   const [opens, setOpens] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
-  const categoryFilterId = useId();
+  const [sidebar, setSidebar] = useState(true);
+  const filterProps = { query, range, backwards, searchText, setSearchText, changeRange, filter, sortBy, clearFilters };
   // The row whose description tooltip is open: by hover on the description, or while the row has keyboard focus.
   const [tooltipRow, setTooltipRow] = useState<number | null>(null);
   const rowHintId = useId();
@@ -110,7 +110,7 @@ export function TransactionsPage() {
             <EmptyTitle>
               <h2>No transactions match</h2>
             </EmptyTitle>
-            <EmptyDescription>Try a different search, category or date range.</EmptyDescription>
+            <EmptyDescription>Try different filters.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button variant="outline" onClick={clearFilters}>
@@ -132,9 +132,12 @@ export function TransactionsPage() {
                 <TableRow>
                   <SortHeader column="date" label="Date" query={query} onSort={sortBy} />
                   <SortHeader column="description" label="Description" query={query} onSort={sortBy} />
-                  {/* Type is the bank's code; it gives way to Category on narrow windows. */}
+                  <TableHead scope="col" className="hidden lg:table-cell">
+                    Account
+                  </TableHead>
+                  {/* Type is the bank's code; it gives way to the other columns below 2xl. */}
                   {showType && (
-                    <TableHead scope="col" className="hidden lg:table-cell">
+                    <TableHead scope="col" className="hidden 2xl:table-cell">
                       Type
                     </TableHead>
                   )}
@@ -163,9 +166,9 @@ export function TransactionsPage() {
                         onBlur={() => setTooltipRow(null)}
                       >
                         <TableCell className="tabular-nums">{formatDate(row.postedDate)}</TableCell>
-                        {/* Below lg the cell takes the leftover width and its text truncates to one line; the memo
-                            then lives only in the tooltip. From lg the memo sits under the description as before. */}
-                        <TableCell className="w-full max-w-0 lg:w-auto lg:max-w-none">
+                        {/* The cell takes the leftover width and its text truncates, so wide data never scrolls the table.
+                            Below lg the memo lives only in the tooltip. */}
+                        <TableCell className="w-full max-w-0">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
                               <div className="w-fit max-w-full">
@@ -181,36 +184,42 @@ export function TransactionsPage() {
                                 ) : (
                                   <>
                                     <p className="truncate font-medium">{row.description}</p>
-                                    {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only">{row.memo}</p>}
+                                    {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only lg:wrap-anywhere">{row.memo}</p>}
                                   </>
                                 )}
-                                {/* Below lg the Balance and Type cells are hidden from screen readers too, so the trigger names them. */}
-                                {(row.runningBalanceCents !== null || row.transactionType) && (
-                                  <span className="sr-only lg:hidden">
-                                    {row.runningBalanceCents !== null && `, balance ${formatCents(row.runningBalanceCents)}`}
-                                    {row.transactionType && `, type ${row.transactionType}`}
-                                  </span>
+                                {/* Hidden cells are hidden from screen readers too, so the trigger names them. */}
+                                <span className="sr-only lg:hidden">
+                                  , account {row.accountName}
+                                  {row.runningBalanceCents !== null && `, balance ${formatCents(row.runningBalanceCents)}`}
+                                  {row.transactionType && `, type ${row.transactionType}`}
+                                </span>
+                                {row.transactionType && (
+                                  <span className="sr-only max-lg:hidden 2xl:hidden">, type {row.transactionType}</span>
                                 )}
                               </div>
                             </TooltipTrigger>
-                            <TooltipContent side="bottom" align="start" className="flex-col items-start break-words">
+                            <TooltipContent side="bottom" align="start" className="max-w-sm flex-col items-start wrap-anywhere">
                               <p>Description: {row.description}</p>
                               {row.memo && <p>Memo: {row.memo}</p>}
                               {/* Below lg these columns hide or truncate, so the tooltip carries their values. */}
+                              <p className="lg:hidden">Account: {row.accountName}</p>
                               {row.category && <p className="lg:hidden">Category: {row.category}</p>}
                               {row.runningBalanceCents !== null && (
                                 <p className="lg:hidden">Balance: {formatCents(row.runningBalanceCents)}</p>
                               )}
-                              {row.transactionType && <p className="lg:hidden">Type: {row.transactionType}</p>}
+                              {row.transactionType && <p className="2xl:hidden">Type: {row.transactionType}</p>}
                             </TooltipContent>
                           </Tooltip>
                         </TableCell>
+                        <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
+                          {row.accountName}
+                        </TableCell>
                         {showType && (
-                          <TableCell className="hidden text-muted-foreground lg:table-cell">{row.transactionType}</TableCell>
+                          <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
-                        <TableCell>
-                          {/* Only the name truncates, so the badge and dot stay on its line; it gives way most on narrow windows. */}
-                          <div className="flex max-w-64 items-center gap-1">
+                        <TableCell className="max-w-64">
+                          {/* Only the name truncates (full name in its title), so the badge and dot stay on its line. */}
+                          <div className="flex min-w-0 max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
                               size="sm"
@@ -222,7 +231,10 @@ export function TransactionsPage() {
                                 startCategorize(row);
                               }}
                             >
-                              <span className={cn("max-w-20 min-w-0 truncate lg:max-w-none", !row.category && "text-muted-foreground")}>
+                              <span
+                                className={cn("max-w-16 min-w-0 truncate lg:max-w-20 2xl:max-w-32", !row.category && "text-muted-foreground")}
+                                title={row.category ?? "Uncategorized"}
+                              >
                                 {row.category ?? "Uncategorized"}
                               </span>
                               {row.setBy && (
@@ -248,7 +260,7 @@ export function TransactionsPage() {
                                     <span className="sr-only">Note: {row.note}</span>
                                   </span>
                                 </TooltipTrigger>
-                                <TooltipContent aria-hidden="true" className="max-w-xs break-words">
+                                <TooltipContent aria-hidden="true" className="max-w-xs wrap-anywhere">
                                   {row.note}
                                 </TooltipContent>
                               </Tooltip>
@@ -316,50 +328,40 @@ export function TransactionsPage() {
       <p role="status" className="sr-only">
         {status}
       </p>
-      {!noData && (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-[1fr_1fr_1.5fr_2fr]">
-          <TextField
-            label="From"
-            name="from"
-            type="date"
-            value={range.from}
-            max={range.to || undefined}
-            onChange={(event) => changeRange({ from: event.target.value })}
-          />
-          <TextField
-            label="To"
-            name="to"
-            type="date"
-            value={range.to}
-            min={range.from || undefined}
-            error={backwards ? "To date must be on or after the From date" : undefined}
-            announce
-            onChange={(event) => changeRange({ to: event.target.value })}
-          />
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={categoryFilterId}>Category</Label>
-            <CategorySelect
-              id={categoryFilterId}
-              allLabel="All categories"
-              uncategorizedLabel="Uncategorized"
-              value={query.uncategorized ? null : query.categoryId}
-              onChange={(value) =>
-                filter(value === null ? { categoryId: undefined, uncategorized: true } : { categoryId: value, uncategorized: undefined })
-              }
-            />
+      {noData ? (
+        content()
+      ) : (
+        <div className="flex items-start gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <div className="flex justify-end">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="xl:hidden">
+                    <SlidersHorizontalIcon aria-hidden="true" />
+                    Filters
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" aria-describedby={undefined}>
+                  <DialogHeader>
+                    <DialogTitle>Filters</DialogTitle>
+                  </DialogHeader>
+                  <TransactionFilters {...filterProps} />
+                </DialogContent>
+              </Dialog>
+              <Button variant="outline" size="sm" className="hidden xl:inline-flex" onClick={() => setSidebar(!sidebar)}>
+                <SlidersHorizontalIcon aria-hidden="true" />
+                {sidebar ? "Hide filters" : "Show filters"}
+              </Button>
+            </div>
+            {content()}
           </div>
-          <TextField
-            label="Search"
-            type="search"
-            name="search"
-            placeholder="Search nickname, description, memo or note"
-            maxLength={200}
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-          />
+          {sidebar && (
+            <aside aria-label="Filters" className="hidden w-56 shrink-0 xl:block">
+              <TransactionFilters {...filterProps} />
+            </aside>
+          )}
         </div>
       )}
-      {content()}
       {renaming && (
         <RenameDialog
           key={opens}
@@ -391,7 +393,7 @@ function SortHeader({ column, label, query, onSort, className }: SortHeaderProps
       aria-sort={active ? (query.direction === "asc" ? "ascending" : "descending") : undefined}
       className={className}
     >
-      <Button variant="ghost" size="sm" className="-mx-2.5 text-sm" onClick={() => onSort(column)}>
+      <Button variant="ghost" size="sm" className="-mx-2 text-sm" onClick={() => onSort(column)}>
         {label}
         <Icon aria-hidden="true" className={active ? "" : "text-muted-foreground"} />
       </Button>

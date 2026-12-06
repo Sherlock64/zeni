@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { formatCents } from "@/lib/money";
 import { TransactionsPage } from "@/pages/transactions";
+import type { Account } from "@/types/bindings/Account";
 import type { Category } from "@/types/bindings/Category";
 import type { Transaction } from "@/types/bindings/Transaction";
 import { invalidate } from "@/lib/query-keys";
@@ -17,6 +18,8 @@ beforeEach(() => {
 const row: Transaction = {
   id: 1,
   importId: 1,
+  accountId: 1,
+  accountName: "Checking",
   postedDate: "2026-10-31",
   amountCents: -1850,
   description: "CORNER COFFEE",
@@ -51,6 +54,23 @@ const rowsOf = (count: number, change: (index: number) => Partial<Transaction> =
     ...change(i),
   }));
 const setRows = (rows: Transaction[]) => backend.set("list_transactions", { rows, total: rows.length });
+const emptyState = () =>
+  within(screen.getByRole("heading", { name: "No transactions match" }).closest<HTMLElement>('[data-slot="empty"]')!);
+const pick = async (label: string, option: string | RegExp) => {
+  fireEvent.click(await screen.findByRole("combobox", { name: label }));
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+};
+const combo = (label: string) => screen.getByRole("combobox", { name: label }).textContent;
+// One account per row of ROW 1 to ROW 3 (newest first).
+const accounts: Account[] = [
+  { id: 1, name: "Bills", kind: "savings", owner: "Zed", bankName: "Example Bank" },
+  { id: 2, name: "Spare", kind: "checking", owner: "", bankName: "Example Bank" },
+  { id: 3, name: "Daily", kind: "checking", owner: "Amy", bankName: "Example Bank" },
+];
+const setAccountRows = () => {
+  backend.set("list_accounts", accounts);
+  setRows(rowsOf(3, (i) => ({ accountId: accounts[i].id, accountName: accounts[i].name, amountCents: [-500, -900, -100][i] })));
+};
 // The ROW descriptions on screen, top to bottom.
 const shown = () => screen.queryAllByText(/^ROW \d+$/).map((element) => element.textContent);
 
@@ -224,7 +244,7 @@ test("shows a filtered empty state that clears the filters", async () => {
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-01" } });
   expect(await screen.findByRole("heading", { name: "No transactions match" })).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  fireEvent.click(emptyState().getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
   expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("");
 });
@@ -273,7 +293,7 @@ test("a nickname row without a memo leaves Memo out of the tooltip and screen re
   expect(nickname.textContent).toBe("Coffee, description CORNER COFFEE");
   fireEvent.focus(nickname.closest("tr")!);
   const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toBe("Description: CORNER COFFEE");
+  expect(tooltip.textContent).toBe("Description: CORNER COFFEEAccount: Checking");
 });
 
 test("a long description truncates to one line, with its full text and memo in a tooltip on focus", async () => {
@@ -289,7 +309,7 @@ test("a long description truncates to one line, with its full text and memo in a
   const tableRow = text.closest("tr")!;
   fireEvent.focus(tableRow);
   const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toBe(`Description: ${description}Memo: Card purchase`);
+  expect(tooltip.textContent).toBe(`Description: ${description}Memo: Card purchaseAccount: Checking`);
   fireEvent.blur(tableRow);
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 });
@@ -303,7 +323,7 @@ test("below lg the description tooltip also shows the row's category, balance an
   fireEvent.focus((await screen.findByText("CORNER COFFEE")).closest("tr")!);
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip.textContent).toBe(
-    `Description: CORNER COFFEEMemo: Card purchaseCategory: SubscriptionsBalance: ${formatCents(1027941)}Type: Debit`,
+    `Description: CORNER COFFEEMemo: Card purchaseAccount: CheckingCategory: SubscriptionsBalance: ${formatCents(1027941)}Type: Debit`,
   );
 });
 
@@ -319,10 +339,10 @@ test("below lg screen readers get the row's balance and type with its descriptio
   renderPage();
   const hidden = (text: string) => screen.getByText(text, { exact: false, selector: "span.sr-only.lg\\:hidden" });
   expect((await screen.findByText("CORNER COFFEE")).closest("tr")!.textContent).toContain(
-    `CORNER COFFEECard purchase, balance ${formatCents(1027941)}, type Debit`,
+    `CORNER COFFEECard purchase, account Checking, balance ${formatCents(1027941)}, type Debit`,
   );
-  expect(hidden(", type Credit").textContent).toBe(", type Credit");
-  expect(screen.getByText("PLAIN").closest("tr")!.querySelector("span.sr-only")).toBeNull();
+  expect(hidden(", type Credit").textContent).toBe(", account Checking, type Credit");
+  expect(screen.getByText("PLAIN").closest("tr")!.querySelector("span.sr-only")!.textContent).toBe(", account Checking");
 });
 
 test("a row without category, balance or type leaves those lines out of the tooltip", async () => {
@@ -330,7 +350,7 @@ test("a row without category, balance or type leaves those lines out of the tool
   renderPage();
   fireEvent.focus((await screen.findByText("CORNER COFFEE")).closest("tr")!);
   const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toBe("Description: CORNER COFFEEMemo: Card purchase");
+  expect(tooltip.textContent).toBe("Description: CORNER COFFEEMemo: Card purchaseAccount: Checking");
 });
 
 test("the search placeholder mentions nicknames and notes", async () => {
@@ -426,7 +446,8 @@ test("Clear filters also clears the category filter", async () => {
   renderPage();
   fireEvent.click(await screen.findByRole("combobox", { name: "Category" }));
   fireEvent.click(await screen.findByRole("option", { name: "Uncategorized" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
+  await screen.findByRole("heading", { name: "No transactions match" });
+  fireEvent.click(emptyState().getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Category" }).textContent).toBe("All categories");
 });
@@ -456,4 +477,169 @@ test("right-click Categorize… opens the dialog and Cancel returns focus to the
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(tableRow));
   expect((backend.get("list_transactions") as TransactionPage).rows[0]).toEqual(row);
+});
+
+test("filters_button_opens_panel_in_dialog_and_hide_toggle_hides_sidebar", async () => {
+  setRows(rowsOf(3));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  for (const label of ["From", "To", "Search"]) expect(dialog.getByLabelText(label)).toBeTruthy();
+  for (const name of ["Category", "Account name", "Account type", "Owner", "Sort by"]) {
+    expect(await dialog.findByRole("combobox", { name })).toBeTruthy();
+  }
+  expect(dialog.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+  // The dialog's controls drive the same list.
+  fireEvent.change(dialog.getByLabelText("From"), { target: { value: "2026-10-30" } });
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 2"]));
+
+  // The sidebar shows from xl only (CSS), and can be hidden and shown again with its values kept.
+  expect(screen.getByLabelText("From").closest("aside")!.className).toContain("xl:block");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(screen.queryByLabelText("From")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+  expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-30");
+});
+
+test("filtering_by_account_type_and_owner_shows_matching_rows", async () => {
+  setAccountRows();
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  for (const label of ["Account name", "Account type", "Owner"]) {
+    expect((await screen.findByRole("combobox", { name: label })).textContent).toMatch(/^All/);
+  }
+
+  await pick("Account name", "Spare");
+  await waitFor(() => expect(shown()).toEqual(["ROW 2"]));
+  await pick("Account name", /^All/);
+  await waitFor(() => expect(shown()).toHaveLength(3));
+
+  await pick("Account type", "Checking");
+  await waitFor(() => expect(shown()).toEqual(["ROW 2", "ROW 3"]));
+  await pick("Owner", "Amy");
+  await waitFor(() => expect(shown()).toEqual(["ROW 3"]));
+  await pick("Owner", "No owner");
+  await waitFor(() => expect(shown()).toEqual(["ROW 2"]));
+  // A combination matching nothing is the filtered empty state, not "No transactions yet".
+  await pick("Account type", "Savings");
+  expect(await screen.findByRole("heading", { name: "No transactions match" })).toBeTruthy();
+  await pick("Account type", /^All/);
+  await pick("Owner", /^All/);
+  await waitFor(() => expect(shown()).toHaveLength(3));
+});
+
+test("sort_by_select_orders_rows_and_header_sort_still_works", async () => {
+  setAccountRows();
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  expect(combo("Sort by")).toBe("Date");
+
+  // Account sorts run A to Z.
+  await pick("Sort by", "Account name");
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 3", "ROW 2"]));
+  await pick("Sort by", "Account type");
+  await waitFor(() => expect(shown()).toEqual(["ROW 2", "ROW 3", "ROW 1"]));
+  await pick("Sort by", "Owner");
+  await waitFor(() => expect(shown()).toEqual(["ROW 2", "ROW 3", "ROW 1"]));
+  expect(screen.getByRole("columnheader", { name: /Date/ }).hasAttribute("aria-sort")).toBe(false);
+  // Amount runs largest first, as its header does.
+  await pick("Sort by", "Amount");
+  await waitFor(() => expect(shown()).toEqual(["ROW 3", "ROW 1", "ROW 2"]));
+
+  fireEvent.click(screen.getByRole("button", { name: "Date" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 2", "ROW 3"]));
+  expect(screen.getByRole("columnheader", { name: /Date/ }).getAttribute("aria-sort")).toBe("descending");
+  expect(combo("Sort by")).toBe("Date");
+});
+
+test("clear_filters_resets_every_filter_and_the_sort", async () => {
+  setAccountRows();
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  await pick("Sort by", "Account name");
+  await pick("Account name", "Daily");
+  await pick("Account type", "Checking");
+  await pick("Owner", "Amy");
+  await pick("Category", "Uncategorized");
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-01" } });
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-31" } });
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "row" } });
+  await waitFor(() => expect(shown()).toEqual(["ROW 3"]));
+
+  const panel = within(screen.getByLabelText("From").closest("aside")!);
+  fireEvent.click(panel.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(shown()).toEqual(["ROW 1", "ROW 2", "ROW 3"]));
+  for (const label of ["From", "To", "Search"]) expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("");
+  for (const label of ["Category", "Account name", "Account type", "Owner"]) expect(combo(label)).toMatch(/^All/);
+  expect(combo("Sort by")).toBe("Date");
+  expect(screen.getByRole("columnheader", { name: /Date/ }).getAttribute("aria-sort")).toBe("descending");
+});
+
+test("shows_account_column_with_one_account", async () => {
+  backend.set("list_accounts", [accounts[0]]);
+  setRows([{ ...row, accountName: "Bills" }]);
+  renderPage();
+  const tableRow = (await screen.findByText("CORNER COFFEE")).closest("tr")!;
+  const headers = screen.getAllByRole("columnheader");
+  const column = headers.findIndex((header) => header.textContent === "Account");
+  expect(column).toBeGreaterThan(-1);
+  // No header sort on the new column.
+  expect(within(headers[column]).queryByRole("button")).toBeNull();
+  expect(within(tableRow).getAllByRole("cell")[column].textContent).toBe("Bills");
+});
+
+test("description_account_and_category_stay_truncated_at_every_width", async () => {
+  setRows([{ ...row, category: "Groceries" }]);
+  renderPage();
+
+  // jsdom has no layout: wide data must not scroll the table, so no breakpoint may lift a width cap.
+  const description = (await screen.findByText(row.description)).closest("td")!;
+  const account = screen.getByRole("cell", { name: row.accountName });
+  const category = screen.getByText("Groceries", { selector: "button span" });
+  expect(description.className).toMatch(/(^|\s)max-w-0(\s|$)/);
+  expect(account.className).toMatch(/(^|\s)truncate(\s|$)/);
+  expect(category.className).toMatch(/(^|\s)truncate(\s|$)/);
+  for (const element of [description, account, category]) expect(element.className).not.toContain("max-w-none");
+});
+
+test("category_cell_shrinks_inside_the_table_at_the_narrowest_width", async () => {
+  setRows([{ ...row, category: "Groceries", setBy: "model", reviewed: false }]);
+  renderPage();
+  // 800x600 scrolled sideways by 2px: the category wrapper (max-w-64) never shrinks and the button's -mx-2.5 overhangs it.
+  const wrapper = (await screen.findByText("Groceries", { selector: "button span" })).closest("button")!.parentElement!;
+  expect(wrapper.className).toMatch(/(^|\s)min-w-0(\s|$)/);
+  expect(wrapper.closest("td")!.className).toMatch(/(^|\s)max-w-(0|\d+)(\s|$)/);
+});
+
+test("category_label_has_its_full_text_as_title_even_when_uncategorized", async () => {
+  setRows([{ ...row, categoryId: null, category: null }]);
+  renderPage();
+  const label = (await screen.findByText("Uncategorized", { selector: "button span" })) as HTMLElement;
+  expect(label.getAttribute("title")).toBe("Uncategorized");
+});
+
+test("row_tooltip_wraps_long_unbroken_description_and_memo", async () => {
+  const description = "X".repeat(200);
+  const memo = "Y".repeat(200);
+  setRows([{ ...row, description, memo }]);
+  renderPage();
+  fireEvent.focus((await screen.findByText(description)).closest("tr")!);
+  const tooltip = await screen.findByRole("tooltip");
+  expect(tooltip.className).toMatch(/(^|\s)(wrap-anywhere|break-all)(\s|$)/);
+  expect(tooltip.className).toMatch(/(^|\s)max-w-/);
+});
+
+test("sort_header_buttons_do_not_overhang_the_header_cell_padding", async () => {
+  setRows([row]);
+  renderPage();
+  await screen.findByText(row.description);
+  // th has px-2 (8px); -mx-2.5 stuck out 2px and scrolled the table sideways.
+  for (const name of ["Date", "Description", "Amount"]) {
+    const button = screen.getByRole("button", { name });
+    expect(button.className).toMatch(/(^|\s)-mx-2(\s|$)/);
+    expect(button.className).not.toContain("-mx-2.5");
+  }
 });

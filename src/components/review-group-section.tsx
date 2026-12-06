@@ -65,6 +65,9 @@ export function ReviewGroupSection({
                   Date
                 </TableHead>
                 <TableHead scope="col">Description</TableHead>
+                <TableHead scope="col" className="hidden w-28 lg:table-cell xl:w-36">
+                  Account
+                </TableHead>
                 <TableHead scope="col" className="w-28 text-right">
                   Amount
                 </TableHead>

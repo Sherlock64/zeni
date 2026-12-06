@@ -69,6 +69,8 @@ export function ReviewRow({ row, selected, onSelect, onSelectLike, onChange }: R
       <TableCell className="whitespace-normal">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="font-medium">{label}</span>
+          {/* Below lg the Account column is dropped, so the name sits here. */}
+          <span className="w-full text-xs text-muted-foreground lg:hidden">{row.accountName}</span>
           <Button
             variant="ghost"
             size="sm"
@@ -80,6 +82,9 @@ export function ReviewRow({ row, selected, onSelect, onSelectLike, onChange }: R
             Select all like this
           </Button>
         </div>
+      </TableCell>
+      <TableCell className="hidden truncate lg:table-cell" title={row.accountName}>
+        {row.accountName}
       </TableCell>
       {/* The minus sign marks money out; the colour only reinforces it. */}
       <TableCell className={cn("text-right tabular-nums", row.amountCents < 0 && "text-destructive")}>
