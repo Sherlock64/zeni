@@ -8,4 +8,8 @@ export type CsvLayout = { id: number, name: string,
 /**
  * The normalised header names, i.e. the fingerprint split on '\n'.
  */
-headers: Array<string>, mapping: CsvMapping, };
+headers: Array<string>, mapping: CsvMapping, 
+/**
+ * The one account this layout's imports went into; `None` when unused or several.
+ */
+accountId: number | null, severalAccounts: boolean, };

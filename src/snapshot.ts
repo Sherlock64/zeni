@@ -31,8 +31,8 @@ else if (importParam === "needsAccount" || importParam === "unmatched")
     step: "needsAccount",
     data:
       importParam === "unmatched"
-        ? { fileName: "savings-2026-08.ofx", accountNumber: "1111111111" }
-        : { fileName: "checking-2026-10.csv", accountNumber: null },
+        ? { fileName: "savings-2026-08.ofx", accountNumber: "1111111111", defaultAccountId: null }
+        : { fileName: "checking-2026-10.csv", accountNumber: null, defaultAccountId: null },
   };
 else if (importParam && importParam in importSteps) responses.import_file = importSteps[importParam];
 

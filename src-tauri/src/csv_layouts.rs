@@ -109,6 +109,8 @@ fn layout(row: SqliteRow) -> Result<CsvLayout, AppError> {
             posting_status: row.try_get("posting_status_column")?,
             bank_category: row.try_get("bank_category_column")?,
         },
+        account_id: None,
+        several_accounts: false,
     })
 }
 
@@ -176,6 +178,8 @@ pub async fn insert(
         name: name.into(),
         headers: fingerprint.split('\n').map(Into::into).collect(),
         mapping: mapping.clone(),
+        account_id: None,
+        several_accounts: false,
     })
 }
 
@@ -587,6 +591,54 @@ mod tests {
                 delete(&state, DeleteCsvLayoutRequest { layout_id: 1 }).await,
                 Err(AppError::Database(_))
             ));
+        });
+    }
+
+    #[test]
+    fn layout_account_is_one_several_or_none_and_follows_deleted_imports() {
+        let db = TestDb::unlocked("csv-layouts-account");
+        let savings = db.add_account(crate::testkit::fixture_savings());
+        tauri::async_runtime::block_on(async {
+            let pool = &security::pool(&db.state).unwrap();
+            let saved = insert(pool, "Bank", FINGERPRINT, &signed()).await.unwrap();
+            let state = || async {
+                let layout = list(&db.state).await.unwrap().remove(0);
+                (layout.account_id, layout.several_accounts)
+            };
+            assert_eq!(state().await, (None, false));
+
+            let mut ids = vec![];
+            for account in [1, 1, savings] {
+                ids.push(
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO imports (account_id, file_name, format, balance_check, \
+                         csv_layout_id) VALUES (?, 'a.csv', 'csv', 'notChecked', ?) RETURNING id",
+                    )
+                    .bind(account)
+                    .bind(saved.id)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap(),
+                );
+                if ids.len() == 2 {
+                    assert_eq!(state().await, (Some(1), false));
+                }
+            }
+            assert_eq!(state().await, (None, true));
+
+            for id in &ids[2..] {
+                sqlx::query("DELETE FROM imports WHERE id = ?")
+                    .bind(id)
+                    .execute(pool)
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(state().await, (Some(1), false));
+            sqlx::query("DELETE FROM imports")
+                .execute(pool)
+                .await
+                .unwrap();
+            assert_eq!(state().await, (None, false));
         });
     }
 }

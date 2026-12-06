@@ -124,6 +124,7 @@ pub async fn import_text(
         return Ok(ImportStep::NeedsAccount(AccountNeeded {
             file_name,
             account_number,
+            default_account_id: None,
         }));
     };
     check_account(pool, account_id).await?;
@@ -1309,6 +1310,7 @@ mod tests {
                 ("savings-sgml.qfx", Some("1111111111")),
                 "picked {picked:?}"
             );
+            assert_eq!(needed.default_account_id, None);
         }
         assert!(run(list(&db.state)).unwrap().is_empty());
         assert!(account_rows(&db.pool()).is_empty());
@@ -1564,6 +1566,43 @@ mod tests {
 
         needed(run(import_path(&state, &csv, None)).unwrap());
         assert_eq!(run(list(&state)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn csv_needs_account_defaults_to_the_layouts_only_account() {
+        let db = TestDb::unlocked("imports-csv-default-account");
+        let savings = db.add_account(fixture_savings());
+        let csv = simple_csv(&db.dir);
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            None
+        );
+        choose_after_asking(&db, &csv, 1);
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            Some(1)
+        );
+        let picked = summary_of(run(import_path(&db.state, &csv, Some(savings))).unwrap());
+        assert_eq!(picked.account_id, savings);
+    }
+
+    #[test]
+    fn csv_with_a_layout_used_in_two_accounts_has_no_default() {
+        let db = TestDb::unlocked("imports-csv-two-accounts");
+        let savings = db.add_account(fixture_savings());
+        let csv = simple_csv(&db.dir);
+        choose_after_asking(&db, &csv, 1);
+        summary_of(run(import_path(&db.state, &csv, Some(savings))).unwrap());
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            None
+        );
+    }
+
+    fn choose_after_asking(db: &TestDb, csv: &Path, account_id: i64) {
+        needed(run(import_path(&db.state, csv, None)).unwrap());
+        choose(&db.state, account_id).unwrap();
+        summary_of(save_simple(&db.state).unwrap());
     }
 
     #[test]

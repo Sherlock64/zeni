@@ -7,4 +7,8 @@ export type AccountNeeded = { fileName: string,
 /**
  * An OFX/QFX file's `ACCTID` that matched no account, to prefill the new account form; `None` for a CSV.
  */
-accountNumber: string | null, };
+accountNumber: string | null, 
+/**
+ * For a CSV whose header matches a saved layout used in exactly one account, that account.
+ */
+defaultAccountId: number | null, };
