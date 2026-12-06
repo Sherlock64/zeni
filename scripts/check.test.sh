@@ -267,7 +267,7 @@ reset
 echo 'const SCOPE: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/ledger.rs
 run fast; expect 0 "CHECK policy: pass" "the import account lookup in the ledger is fine"
 echo 'const Q: &str = "SELECT MIN(id) FROM accounts";' >src-tauri/src/review.rs
-run fast; expect 1 "POLICY FAIL: account lookup outside the ledger (use ledger::import_account) src-tauri/src/review.rs:1" "account lookup outside the ledger"
+run fast; expect 1 "POLICY FAIL: first-account guess (the import account comes from the user or the file) src-tauri/src/review.rs:1" "first-account guess"
 reset
 
 echo 'use reqwest::Client;' >src-tauri/src/ollama.rs
