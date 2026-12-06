@@ -19,12 +19,13 @@ use crate::types::{
     SetTransactionCategoryRequest, SetTransactionsCategoryRequest, SetUpdateChecksRequest,
     SetupRequest, SetupResponse, SpendingQuery, SpendingSummary, StartCategorizeRequest,
     StartModelDownloadRequest, Startup, StartupStatus, TransactionPage, TransactionQuery,
-    UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest,
-    UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
+    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest,
+    UpdateCsvLayoutRequest, UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
     accounts, backup, builds, categories, categorize, csv_layouts, db, imports, jobs, nicknames,
-    ollama, overlay, release_notes, review, security, spending, startup, transactions, updates,
+    ollama, overlay, release_notes, review, security, spending, startup, transactions, transfers,
+    updates,
 };
 
 async fn picked(
@@ -376,6 +377,19 @@ pub async fn set_nickname_stale_days(
     request: NicknameSettings,
 ) -> Result<NicknameSettings, AppError> {
     nicknames::set_stale_days(&state, request).await
+}
+
+#[tauri::command]
+pub async fn transfer_settings(state: State<'_, AppState>) -> Result<TransferSettings, AppError> {
+    transfers::settings(&state).await
+}
+
+#[tauri::command]
+pub async fn set_transfer_settings(
+    state: State<'_, AppState>,
+    request: TransferSettings,
+) -> Result<TransferSettings, AppError> {
+    transfers::set_settings(&state, request).await
 }
 
 #[tauri::command]

@@ -29,6 +29,27 @@ export function CategorizeDialog({ transaction, open, onOpenChange, onCloseAutoF
     if (!save.isPending) save.mutate();
   }
 
+  if (transaction.linkedAccount) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+          <DialogHeader>
+            <DialogTitle>Categorize</DialogTitle>
+            <DialogDescription className="break-words">
+              {transaction.nickname ?? transaction.description}. This row is linked to {transaction.linkedAccount}, so its category can't be changed.
+              To edit it, unlink it first, then link it again.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => !save.isPending && onOpenChange(next)}>
       <DialogContent onCloseAutoFocus={onCloseAutoFocus}>

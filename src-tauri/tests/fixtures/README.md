@@ -136,3 +136,7 @@ adds 0 the second time.
   date.", nothing stored.
 
 `csv_import.rs`'s `parses_every_csv_fixture_as_the_readme_says` checks the parse-level numbers here.
+
+Account transfer link: importing `checking-sgml.qfx` and `savings-sgml.qfx` now links the Oct 12
+250.00 pair (checking +25000, savings -25000, same day) as an Account transfer. The other
+opposite-amount rows there are 6 days apart, so they don't link.

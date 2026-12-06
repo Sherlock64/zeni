@@ -8,6 +8,7 @@ use crate::ollama::{self, OllamaClient};
 use crate::types::{
     AppError, AppState, BuildPlan, BuildPreview, BuildRequest, JobKind, JobOutcome, JobStatus,
     LedgerFilter, LedgerOrder, ModelBuild, Ollama, OllamaSettings, PromptCategory, PromptRow,
+    SetBy,
 };
 use crate::{jobs, ledger, security};
 
@@ -54,7 +55,10 @@ async fn examples(
     )
     .await?;
     let mut picked = Vec::new();
-    let mut rows = rows.into_iter().peekable();
+    let mut rows = rows
+        .into_iter()
+        .filter(|row| row.transaction.set_by != Some(SetBy::Transfer))
+        .peekable();
     while let Some(first) = rows.next() {
         let category_id = first.transaction.category_id;
         let mut group = vec![first];
@@ -141,7 +145,7 @@ async fn build_plan<C: OllamaClient>(
         ));
     }
     let categories: Vec<PromptCategory> = sqlx::query_as(
-        "SELECT id, name, kind, description FROM categories ORDER BY sort_order, id",
+        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order, id",
     )
     .fetch_all(pool)
     .await?;

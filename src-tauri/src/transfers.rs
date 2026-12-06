@@ -1,9 +1,35 @@
+use std::collections::{BTreeSet, HashSet};
+
+use chrono::NaiveDate;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, LinkStatus, TransferLink, TransferPair, TransferPlan, TransferRow,
-    TransferSettings,
+    AppError, AppState, LedgerFilter, LedgerOrder, LinkStatus, TransferLink, TransferPair,
+    TransferPlan, TransferRow, TransferSettings,
 };
+use crate::{db, ledger, security};
+
+const AUTO_LINK_KEY: &str = "transfer_auto_link";
+
+fn days_apart(a: &str, b: &str) -> Option<i64> {
+    let parse = |date: &str| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
+    Some((parse(a)? - parse(b)?).num_days().abs())
+}
+
+fn pair_of(a: &TransferRow, b: &TransferRow) -> Option<TransferPair> {
+    let opposite = a.amount.get() != 0 && a.amount.checked_neg() == Some(b.amount);
+    if a.account_id == b.account_id || !opposite {
+        return None;
+    }
+    if days_apart(&a.posted_date, &b.posted_date)? > 1 {
+        return None;
+    }
+    let (outflow, inflow) = if a.amount.get() < 0 { (a, b) } else { (b, a) };
+    Some(TransferPair {
+        outflow_id: outflow.id,
+        inflow_id: inflow.id,
+    })
+}
 
 pub fn plan(
     new_ids: &[i64],
@@ -11,7 +37,68 @@ pub fn plan(
     existing: &[TransferLink],
     auto_link: bool,
 ) -> TransferPlan {
-    todo!()
+    let linked: HashSet<i64> = existing
+        .iter()
+        .filter(|link| link.status == LinkStatus::Linked)
+        .flat_map(|link| [link.pair.outflow_id, link.pair.inflow_id])
+        .collect();
+    let paired: HashSet<TransferPair> = existing.iter().map(|link| link.pair).collect();
+    let candidates = |row: &TransferRow| -> Vec<TransferPair> {
+        rows.iter()
+            .filter_map(|other| pair_of(row, other))
+            .filter(|pair| {
+                !paired.contains(pair)
+                    && !linked.contains(&pair.outflow_id)
+                    && !linked.contains(&pair.inflow_id)
+            })
+            .collect()
+    };
+    let mut link = BTreeSet::new();
+    let mut suggest = BTreeSet::new();
+    for row in rows.iter().filter(|row| new_ids.contains(&row.id)) {
+        let mine = candidates(row);
+        let only = match mine[..] {
+            [pair] if auto_link => {
+                let other_id = if pair.outflow_id == row.id {
+                    pair.inflow_id
+                } else {
+                    pair.outflow_id
+                };
+                rows.iter()
+                    .find(|other| other.id == other_id)
+                    .is_some_and(|other| candidates(other).len() == 1)
+                    .then_some(pair)
+            }
+            _ => None,
+        };
+        match only {
+            Some(pair) => {
+                link.insert(pair);
+            }
+            None => suggest.extend(mine),
+        }
+    }
+    TransferPlan {
+        link: link.into_iter().collect(),
+        suggest: suggest.into_iter().collect(),
+    }
+}
+
+async fn all_links(conn: &mut SqliteConnection) -> Result<Vec<TransferLink>, AppError> {
+    Ok(sqlx::query!(
+        r#"SELECT outflow_id, inflow_id, status AS "status: LinkStatus" FROM transfer_links"#
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|row| TransferLink {
+        pair: TransferPair {
+            outflow_id: row.outflow_id,
+            inflow_id: row.inflow_id,
+        },
+        status: row.status,
+    })
+    .collect())
 }
 
 pub(crate) async fn match_import(
@@ -19,7 +106,25 @@ pub(crate) async fn match_import(
     import_id: i64,
     auto_link: bool,
 ) -> Result<(), AppError> {
-    todo!()
+    let filter = LedgerFilter {
+        import_id: Some(import_id),
+        ..LedgerFilter::default()
+    };
+    let new_ids: Vec<i64> = ledger::rows(conn, &filter, LedgerOrder::Id, None)
+        .await?
+        .into_iter()
+        .map(|row| row.transaction.id)
+        .collect();
+    let rows = ledger::transfer_pool(conn, import_id).await?;
+    let existing = all_links(conn).await?;
+    let plan = plan(&new_ids, &rows, &existing, auto_link);
+    for pair in plan.suggest {
+        insert(conn, pair, LinkStatus::Suggested).await?;
+    }
+    for pair in plan.link {
+        link_pair(conn, pair).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn insert(
@@ -27,6 +132,14 @@ pub(crate) async fn insert(
     pair: TransferPair,
     status: LinkStatus,
 ) -> Result<(), AppError> {
+    sqlx::query!(
+        "INSERT INTO transfer_links (outflow_id, inflow_id, status) VALUES (?, ?, ?)",
+        pair.outflow_id,
+        pair.inflow_id,
+        status,
+    )
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -34,21 +147,50 @@ pub(crate) async fn link_pair(
     conn: &mut SqliteConnection,
     pair: TransferPair,
 ) -> Result<(), AppError> {
-    todo!()
+    sqlx::query!(
+        "INSERT INTO transfer_links (outflow_id, inflow_id, status) VALUES (?1, ?2, 'linked') \
+         ON CONFLICT (outflow_id, inflow_id) DO UPDATE SET status = 'linked', \
+         updated_at = CURRENT_TIMESTAMP",
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE transfer_links SET status = 'dismissed', updated_at = CURRENT_TIMESTAMP \
+         WHERE status = 'suggested' AND (outflow_id = ?1 OR inflow_id = ?2)",
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
+#[cfg(test)]
 pub async fn links(pool: &SqlitePool) -> Result<Vec<TransferLink>, AppError> {
-    Ok(Vec::new())
+    all_links(&mut *pool.acquire().await?).await
+}
+
+pub(crate) async fn auto_link(pool: &SqlitePool) -> Result<bool, AppError> {
+    Ok(db::meta(pool, AUTO_LINK_KEY).await?.as_deref() != Some("0"))
 }
 
 pub async fn settings(state: &AppState) -> Result<TransferSettings, AppError> {
-    todo!()
+    Ok(TransferSettings {
+        auto_link: auto_link(&security::pool(state)?).await?,
+    })
 }
 
 pub async fn set_settings(
     state: &AppState,
     request: TransferSettings,
 ) -> Result<TransferSettings, AppError> {
+    sqlx::query("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)")
+        .bind(AUTO_LINK_KEY)
+        .bind(if request.auto_link { "1" } else { "0" })
+        .execute(&security::pool(state)?)
+        .await?;
     Ok(request)
 }
 

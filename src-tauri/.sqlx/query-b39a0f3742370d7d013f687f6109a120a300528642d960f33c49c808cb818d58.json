@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO transfer_links (outflow_id, inflow_id, status) VALUES (?1, ?2, 'linked') ON CONFLICT (outflow_id, inflow_id) DO UPDATE SET status = 'linked', updated_at = CURRENT_TIMESTAMP",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b39a0f3742370d7d013f687f6109a120a300528642d960f33c49c808cb818d58"
+}

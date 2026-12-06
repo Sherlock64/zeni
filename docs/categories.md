@@ -4,13 +4,19 @@ Zeni groups transactions by category, such as "Groceries" or "Paycheck". You can
 
 ## Categories and kinds
 
-Open **Categories** in the sidebar. A new database starts with 22 categories. Each has a name, a description and a kind.
+Open **Categories** in the sidebar. A new database starts with 22 categories, plus the built-in **Account transfer**. Each has a name, a description and a kind.
 
 - **Name**: 1 to 40 characters, unique ignoring case.
 - **Description**: 0 to 200 characters. A good description helps the model choose.
 - **Kind**: **Spending**, **Income** or **Transfer**. The kind decides how a category counts in [spending totals](#spending-rules).
 
 To add a category, fill the form and save. To edit one, change it and save. To reorder, drag a handle, or focus it and press Space, then use the arrow keys. A kind change applies at once.
+
+### Account transfer
+
+**Account transfer** is built in: it is marked **Built in** with a lock, and has no edit or delete buttons. You can still drag it to reorder. Rows in a [linked transfer](importing.md#transfers-between-your-accounts) show it. It is not offered in any category picker, Review, or the model's category list, so you never pick it yourself.
+
+If you already had a category named **Account transfer**, the update renames yours to **Account transfer (<id>)**, with its kind, description and rows kept. Rename it or delete it as you like; it no longer collides with the built-in one.
 
 To delete a category, use its delete button. If transactions or nicknames use it, Zeni shows how many and asks where to move them. Choose **Leave uncategorized** to clear them instead. Moved rows keep who set them. With no replacement, a row you set yourself to the deleted category falls back to its nickname's default category, if it has one; otherwise it becomes uncategorized.
 
@@ -24,9 +30,11 @@ While a categorize run is going, every edit control on the page is disabled with
 
 The row shows the category with a marker for who set it: **You**, **Nickname** or **Model**. A dot on a model row means you have not reviewed it. A note icon shows the note on hover. Search also matches notes.
 
+A row in a linked transfer shows **Account transfer** with a **Linked to <account>** badge instead of the marker. Its category can't be changed: the dialog says so and doesn't save, notes included. Changing many rows at once skips linked rows. The link has to be removed before the row can be categorized again.
+
 Pick **Uncategorized** to clear your category. The note stays, and the row is open to the model again.
 
-Use the **Category** filter on Transactions to show one category or **Uncategorized**. It sits in the filters sidebar on wide windows, or behind the **Filters** button on narrower ones. See [transactions.md](transactions.md#filters).
+Use the **Category** filter on Transactions to show one category or **Uncategorized**. It sits in the filters sidebar on wide windows, or behind the **Filters** button on narrower ones. The filter still lists **Account transfer**, so you can show linked transfers. See [transactions.md](transactions.md#filters).
 
 ## Connect Ollama
 
@@ -60,7 +68,7 @@ The buttons are disabled, with the reason, when Ollama is not running, no model 
 
 A banner shows "Categorizing <done> of <total>" with **Cancel**. It stays when you change pages. Cancel stops at once, even in the middle of a row. It keeps the finished rows and leaves the rest alone. When the run ends the banner shows "Categorized <a>. Couldn't categorize <b>. Not reached <c>." Click **Dismiss** to clear it.
 
-Zeni sends the model one row at a time, with the nickname, description, memo, amount and the CSV bank category when there is one, plus your category list. An answer not on the list is retried once. If it is still wrong, the row stays uncategorized and counts as "couldn't categorize". If Ollama stops answering, the run stops and the summary says after how many rows. A request Ollama doesn't answer within 2 minutes is not retried: the run stops at once and says to restart Ollama. If the active build is larger than Ollama's window, the summary also says "<build> is larger than Ollama's window: Rebuild it in Settings." Rows already categorized stay; the rest stay uncategorized for the next run.
+Zeni sends the model one row at a time, with the nickname, description, memo, amount and the CSV bank category when there is one, plus your category list. Rows in a linked transfer are never sent. An answer not on the list is retried once. If it is still wrong, the row stays uncategorized and counts as "couldn't categorize". If Ollama stops answering, the run stops and the summary says after how many rows. A request Ollama doesn't answer within 2 minutes is not retried: the run stops at once and says to restart Ollama. If the active build is larger than Ollama's window, the summary also says "<build> is larger than Ollama's window: Rebuild it in Settings." Rows already categorized stay; the rest stay uncategorized for the next run.
 
 Model answers are marked **Model** and unreviewed.
 
@@ -96,7 +104,7 @@ Deleting a category without a replacement clears the defaults that used it.
 
 A build teaches the model from your rows. In the **Ollama** card, under **Model builds**:
 
-- **Build**: makes an Ollama model named `zeni-<number>` from the base model, your category list and examples. Examples come from rows set by you, set by a nickname, or set by the model and reviewed. A build takes up to N per category, newest first, using distinct nicknames or descriptions before repeats. Set N in **Examples per category** (1 to 20, default 5). A build needs at least one example.
+- **Build**: makes an Ollama model named `zeni-<number>` from the base model, your category list and examples. Examples come from rows set by you, set by a nickname, or set by the model and reviewed. Account transfer is left out of the list and the examples. A build takes up to N per category, newest first, using distinct nicknames or descriptions before repeats. Set N in **Examples per category** (1 to 20, default 5). A build needs at least one example.
 - **Context window**: a build holds only as many examples as fit Ollama's context window, with room for 5 more examples. The window is the base model's `num_ctx` in Ollama, else 4096 tokens. Examples are trimmed evenly: the first of each category, then the second of each, and so on. Under **Model builds**, a line says "All <total> examples fit Ollama's <window>-token window." or "The next build uses <fit> of <total> examples to fit Ollama's <window>-token window." The line appears once a base model is picked. If Ollama can't be reached, it says "Couldn't check Ollama's context window" with **Try again**. With no reviewed rows, it says "Review some rows first: a build needs at least one example." with no **Try again**.
 - **Use every example, even past Ollama's window**: a checkbox. When on, a build holds every example and the line says so. Categorizing may stall unless Ollama's context is larger. Raising it (for example `OLLAMA_CONTEXT_LENGTH` or a model `num_ctx`) needs more VRAM.
 - **Old builds**: a build made before this limit may be too large for the window. Rebuild it.
@@ -107,9 +115,9 @@ A build teaches the model from your rows. In the **Ollama** card, under **Model 
 
 ## Spending rules
 
-The backend has one shared spending query for dashboards in a later version; no page shows it yet. It works on each row's effective category: yours, else the nickname's default, else the model's.
+The backend has one shared spending query for dashboards in a later version; no page shows it yet. It works on each row's effective category: Account transfer for a linked transfer, else yours, else the nickname's default, else the model's.
 
 - Spending is minus the sum of amounts in **Spending** categories. A refund reduces it: -$50.00 and +$10.00 in Groceries is $40.00 spent.
 - Income is the sum of amounts in **Income** categories.
-- Rows in **Transfer** categories count in neither.
+- Rows in **Transfer** categories count in neither. Both rows of a linked transfer count here, whatever category they had before the link.
 - Uncategorized rows are reported on their own, with a count and a total.

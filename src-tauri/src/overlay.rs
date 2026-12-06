@@ -30,6 +30,17 @@ pub async fn set_category(
         ));
     }
     check_category(&mut tx, request.category_id).await?;
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM effective_categories WHERE raw_transaction_id = ? AND set_by = 'transfer')",
+    )
+    .bind(request.transaction_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if linked {
+        return Err(AppError::Validation(
+            "This transaction is part of a linked transfer; unlink it first.".into(),
+        ));
+    }
     sqlx::query(
         "INSERT INTO transaction_categories (raw_transaction_id, user_category_id, note) \
          VALUES (?, ?, ?) \
@@ -72,6 +83,7 @@ pub async fn set_many(
     let changed = sqlx::query(
         "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
          SELECT r.id, ? FROM raw_transactions r WHERE r.id IN (SELECT value FROM json_each(?)) \
+         AND NOT EXISTS (SELECT 1 FROM effective_categories e WHERE e.raw_transaction_id = r.id AND e.set_by = 'transfer') \
          ON CONFLICT (raw_transaction_id) DO UPDATE SET \
          user_category_id = excluded.user_category_id, model_category_id = NULL, \
          model_build_id = NULL, model_reviewed = 0, updated_at = CURRENT_TIMESTAMP",
@@ -92,14 +104,17 @@ async fn check_category(
     let Some(category_id) = category_id else {
         return Ok(());
     };
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?)")
+    let built_in: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
         .bind(category_id)
-        .fetch_one(conn)
+        .fetch_optional(conn)
         .await?;
-    if !exists {
-        return Err(AppError::NotFound("That category no longer exists.".into()));
+    match built_in {
+        None => Err(AppError::NotFound("That category no longer exists.".into())),
+        Some(true) => Err(AppError::Validation(
+            "Account transfer is set by linking transfers.".into(),
+        )),
+        Some(false) => Ok(()),
     }
-    Ok(())
 }
 
 #[cfg(test)]

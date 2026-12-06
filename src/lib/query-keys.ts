@@ -23,6 +23,7 @@ export const CSV_PREVIEW_KEY = ["preview_csv_mapping"] as const;
 export const NICKNAME_SETTINGS_KEY = ["nickname_settings"] as const;
 export const BACKUP_SETTINGS_KEY = ["backup_settings"] as const;
 export const BACKUPS_KEY = ["list_backups"] as const;
+export const TRANSFER_SETTINGS_KEY = ["transfer_settings"] as const;
 export const OLLAMA_SETTINGS_KEY = ["ollama_settings"] as const;
 export const JOB_STATUS_KEY = ["job_status"] as const;
 export const STARTUP_STATUS_KEY = ["startup_status"] as const;

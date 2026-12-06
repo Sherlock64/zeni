@@ -249,6 +249,7 @@ async fn store(
          WHERE r.id = ?3 AND EXISTS (SELECT 1 FROM categories WHERE id = ?1)
            AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'user'
            AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'nickname'
+           AND (SELECT set_by FROM effective_categories WHERE raw_transaction_id = r.id) IS NOT 'transfer'
          ON CONFLICT (raw_transaction_id) DO UPDATE SET model_category_id = excluded.model_category_id,
            model_build_id = excluded.model_build_id, model_reviewed = 0, updated_at = excluded.updated_at
            WHERE transaction_categories.user_category_id IS NULL",
@@ -287,10 +288,11 @@ async fn categorize_rows<C: Categorizer>(
     target: RunTarget,
     ctx: &JobCtx,
 ) -> Result<(Option<RunSummary>, Option<String>), AppError> {
-    let categories: Vec<PromptCategory> =
-        sqlx::query_as("SELECT id, name, kind, description FROM categories ORDER BY sort_order")
-            .fetch_all(pool)
-            .await?;
+    let categories: Vec<PromptCategory> = sqlx::query_as(
+        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order",
+    )
+    .fetch_all(pool)
+    .await?;
     let rows = rows(pool, target).await?;
     let total = rows.len() as u32;
     ctx.progress(0, total.into());

@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon, TagIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
 import { useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
@@ -27,7 +27,7 @@ const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname
 const categoryLabel = (row: Transaction) =>
   [
     row.category ?? "Uncategorized",
-    row.setBy && `set by ${setByLabels[row.setBy]}`,
+    row.linkedAccount ? `Linked to ${row.linkedAccount}` : row.setBy && `set by ${setByLabels[row.setBy]}`,
     row.setBy === "model" && !row.reviewed && "Not reviewed",
   ]
     .filter(Boolean)
@@ -225,7 +225,12 @@ export function TransactionsPage() {
                               >
                                 {row.category ?? "Uncategorized"}
                               </span>
-                              {row.setBy && (
+                              {row.linkedAccount ? (
+                                <Badge variant="outline" className="min-w-0 text-muted-foreground">
+                                  <LinkIcon aria-hidden="true" />
+                                  <span className="truncate">Linked to {row.linkedAccount}</span>
+                                </Badge>
+                              ) : row.setBy && (
                                 <Badge variant="outline" className="shrink-0 text-muted-foreground">
                                   {setByLabels[row.setBy]}
                                 </Badge>

@@ -95,11 +95,14 @@ pub async fn rows(
              r.running_balance_cents AS "running_balance_cents: Cents", r.bank_category,
              e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
              c.name AS "category?: String", e.set_by AS "set_by?: SetBy",
-             e.reviewed AS "reviewed!: bool", e.note AS "note?: String"
+             e.reviewed AS "reviewed!: bool", e.note AS "note?: String",
+             la.name AS "linked_account?: String"
            FROM raw_transactions r
            JOIN accounts a ON a.id = r.account_id
            JOIN effective_categories e ON e.raw_transaction_id = r.id
            LEFT JOIN categories c ON c.id = e.category_id
+           LEFT JOIN raw_transactions lr ON lr.id = e.linked_with
+           LEFT JOIN accounts la ON la.id = lr.account_id
            WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
@@ -171,7 +174,7 @@ pub async fn rows(
                 set_by: row.set_by,
                 reviewed: row.reviewed,
                 note: row.note,
-                linked_account: None,
+                linked_account: row.linked_account,
             },
             bank_category: row.bank_category,
         })
@@ -182,7 +185,18 @@ pub async fn transfer_pool(
     conn: &mut SqliteConnection,
     import_id: i64,
 ) -> Result<Vec<TransferRow>, AppError> {
-    todo!()
+    Ok(sqlx::query_as!(
+        TransferRow,
+        r#"SELECT DISTINCT r.id, r.account_id, r.posted_date, r.amount_cents AS "amount: Cents"
+           FROM raw_transactions n
+           JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
+             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
+           WHERE n.import_id = ?1 AND n.amount_cents <> 0
+           ORDER BY r.id"#,
+        import_id,
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {

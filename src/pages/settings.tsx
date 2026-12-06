@@ -5,6 +5,7 @@ import { AboutCard, InfoRow } from "@/components/about-card";
 import { BackupCard } from "@/components/backup-card";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
+import { TransfersCard } from "@/components/transfers-card";
 import { OllamaCard } from "@/components/ollama-card";
 import { Page } from "@/components/page";
 import { RecoveryCodes } from "@/components/recovery-codes";
@@ -41,6 +42,8 @@ export function SettingsPage() {
         <BackupCard />
 
         <CsvLayoutsCard />
+
+        <TransfersCard />
 
         <NicknamesCard />
 

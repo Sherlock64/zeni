@@ -410,7 +410,7 @@ mod tests {
                     .fetch_all(&pool)
                     .await
                     .unwrap();
-            assert_eq!(seeded.len(), 22);
+            assert_eq!(seeded.len(), 23);
             assert!(seeded.iter().zip(1..).all(|(row, order)| row.2 == order));
             assert_eq!(seeded[0], ("Housing".into(), "spending".into(), 1));
             assert_eq!(seeded[18], ("Paycheck".into(), "income".into(), 19));

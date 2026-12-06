@@ -142,13 +142,17 @@ fn rule_not_found() -> AppError {
 
 async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<(), AppError> {
     let Some(id) = id else { return Ok(()) };
-    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM categories WHERE id = ?")
+    let found: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
-    found
-        .map(drop)
-        .ok_or_else(|| AppError::NotFound("That category no longer exists.".into()))
+    match found {
+        None => Err(AppError::NotFound("That category no longer exists.".into())),
+        Some(true) => Err(AppError::Validation(
+            "Account transfer is set by linking transfers, not by a nickname.".into(),
+        )),
+        Some(false) => Ok(()),
+    }
 }
 
 async fn enabled_rules(conn: &mut SqliteConnection) -> Result<Vec<Rule>, AppError> {
