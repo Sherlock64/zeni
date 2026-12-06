@@ -135,9 +135,9 @@ export function TransactionsPage() {
                   <TableHead scope="col" className="hidden lg:table-cell">
                     Account
                   </TableHead>
-                  {/* Type is the bank's code; it gives way to Category on narrow windows. */}
+                  {/* Type is the bank's code; it gives way to the other columns below 2xl. */}
                   {showType && (
-                    <TableHead scope="col" className="hidden lg:table-cell">
+                    <TableHead scope="col" className="hidden 2xl:table-cell">
                       Type
                     </TableHead>
                   )}
@@ -166,10 +166,9 @@ export function TransactionsPage() {
                         onBlur={() => setTooltipRow(null)}
                       >
                         <TableCell className="tabular-nums">{formatDate(row.postedDate)}</TableCell>
-                        {/* Below lg the cell takes the leftover width and its text truncates to one line; the memo
-                            then lives only in the tooltip. From lg the memo sits under the description as before. */}
-                        {/* From xl to 2xl the filter sidebar takes the room, so it truncates again. */}
-                        <TableCell className="w-full max-w-0 lg:w-auto lg:max-w-none xl:max-2xl:w-full xl:max-2xl:max-w-0">
+                        {/* The cell takes the leftover width and its text truncates, so wide data never scrolls the table.
+                            Below lg the memo lives only in the tooltip. */}
+                        <TableCell className="w-full max-w-0">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
                               <div className="w-fit max-w-full">
@@ -185,15 +184,18 @@ export function TransactionsPage() {
                                 ) : (
                                   <>
                                     <p className="truncate font-medium">{row.description}</p>
-                                    {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only">{row.memo}</p>}
+                                    {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only lg:wrap-anywhere">{row.memo}</p>}
                                   </>
                                 )}
-                                {/* Below lg the Account, Balance and Type cells are hidden from screen readers too, so the trigger names them. */}
+                                {/* Hidden cells are hidden from screen readers too, so the trigger names them. */}
                                 <span className="sr-only lg:hidden">
                                   , account {row.accountName}
                                   {row.runningBalanceCents !== null && `, balance ${formatCents(row.runningBalanceCents)}`}
                                   {row.transactionType && `, type ${row.transactionType}`}
                                 </span>
+                                {row.transactionType && (
+                                  <span className="sr-only max-lg:hidden 2xl:hidden">, type {row.transactionType}</span>
+                                )}
                               </div>
                             </TooltipTrigger>
                             <TooltipContent side="bottom" align="start" className="flex-col items-start break-words">
@@ -205,18 +207,18 @@ export function TransactionsPage() {
                               {row.runningBalanceCents !== null && (
                                 <p className="lg:hidden">Balance: {formatCents(row.runningBalanceCents)}</p>
                               )}
-                              {row.transactionType && <p className="lg:hidden">Type: {row.transactionType}</p>}
+                              {row.transactionType && <p className="2xl:hidden">Type: {row.transactionType}</p>}
                             </TooltipContent>
                           </Tooltip>
                         </TableCell>
-                        <TableCell className="hidden max-w-32 truncate lg:table-cell xl:max-2xl:max-w-24" title={row.accountName}>
+                        <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
                           {row.accountName}
                         </TableCell>
                         {showType && (
-                          <TableCell className="hidden text-muted-foreground lg:table-cell">{row.transactionType}</TableCell>
+                          <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
                         <TableCell>
-                          {/* Only the name truncates, so the badge and dot stay on its line; it gives way most on narrow windows. */}
+                          {/* Only the name truncates (full name in its title), so the badge and dot stay on its line. */}
                           <div className="flex max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
@@ -229,7 +231,10 @@ export function TransactionsPage() {
                                 startCategorize(row);
                               }}
                             >
-                              <span className={cn("max-w-20 min-w-0 truncate lg:max-w-none xl:max-2xl:max-w-24", !row.category && "text-muted-foreground")}>
+                              <span
+                                className={cn("max-w-16 min-w-0 truncate lg:max-w-20 2xl:max-w-32", !row.category && "text-muted-foreground")}
+                                title={row.category ?? undefined}
+                              >
                                 {row.category ?? "Uncategorized"}
                               </span>
                               {row.setBy && (

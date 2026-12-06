@@ -38,7 +38,7 @@ Both places hold the same filters and the same **Sort by** menu, and changing on
 
 ## Account column
 
-On **Transactions**, the **Account** column shows each row's account name. It appears from 1024 pixels wide up.
+On **Transactions**, the **Account** column shows each row's account name. It appears from 1024 pixels wide up. A long account or category name is cut short; hover it to read it in full. The bank's **Type** column appears from 1536 pixels wide up; on narrower windows the type is in the row's tooltip.
 
 On narrower windows the column is hidden to give the description room. The account name then appears in the row's tooltip: hover the description, or focus the row, to see it with the description, memo, category, balance and type.
 
