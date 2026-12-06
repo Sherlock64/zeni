@@ -590,3 +590,17 @@ test("shows_account_column_with_one_account", async () => {
   expect(within(headers[column]).queryByRole("button")).toBeNull();
   expect(within(tableRow).getAllByRole("cell")[column].textContent).toBe("Bills");
 });
+
+test("description_account_and_category_stay_truncated_at_every_width", async () => {
+  setRows([{ ...row, category: "Groceries" }]);
+  renderPage();
+
+  // jsdom has no layout: wide data must not scroll the table, so no breakpoint may lift a width cap.
+  const description = (await screen.findByText(row.description)).closest("td")!;
+  const account = screen.getByRole("cell", { name: row.accountName });
+  const category = screen.getByText("Groceries", { selector: "button span" });
+  expect(description.className).toMatch(/(^|\s)max-w-0(\s|$)/);
+  expect(account.className).toMatch(/(^|\s)truncate(\s|$)/);
+  expect(category.className).toMatch(/(^|\s)truncate(\s|$)/);
+  for (const element of [description, account, category]) expect(element.className).not.toContain("max-w-none");
+});
