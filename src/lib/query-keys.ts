@@ -36,9 +36,11 @@ export const RELEASE_NOTES_KEY = ["release_notes"] as const;
 
 // What each change makes stale. `null` means every query.
 const STALE: Record<QueryChange, readonly QueryKey[] | null> = {
-  // A category's name, order or existence, or a row's category: rows, counts, review groups, nickname defaults.
   // An account added or edited.
   accounts: [ACCOUNTS_KEY],
+  // Its imports and rows go with it, after a backup.
+  accountDelete: [ACCOUNTS_KEY, LEDGER_KEY, IMPORTS_KEY, BACKUPS_KEY],
+  // A category's name, order or existence, or a row's category: rows, counts, review groups, nickname defaults.
   category: [LEDGER_KEY],
   // Nicknames rename rows and set their default categories.
   nickname: [LEDGER_KEY],

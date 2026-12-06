@@ -1,11 +1,12 @@
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::crypto::{self, ACCOUNT_NUMBER_AAD, ROUTING_NUMBER_AAD};
-use crate::security;
 use crate::types::{
-    Account, AccountKind, AccountNumbers, AppError, AppState, DataKey, NewAccount,
-    RevealAccountNumbersRequest, UpdateAccountRequest,
+    Account, AccountDeleteCounts, AccountKind, AccountNumbers, AccountScope, AppError, AppState,
+    DataKey, DeleteAccountRequest, LedgerFilter, NewAccount, RevealAccountNumbersRequest,
+    UpdateAccountRequest,
 };
+use crate::{backup, ledger, security};
 
 const MAX_TEXT_CHARS: usize = 100;
 
@@ -141,9 +142,83 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
     .execute(&pool)
     .await?;
     if updated.rows_affected() == 0 {
-        return Err(AppError::NotFound("That account doesn't exist.".into()));
+        return Err(no_account());
     }
     Ok(account)
+}
+
+/// How many imports and transactions deleting the account would remove.
+pub async fn delete_counts(
+    state: &AppState,
+    request: DeleteAccountRequest,
+) -> Result<AccountDeleteCounts, AppError> {
+    let mut conn = security::pool(state)?.acquire().await?;
+    let import_count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: u32" FROM imports WHERE account_id = ?"#,
+        request.account_id,
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let filter = LedgerFilter {
+        scope: AccountScope::One(request.account_id),
+        ..LedgerFilter::default()
+    };
+    Ok(AccountDeleteCounts {
+        import_count,
+        transaction_count: ledger::count(&mut conn, &filter).await?,
+    })
+}
+
+fn last_account() -> AppError {
+    AppError::Validation("You can't delete your only account.".into())
+}
+
+fn no_account() -> AppError {
+    AppError::NotFound("That account doesn't exist.".into())
+}
+
+/// Takes a pre-delete backup, then deletes the account with its imports and transactions.
+pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(), AppError> {
+    let id = request.account_id;
+    // Checked before the backup, so a refused delete writes none.
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "total!: u32", COUNT(CASE WHEN id = ? THEN 1 END) AS "found!: u32"
+           FROM accounts"#,
+        id,
+    )
+    .fetch_one(&security::pool(state)?)
+    .await?;
+    if row.found == 0 {
+        return Err(no_account());
+    }
+    if row.total == 1 {
+        return Err(last_account());
+    }
+    backup::before_delete(state).await?;
+    let mut tx = security::pool(state)?.begin().await?;
+    // raw_transactions.account_id doesn't cascade; their overlays and matches cascade from them.
+    sqlx::query!("DELETE FROM raw_transactions WHERE account_id = ?", id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!("DELETE FROM imports WHERE account_id = ?", id)
+        .execute(&mut *tx)
+        .await?;
+    let deleted = sqlx::query!("DELETE FROM accounts WHERE id = ?", id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if deleted == 0 {
+        return Err(no_account());
+    }
+    // Checked again after the writes took the lock: another delete may have run during the backup.
+    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!: u32" FROM accounts"#)
+        .fetch_one(&mut *tx)
+        .await?;
+    if left == 0 {
+        return Err(last_account());
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Decrypts one account's numbers. Needs the data key in memory.
@@ -158,8 +233,7 @@ pub async fn reveal(
             .bind(request.account_id)
             .fetch_optional(pool)
             .await?;
-    let (account_number, routing_number) =
-        row.ok_or_else(|| AppError::NotFound("That account doesn't exist.".into()))?;
+    let (account_number, routing_number) = row.ok_or_else(no_account)?;
     Ok(AccountNumbers {
         account_number: decrypt_text(&key, ACCOUNT_NUMBER_AAD, &account_number)?,
         routing_number: decrypt_text(&key, ROUTING_NUMBER_AAD, &routing_number)?,
@@ -187,6 +261,9 @@ pub fn sample_account() -> NewAccount {
 mod tests {
     use super::*;
     use crate::testkit::{TestDb, run};
+    use crate::types::{
+        MatchField, MatchMode, RuleInput, SaveNicknameRuleRequest, SetTransactionCategoryRequest,
+    };
 
     fn savings(owner: &str) -> NewAccount {
         NewAccount {
@@ -336,6 +413,199 @@ mod tests {
             };
             assert!(!message.contains("98765"), "{message}");
             assert!(!message.contains("0210000"), "{message}");
+        }
+    }
+
+    fn delete_account(db: &TestDb, account_id: i64) -> Result<(), AppError> {
+        run(delete(&db.state, DeleteAccountRequest { account_id }))
+    }
+
+    fn backup_files(db: &TestDb) -> Vec<String> {
+        std::fs::read_dir(db.dir.join("backups"))
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// One string per row of a single-text-column query.
+    fn texts(db: &TestDb, sql: &'static str) -> Vec<String> {
+        run(sqlx::query_scalar(sql).fetch_all(&db.pool())).unwrap()
+    }
+
+    /// Every account-owned row, tagged by table and the account it belongs to.
+    fn owned_rows(db: &TestDb) -> Vec<String> {
+        texts(
+            db,
+            "SELECT 'account ' || id || ' ' || name FROM accounts
+             UNION ALL SELECT 'import ' || account_id || ' ' || id FROM imports
+             UNION ALL SELECT 'row ' || account_id || ' ' || id FROM raw_transactions
+             UNION ALL SELECT 'overlay ' || r.account_id || ' ' || r.id || ' '
+                 || t.user_category_id || ' ' || t.note
+                 FROM transaction_categories t
+                 JOIN raw_transactions r ON r.id = t.raw_transaction_id
+             UNION ALL SELECT 'match ' || r.account_id || ' ' || r.id
+                 FROM nickname_matches m
+                 JOIN raw_transactions r ON r.id = m.raw_transaction_id
+             ORDER BY 1",
+        )
+    }
+
+    /// Makes every backup fail: the chosen folder doesn't exist and is never created.
+    fn unplug_backups(db: &TestDb) {
+        run(crate::db::set_meta(
+            &db.pool(),
+            "backup_folder",
+            db.dir.join("unplugged").to_str().unwrap(),
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn delete_counts_report_imports_and_transactions() {
+        let db = TestDb::new("accounts-delete-counts");
+        let savings = db.account("Savings");
+        db.row().insert();
+        db.row().account(savings).insert();
+        db.row().account(savings).insert();
+        db.exec(
+            "INSERT INTO imports (id, account_id, file_name, format, balance_check) \
+             VALUES (10, 2, 'b.ofx', 'ofx', 'notChecked')",
+        );
+        db.row().account(savings).import(10).insert();
+
+        let counts = run(delete_counts(
+            &db.state,
+            DeleteAccountRequest {
+                account_id: savings,
+            },
+        ))
+        .unwrap();
+        assert_eq!((counts.import_count, counts.transaction_count), (2, 3));
+    }
+
+    #[test]
+    fn delete_removes_the_account_its_rows_and_overlays_and_keeps_others() {
+        let db = TestDb::new("accounts-delete");
+        let savings = db.account("Savings");
+        let kept = db.row().desc("COFFEE").insert();
+        let gone = db.row().account(savings).desc("COFFEE").insert();
+        run(crate::nicknames::save_rule(
+            &db.state,
+            SaveNicknameRuleRequest {
+                name: "Coffee".into(),
+                rule: RuleInput {
+                    mode: MatchMode::Contains,
+                    field: MatchField::Description,
+                    pattern: "coffee".into(),
+                },
+                default_category_id: None,
+            },
+        ))
+        .unwrap();
+        for transaction_id in [kept, gone] {
+            run(crate::overlay::set_category(
+                &db.state,
+                SetTransactionCategoryRequest {
+                    transaction_id,
+                    category_id: Some(1),
+                    note: Some("mine".into()),
+                },
+            ))
+            .unwrap();
+        }
+        let categories = || {
+            texts(
+                &db,
+                "SELECT id || '|' || name || '|' || description || '|' || kind || '|' \
+                 || sort_order FROM categories ORDER BY id",
+            )
+        };
+        let categories_before = categories();
+        let before = owned_rows(&db);
+        // Every kind of row exists for both accounts, so the filter below proves something.
+        assert_eq!(before.len(), 10, "{before:?}");
+
+        delete_account(&db, savings).unwrap();
+
+        let expected: Vec<_> = before
+            .into_iter()
+            .filter(|row| row.split(' ').nth(1) != Some("2"))
+            .collect();
+        assert_eq!(owned_rows(&db), expected);
+        // The joins above would hide orphans.
+        assert_eq!(
+            texts(
+                &db,
+                "SELECT CAST(raw_transaction_id AS TEXT) FROM transaction_categories
+                 UNION ALL SELECT CAST(raw_transaction_id AS TEXT) FROM nickname_matches"
+            ),
+            [kept.to_string(), kept.to_string()]
+        );
+        assert_eq!(categories(), categories_before);
+        let backups = backup_files(&db);
+        assert_eq!(backups.len(), 1, "{backups:?}");
+        assert!(backups[0].ends_with("-pre-delete.db"), "{backups:?}");
+    }
+
+    #[test]
+    fn a_failed_pre_delete_backup_deletes_nothing() {
+        let db = TestDb::new("accounts-delete-no-backup");
+        let savings = db.account("Savings");
+        db.row().account(savings).insert();
+        unplug_backups(&db);
+        let before = owned_rows(&db);
+        match delete_account(&db, savings) {
+            Err(AppError::Backup(message)) => assert!(
+                message.starts_with(
+                    "Couldn't back up before deleting the account, so nothing was deleted: "
+                ),
+                "{message}"
+            ),
+            other => panic!("expected a Backup error, got {other:?}"),
+        }
+        assert_eq!(owned_rows(&db), before);
+    }
+
+    #[test]
+    fn the_last_account_cannot_be_deleted() {
+        let db = TestDb::new("accounts-delete-last");
+        db.row().insert();
+        let before = owned_rows(&db);
+        match delete_account(&db, 1) {
+            Err(AppError::Validation(message)) => {
+                assert_eq!(message, "You can't delete your only account.")
+            }
+            other => panic!("expected a Validation error, got {other:?}"),
+        }
+        assert_eq!(owned_rows(&db), before);
+        assert!(backup_files(&db).is_empty());
+    }
+
+    #[test]
+    fn delete_errors_never_contain_the_numbers() {
+        let db = TestDb::unlocked("accounts-delete-error-numbers");
+        let check = |error: AppError| {
+            let message = format!("{error} {error:?}");
+            for number in ["123456789012", "011000015"] {
+                assert!(!message.contains(number), "{message}");
+            }
+        };
+        check(delete_account(&db, 1).unwrap_err());
+        let savings = run(add(&db.state, savings("Alex"))).unwrap().id;
+        let unknown = delete_account(&db, 99).unwrap_err();
+        assert!(matches!(unknown, AppError::NotFound(_)));
+        assert!(backup_files(&db).is_empty());
+        check(unknown);
+        unplug_backups(&db);
+        for account_id in [1, savings] {
+            let error = delete_account(&db, account_id).unwrap_err();
+            let message = format!("{error} {error:?}");
+            assert!(!message.contains("98765432"), "{message}");
+            assert!(!message.contains("021000021"), "{message}");
+            check(error);
         }
     }
 

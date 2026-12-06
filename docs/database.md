@@ -12,6 +12,7 @@ Schema detail for backend work. The rules (location, permissions, migrations, im
 
 - `accounts.kind` is `checking` or `savings` (a `CHECK`); accounts made before 0007 are `checking`.
 - `accounts.owner` stays `NOT NULL`: no owner is stored as `''`.
+- Deleting an account (`accounts::delete`) is a hard delete in one transaction: `raw_transactions` and `imports` for the account first (`raw_transactions.account_id` has no cascade), then the `accounts` row. `transaction_categories` and `nickname_matches` cascade from the raw rows. `categories` and nicknames stay. The last account can't be deleted.
 
 ## Imports
 

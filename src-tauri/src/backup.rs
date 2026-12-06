@@ -17,10 +17,11 @@ use crate::types::{
 };
 use crate::{db, jobs, security, version};
 
-const KINDS: [(BackupKind, &str); 5] = [
+const KINDS: [(BackupKind, &str); 6] = [
     (BackupKind::Manual, "manual"),
     (BackupKind::Daily, "daily"),
     (BackupKind::PreRevert, "pre-revert"),
+    (BackupKind::PreDelete, "pre-delete"),
     (BackupKind::Safety, "safety"),
     (BackupKind::PreUpdate, "pre-update"),
 ];
@@ -257,9 +258,12 @@ fn backup_names(folder: &Path) -> Result<Vec<(String, BackupKind)>, AppError> {
 
 /// Deletes all but the newest `keep` automatic backups. Touches only pattern-matching files.
 fn prune(folder: &Path, keep: u32) -> Result<(), AppError> {
-    let automatic = backup_names(folder)?
-        .into_iter()
-        .filter(|(_, kind)| matches!(kind, BackupKind::Daily | BackupKind::PreRevert));
+    let automatic = backup_names(folder)?.into_iter().filter(|(_, kind)| {
+        matches!(
+            kind,
+            BackupKind::Daily | BackupKind::PreRevert | BackupKind::PreDelete
+        )
+    });
     for (name, _) in automatic.skip(keep as usize) {
         fs::remove_file(folder.join(name))?;
     }
@@ -389,20 +393,36 @@ pub async fn pre_update(
     write(pool, &folder, BackupKind::PreUpdate, clock).await
 }
 
-/// The backup `imports::revert` takes first. A prune failure afterwards doesn't stop the revert.
+/// The backup `imports::revert` takes first.
 pub async fn before_revert(state: &AppState) -> Result<(), AppError> {
+    before_change(
+        state,
+        BackupKind::PreRevert,
+        "Couldn't back up before reverting, so nothing was reverted",
+    )
+    .await
+}
+
+/// The backup `accounts::delete` takes first.
+pub async fn before_delete(state: &AppState) -> Result<(), AppError> {
+    before_change(
+        state,
+        BackupKind::PreDelete,
+        "Couldn't back up before deleting the account, so nothing was deleted",
+    )
+    .await
+}
+
+/// A backup before a destructive change. A prune failure afterwards doesn't stop the change.
+async fn before_change(state: &AppState, kind: BackupKind, failed: &str) -> Result<(), AppError> {
     let (pool, db_path) = db::current(state)?;
     let folder = async {
         let folder = ready_folder(&pool, &db_path).await?;
-        write(&pool, &folder, BackupKind::PreRevert, &*state.clock).await?;
+        write(&pool, &folder, kind, &*state.clock).await?;
         Ok::<_, AppError>(folder)
     }
     .await
-    .map_err(|error| {
-        AppError::Backup(format!(
-            "Couldn't back up before reverting, so nothing was reverted: {error}"
-        ))
-    })?;
+    .map_err(backup_error(failed))?;
     if let Ok(keep) = keep_automatic(&pool).await {
         let _ = prune(&folder, keep);
     }
@@ -1031,6 +1051,7 @@ mod tests {
         let kept = [
             "zeni-20261113-090000-daily.db",
             "zeni-20261112-150000-pre-revert.db",
+            "zeni-20261112-120000-pre-delete.db",
             "zeni-20261112-090000-daily.db",
             "zeni-20261101-090000-manual.db",
             "zeni-20261102-090000-safety.db",
@@ -1038,13 +1059,14 @@ mod tests {
             "zeni-old.db",
         ];
         let pruned = [
+            "zeni-20261109-090000-pre-delete.db",
             "zeni-20261111-090000-daily.db",
             "zeni-20261110-090000-daily.db",
         ];
         for name in kept.iter().chain(&pruned) {
             fs::write(dir.join(name), b"").unwrap();
         }
-        prune(&dir, 3).unwrap();
+        prune(&dir, 4).unwrap();
         let mut left: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())

@@ -80,6 +80,8 @@ pub fn run() {
             commands::list_accounts,
             commands::add_account,
             commands::update_account,
+            commands::account_delete_counts,
+            commands::delete_account,
             commands::reveal_account_numbers,
             commands::import_file,
             commands::preview_csv_mapping,

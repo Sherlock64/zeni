@@ -21,6 +21,7 @@ import type { CommandError } from "@/types/command";
 // A kind of data change; src/lib/query-keys.ts maps each to the queries it makes stale.
 export type QueryChange =
   | "accounts"
+  | "accountDelete"
   | "category"
   | "nickname"
   | "import"
@@ -63,7 +64,19 @@ export type UndoRestoreProps = { onUndone: () => void };
 
 export type GateScreenProps = { children: ReactNode };
 
-export type AccountCardProps = { account: Account; onEdit: (account: Account) => void };
+export type AccountCardProps = {
+  account: Account;
+  onEdit: (account: Account) => void;
+  onDelete: (account: Account, opener: HTMLElement) => void;
+  onlyAccount: boolean;
+};
+
+export type AccountDeleteDialogProps = {
+  account: Account;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+};
 
 // Add an account when `editing` is null, otherwise edit it.
 export type AccountDialogProps = {

@@ -7,6 +7,7 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Account**: a bank account the user adds; its account and routing numbers are encrypted (`accounts.rs`).
 - **Account type**: checking or savings (`AccountKind`, column `accounts.kind`); the Accounts page groups accounts by it.
 - **Owner**: an optional label on an account that only groups accounts; blank means no owner.
+- **Delete account**: hard-deletes an account with its imports and raw transactions, after a pre-delete backup; the last account can't be deleted ([backup.md](backup.md#automatic-backups)).
 - **Import**: one imported OFX, QFX or CSV file, one `imports` row, kept also when every row was a duplicate (`imports.rs`).
 - **Raw transaction**: one imported row in `raw_transactions`, never modified; deleted only by reverting its import.
 - **Revert**: hard-deletes an import and its raw transactions, after a pre-revert backup.
@@ -52,8 +53,8 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 
 ## Backups
 
-- **Backup**: a `VACUUM INTO` copy of the database, kind `manual`, `daily`, `pre-revert`, `pre-update` or `safety` ([backup.md](backup.md#file-names-and-kinds)).
-- **Automatic backup**: a `daily` or `pre-revert` backup; only these are pruned ([backup.md](backup.md#how-many-backups-zeni-keeps)).
+- **Backup**: a `VACUUM INTO` copy of the database, kind `manual`, `daily`, `pre-revert`, `pre-delete`, `pre-update` or `safety` ([backup.md](backup.md#file-names-and-kinds)).
+- **Automatic backup**: a `daily`, `pre-revert` or `pre-delete` backup; only these are pruned ([backup.md](backup.md#how-many-backups-zeni-keeps)).
 - **Safety copy**: the backup written just before a restore ([backup.md](backup.md#file-names-and-kinds)).
 - **Restore**: replaces the database with a backup file ([backup.md](backup.md)).
 

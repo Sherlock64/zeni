@@ -60,6 +60,23 @@ pub struct RevealAccountNumbersRequest {
     pub account_id: i64,
 }
 
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DeleteAccountRequest {
+    #[ts(type = "number")]
+    pub account_id: i64,
+}
+
+/// What deleting an account would remove.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AccountDeleteCounts {
+    pub import_count: u32,
+    pub transaction_count: u32,
+}
+
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

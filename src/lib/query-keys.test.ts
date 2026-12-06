@@ -30,6 +30,7 @@ const LEDGER = [
 test.each<[QueryChange, string[]]>([
   // Fixed: deleting a category used to skip the review groups (and the unreviewed count).
   ["accounts", ["ACCOUNTS_KEY"]],
+  ["accountDelete", [...LEDGER, "ACCOUNTS_KEY", "BACKUPS_KEY", "IMPORTS_KEY"].sort()],
   ["category", LEDGER],
   ["nickname", LEDGER],
   ["import", [...LEDGER, "IMPORTS_KEY"].sort()],

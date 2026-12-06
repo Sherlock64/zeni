@@ -5,9 +5,10 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::keyring::SecretService;
 use crate::types::{
-    Account, AccountNumbers, AppError, AppInfo, AppState, BackupFile, BackupSettings, BuildPreview,
-    BuildRequest, Category, CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping,
-    CsvPreviewRow, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
+    Account, AccountDeleteCounts, AccountNumbers, AppError, AppInfo, AppState, BackupFile,
+    BackupSettings, BuildPreview, BuildRequest, Category, CommitImportRequest,
+    ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow, DeleteAccountRequest,
+    DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
     DeleteNicknameRuleRequest, ImportRecord, ImportStep, ImportSummary, JobStatus,
     MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname, NicknameSettings,
     OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
@@ -120,6 +121,22 @@ pub async fn update_account(
     request: UpdateAccountRequest,
 ) -> Result<Account, AppError> {
     accounts::update(&state, request).await
+}
+
+#[tauri::command]
+pub async fn account_delete_counts(
+    state: State<'_, AppState>,
+    request: DeleteAccountRequest,
+) -> Result<AccountDeleteCounts, AppError> {
+    accounts::delete_counts(&state, request).await
+}
+
+#[tauri::command]
+pub async fn delete_account(
+    state: State<'_, AppState>,
+    request: DeleteAccountRequest,
+) -> Result<(), AppError> {
+    accounts::delete(&state, request).await
 }
 
 #[tauri::command]

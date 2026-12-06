@@ -1,5 +1,6 @@
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import type { Account } from "@/types/bindings/Account";
+import type { AccountDeleteCounts } from "@/types/bindings/AccountDeleteCounts";
 import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { AppInfo } from "@/types/bindings/AppInfo";
 import type { BackupFile } from "@/types/bindings/BackupFile";
@@ -12,6 +13,7 @@ import type { ContinueStartupRequest } from "@/types/bindings/ContinueStartupReq
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
 import type { CsvMapping } from "@/types/bindings/CsvMapping";
 import type { CsvPreviewRow } from "@/types/bindings/CsvPreviewRow";
+import type { DeleteAccountRequest } from "@/types/bindings/DeleteAccountRequest";
 import type { DeleteCategoryRequest } from "@/types/bindings/DeleteCategoryRequest";
 import type { DeleteCsvLayoutRequest } from "@/types/bindings/DeleteCsvLayoutRequest";
 import type { DeleteNicknameRequest } from "@/types/bindings/DeleteNicknameRequest";
@@ -114,6 +116,8 @@ export const revealAccountNumbers = (request: RevealAccountNumbersRequest) =>
   call<AccountNumbers>("reveal_account_numbers", { request });
 export const addAccount = (request: NewAccount) => call<Account>("add_account", { request });
 export const updateAccount = (request: UpdateAccountRequest) => call<Account>("update_account", { request });
+export const accountDeleteCounts = (request: DeleteAccountRequest) => call<AccountDeleteCounts>("account_delete_counts", { request });
+export const deleteAccount = (request: DeleteAccountRequest) => call<null>("delete_account", { request });
 // Rust opens the file picker; null means the user cancelled it.
 export const importFile = () => call<ImportStep | null>("import_file");
 export const previewCsvMapping = (request: CsvMapping) =>
