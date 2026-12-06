@@ -263,7 +263,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     save_csv_layout: (request: SaveCsvLayoutRequest) => {
       const layouts = get<CsvLayout[]>("list_csv_layouts");
       const headers = pendingHeaders.map((header) => header.toLowerCase());
-      state.list_csv_layouts = [...layouts, { id: nextId(layouts), name: request.name.trim(), headers, mapping: request.mapping }];
+      state.list_csv_layouts = [...layouts, { id: nextId(layouts), name: request.name.trim(), headers, mapping: request.mapping, accountId: null, severalAccounts: false }];
       return imported(get<ImportStep>("save_csv_layout"));
     },
     commit_import: (request: CommitImportRequest) => {

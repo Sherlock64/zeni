@@ -104,6 +104,10 @@ pub struct CsvLayout {
     /// The normalised header names, i.e. the fingerprint split on '\n'.
     pub headers: Vec<String>,
     pub mapping: CsvMapping,
+    /// The one account this layout's imports went into; `None` when unused or several.
+    #[ts(type = "number | null")]
+    pub account_id: Option<i64>,
+    pub several_accounts: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -167,6 +171,9 @@ pub struct AccountNeeded {
     pub file_name: String,
     /// An OFX/QFX file's `ACCTID` that matched no account, to prefill the new account form; `None` for a CSV.
     pub account_number: Option<String>,
+    /// For a CSV whose header matches a saved layout used in exactly one account, that account.
+    #[ts(type = "number | null")]
+    pub default_account_id: Option<i64>,
 }
 
 /// What `import_file` (or `save_csv_layout`, `choose_import_account`) did next.
@@ -607,12 +614,13 @@ mod tests {
         let step = ImportStep::NeedsAccount(AccountNeeded {
             file_name: "savings.qfx".into(),
             account_number: Some("1111111111".into()),
+            default_account_id: Some(2),
         });
         assert_eq!(
             serde_json::to_value(&step).unwrap(),
             serde_json::json!({
                 "step": "needsAccount",
-                "data": { "fileName": "savings.qfx", "accountNumber": "1111111111" }
+                "data": { "fileName": "savings.qfx", "accountNumber": "1111111111", "defaultAccountId": 2 }
             })
         );
         let printed = format!("{step:?}");

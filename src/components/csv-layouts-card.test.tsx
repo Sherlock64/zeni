@@ -24,6 +24,8 @@ const bank: CsvLayout = {
     postingStatus: null,
     bankCategory: null,
   },
+  accountId: 1,
+  severalAccounts: false,
 };
 const card: CsvLayout = {
   ...bank,
@@ -31,6 +33,8 @@ const card: CsvLayout = {
   name: "Sample card",
   headers: ["date", "description", "debit", "credit"],
   mapping: { ...bank.mapping, dateFormat: "YYYY-MM-DD", description: 1, amount: { kind: "split", debit: 2, credit: 3 }, runningBalance: null },
+  accountId: null,
+  severalAccounts: true,
 };
 
 beforeEach(() => backend.set("list_csv_layouts", [bank, card]));
@@ -49,6 +53,16 @@ test("lists each layout with a mapping summary", async () => {
   screen.getByText("Date in posting date (MM/DD/YYYY), amount in amount, description in description");
   screen.getByText("Date in date (YYYY-MM-DD), debit in debit, credit in credit, description in description");
   expect(screen.getByRole("status").textContent).toBe("");
+});
+
+test("shows the account each layout is used for", async () => {
+  const unused: CsvLayout = { ...bank, id: 3, name: "Unused bank", accountId: null, severalAccounts: false };
+  backend.set("list_csv_layouts", [bank, card, unused]);
+  renderCard();
+  const row = async (name: string) => (await screen.findByText(name)).closest("li")!;
+  expect(within(await row("Example Bank")).getByText("Checking")).toBeTruthy();
+  expect(within(await row("Sample card")).getByText("Several accounts")).toBeTruthy();
+  expect(within(await row("Unused bank")).getByText("No account yet")).toBeTruthy();
 });
 
 test("shows the empty state", async () => {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import: a CSV whose saved layout was used with exactly one account pre-selects that account in the import dialog, which also offers Create account when accounts exist; Settings shows each layout's account (#297).
+
 ## 9.1.0
 
 - Transactions: import and categorize buttons share one left-aligned row with Filters, closing the gap above the table (#318).

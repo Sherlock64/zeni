@@ -9,7 +9,10 @@ import { backend, renderWithClient, settle } from "@/test-setup";
 
 const csv = csvSummary as ImportSummary;
 const qfx: ImportSummary = { ...csv, fileName: "savings.qfx", format: "qfx" };
-const needsAccount = (fileName: string, accountNumber: string | null): ImportStep => ({ step: "needsAccount", data: { fileName, accountNumber } });
+const needsAccount = (fileName: string, accountNumber: string | null, defaultAccountId: number | null = null): ImportStep => ({
+  step: "needsAccount",
+  data: { fileName, accountNumber, defaultAccountId },
+});
 const accounts = () => backend.get("list_accounts") as Account[];
 const imports = () => (backend.get("list_imports") as ImportRecord[]).map(({ fileName, accountId }) => ({ fileName, accountId }));
 const onlyChecking = () => backend.set("list_accounts", [accounts()[0]]);
@@ -168,4 +171,70 @@ test("import_mutations_drop_their_data_on_unmount", async () => {
   expect(client.getMutationCache().getAll().length).toBeGreaterThan(0);
   unmount();
   await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+});
+
+test("preselects_the_layouts_default_account_for_a_csv", async () => {
+  backend.set("import_file", needsAccount(csv.fileName, null, 2));
+  chooseFile(await openImport());
+  await screen.findByText(`Pick an account to import ${csv.fileName} into.`);
+
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("combobox", { name: "Account" }).textContent).toContain("Joint savings");
+  fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
+  await screen.findByText(`Imported ${csv.fileName}`);
+  expect(imports()).toEqual([{ fileName: csv.fileName, accountId: 2 }]);
+});
+
+test("preselects_nothing_without_a_default_account", async () => {
+  backend.set("import_file", needsAccount(csv.fileName, null, null));
+  chooseFile(await openImport());
+  await screen.findByText(`Pick an account to import ${csv.fileName} into.`);
+
+  const text = within(screen.getByRole("dialog")).getByRole("combobox", { name: "Account" }).textContent;
+  expect(text).not.toContain("Checking");
+  expect(text).not.toContain("Joint savings");
+});
+
+test("a_hand_picked_account_beats_the_default", async () => {
+  backend.set("import_file", needsAccount(csv.fileName, null, 2));
+  const dialog = await openImport();
+  await pick(await dialog.findByRole("combobox", { name: "Account" }), /Checking/);
+  chooseFile(dialog);
+  await screen.findByText(`Pick an account to import ${csv.fileName} into.`);
+
+  const asking = within(screen.getByRole("dialog"));
+  expect(asking.getByRole("combobox", { name: "Account" }).textContent).toContain("Checking");
+  fireEvent.click(asking.getByRole("button", { name: "Continue" }));
+  await screen.findByText(`Imported ${csv.fileName}`);
+  expect(imports()).toEqual([{ fileName: csv.fileName, accountId: 1 }]);
+});
+
+test("offers_create_account_before_a_file_when_accounts_exist", async () => {
+  backend.set("import_file", { step: "imported", data: { ...csv, accountId: 99 } });
+  const dialog = await openImport();
+  await dialog.findByRole("combobox", { name: "Account" });
+  fireEvent.click(dialog.getByRole("button", { name: "Create account" }));
+  saveAccount(await screen.findByRole("dialog", { name: "Add an account" }), { accountNumber: "5550001111", routingNumber: "021000021" });
+
+  const back = within(await screen.findByRole("dialog", { name: "Import a file" }));
+  await waitFor(() => expect(back.getByRole("combobox", { name: "Account" }).textContent).toContain("Rainy day"));
+  chooseFile(back);
+  await screen.findByText(`Imported ${csv.fileName}`);
+  expect(imports()).toEqual([{ fileName: csv.fileName, accountId: accounts()[2].id }]);
+});
+
+test("offers_create_account_after_a_file_when_accounts_exist", async () => {
+  backend.set("import_file", needsAccount(csv.fileName, null));
+  chooseFile(await openImport());
+  await screen.findByText(`Pick an account to import ${csv.fileName} into.`);
+
+  const asking = within(screen.getByRole("dialog"));
+  fireEvent.click(asking.getByRole("button", { name: "Create account" }));
+  saveAccount(await screen.findByRole("dialog", { name: "Add an account" }), { accountNumber: "5550001111", routingNumber: "021000021" });
+
+  const back = within(await screen.findByRole("dialog", { name: /Import a file|Account/ }));
+  await waitFor(() => expect(back.getByRole("combobox", { name: "Account" }).textContent).toContain("Rainy day"));
+  fireEvent.click(back.getByRole("button", { name: "Continue" }));
+  await screen.findByText(`Imported ${csv.fileName}`);
+  expect(imports()).toEqual([{ fileName: csv.fileName, accountId: accounts()[2].id }]);
 });

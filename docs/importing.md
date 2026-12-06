@@ -28,7 +28,9 @@ For a CSV file the error names the line, for example "Line 7: Amount 0.00500 isn
 
 - **OFX or QFX:** the file's account number decides. Spaces in the number don't matter. If an account on the Accounts page has that number, the file goes into it, even if you picked a different account in the dialog.
 - **OFX or QFX with no match:** Zeni opens the new-account form with the file's account number filled in, and imports the file into the account you save there. The account you picked is not used. Closing the form cancels the import and stores nothing.
-- **CSV:** the account you picked. If you have more than one account and pick none, Zeni asks for one before it looks at the columns. A CSV file has no account number, so it is never matched.
+- **CSV:** the account you picked. If you have more than one account and pick none, Zeni asks for one before it looks at the columns. A CSV file has no account number, so it is never matched. When the file's header matches a saved layout that all earlier imports used for one account, the dialog preselects that account; change it if this file belongs elsewhere. With several accounts or none yet, nothing is preselected.
+
+The import dialog also has a **Create account** button, even when you already have accounts. It opens the new-account form and selects the account you save.
 
 Matching uses the account number only. When you add an account, Zeni checks whether the account and routing numbers are already on file: if they are, it returns that account and adds nothing.
 
@@ -80,6 +82,7 @@ When you map a **Posting status** column, Zeni imports only rows whose status is
 
 Open **Settings** to see your saved layouts under **CSV layouts**.
 
+- Each layout shows the account its imports went into: the account name, **Several accounts**, or **No account yet**.
 - Click **Edit** to rename a layout or change its mapping. Changes apply to the next file you import with that header.
 - Click **Delete** and confirm to forget a layout. The next file with that header asks you to map its columns again.
 

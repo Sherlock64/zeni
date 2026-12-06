@@ -113,9 +113,17 @@ pub async fn import_text(
 ) -> Result<ImportStep, AppError> {
     let pool = &security::pool(state)?;
     let Some(account_id) = account_id else {
-        let account_number = match format {
-            ImportFormat::Csv => None,
-            ImportFormat::Ofx | ImportFormat::Qfx => ofx::account_id(&text),
+        let (account_number, default_account_id) = match format {
+            ImportFormat::Csv => {
+                let default_account_id = match csv_import::read_header(&text) {
+                    Ok(header) => csv_layouts::find(pool, &csv_import::fingerprint(&header))
+                        .await?
+                        .and_then(|layout| layout.account_id),
+                    Err(_) => None,
+                };
+                (None, default_account_id)
+            }
+            ImportFormat::Ofx | ImportFormat::Qfx => (ofx::account_id(&text), None),
         };
         *pending(state) = Some(PendingImport {
             file_name: file_name.clone(),
@@ -124,6 +132,7 @@ pub async fn import_text(
         return Ok(ImportStep::NeedsAccount(AccountNeeded {
             file_name,
             account_number,
+            default_account_id,
         }));
     };
     check_account(pool, account_id).await?;
@@ -1309,6 +1318,7 @@ mod tests {
                 ("savings-sgml.qfx", Some("1111111111")),
                 "picked {picked:?}"
             );
+            assert_eq!(needed.default_account_id, None);
         }
         assert!(run(list(&db.state)).unwrap().is_empty());
         assert!(account_rows(&db.pool()).is_empty());
@@ -1564,6 +1574,57 @@ mod tests {
 
         needed(run(import_path(&state, &csv, None)).unwrap());
         assert_eq!(run(list(&state)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn csv_needs_account_defaults_to_the_layouts_only_account() {
+        let db = TestDb::unlocked("imports-csv-default-account");
+        let savings = db.add_account(fixture_savings());
+        let csv = simple_csv(&db.dir);
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            None
+        );
+        choose_after_asking(&db, &csv, 1);
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            Some(1)
+        );
+        let picked = summary_of(run(import_path(&db.state, &csv, Some(savings))).unwrap());
+        assert_eq!(picked.account_id, savings);
+    }
+
+    #[test]
+    fn csv_with_a_layout_used_in_two_accounts_has_no_default() {
+        let db = TestDb::unlocked("imports-csv-two-accounts");
+        let savings = db.add_account(fixture_savings());
+        let csv = simple_csv(&db.dir);
+        choose_after_asking(&db, &csv, 1);
+        summary_of(run(import_path(&db.state, &csv, Some(savings))).unwrap());
+        assert_eq!(
+            needed(run(import_path(&db.state, &csv, None)).unwrap()).default_account_id,
+            None
+        );
+    }
+
+    #[test]
+    fn csv_with_an_unreadable_header_asks_for_an_account_before_failing() {
+        let db = TestDb::unlocked("imports-csv-empty-needs-account");
+        let savings = db.add_account(fixture_savings());
+        let csv = db.dir.join("empty.csv");
+        std::fs::write(&csv, "").unwrap();
+        let asked = needed(run(import_path(&db.state, &csv, None)).unwrap());
+        assert_eq!(asked.default_account_id, None);
+        assert!(matches!(
+            run(import_path(&db.state, &csv, Some(savings))),
+            Err(AppError::Import(_))
+        ));
+    }
+
+    fn choose_after_asking(db: &TestDb, csv: &Path, account_id: i64) {
+        needed(run(import_path(&db.state, csv, None)).unwrap());
+        choose(&db.state, account_id).unwrap();
+        summary_of(save_simple(&db.state).unwrap());
     }
 
     #[test]

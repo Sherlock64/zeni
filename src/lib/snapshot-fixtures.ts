@@ -170,7 +170,7 @@ export const fixtures: Record<string, unknown> = {
   cancel_import: null,
   delete_csv_layout: null,
   list_csv_layouts: [
-    { id: 1, name: "Example Community Bank", headers: bankHeaders.map((h) => h.toLowerCase()), mapping: bankMapping },
+    { id: 1, name: "Example Community Bank", headers: bankHeaders.map((h) => h.toLowerCase()), mapping: bankMapping, accountId: 1, severalAccounts: false },
     {
       id: 2,
       name: "Sample card (debit and credit)",
@@ -187,6 +187,8 @@ export const fixtures: Record<string, unknown> = {
         postingStatus: null,
         bankCategory: null,
       },
+      accountId: null,
+      severalAccounts: true,
     },
   ],
   list_transactions: {
