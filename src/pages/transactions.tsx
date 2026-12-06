@@ -198,7 +198,7 @@ export function TransactionsPage() {
                                 )}
                               </div>
                             </TooltipTrigger>
-                            <TooltipContent side="bottom" align="start" className="flex-col items-start break-words">
+                            <TooltipContent side="bottom" align="start" className="max-w-sm flex-col items-start wrap-anywhere">
                               <p>Description: {row.description}</p>
                               {row.memo && <p>Memo: {row.memo}</p>}
                               {/* Below lg these columns hide or truncate, so the tooltip carries their values. */}
@@ -217,9 +217,9 @@ export function TransactionsPage() {
                         {showType && (
                           <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
-                        <TableCell>
+                        <TableCell className="max-w-64">
                           {/* Only the name truncates (full name in its title), so the badge and dot stay on its line. */}
-                          <div className="flex max-w-64 items-center gap-1">
+                          <div className="flex min-w-0 max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
                               size="sm"
@@ -233,7 +233,7 @@ export function TransactionsPage() {
                             >
                               <span
                                 className={cn("max-w-16 min-w-0 truncate lg:max-w-20 2xl:max-w-32", !row.category && "text-muted-foreground")}
-                                title={row.category ?? undefined}
+                                title={row.category ?? "Uncategorized"}
                               >
                                 {row.category ?? "Uncategorized"}
                               </span>
@@ -260,7 +260,7 @@ export function TransactionsPage() {
                                     <span className="sr-only">Note: {row.note}</span>
                                   </span>
                                 </TooltipTrigger>
-                                <TooltipContent aria-hidden="true" className="max-w-xs break-words">
+                                <TooltipContent aria-hidden="true" className="max-w-xs wrap-anywhere">
                                   {row.note}
                                 </TooltipContent>
                               </Tooltip>
