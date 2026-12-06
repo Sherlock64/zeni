@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-- Add more checking and savings accounts from the Accounts page, and edit an account's name, type, owner and bank. Owner is now optional, and the page groups accounts by type (#292).
-- Transactions can be filtered by account name, account type and owner, and sorted by account name, type or owner from a Sort by menu in a filters sidebar (or a Filters button on narrower windows); Transactions and Review show each row's account (#308).
-- Transactions, Review, categorizing and model builds read every account by default, ready for more than one account; with one account nothing changes.
-- Delete an account from the Accounts page, after a pre-delete backup; its imports and transactions go with it, and the only account can't be deleted (#294).
-- The verification gate fails when two migrations share a number, so parallel changes can't ship a duplicate that would stop the app at startup.
-- Imports go into the account they belong to: an OFX or QFX file goes into the account whose number it carries (or asks you to add it with that number), a CSV file asks which account it is for, duplicates and the balance check are per account, and the import history shows each import's account; an OFX or QFX file with no account number is rejected (#295).
+## 9.0.0
+
+- Zeni now handles more than one account. Add checking and savings accounts from the Accounts page, edit an account's name, type, owner (now optional) and bank, and delete an account after a pre-delete backup; its imports and transactions go with it, and the only account can't be deleted (#292, #294).
+- Imports go into the account they belong to: an OFX or QFX file goes into the account whose number it carries (or asks you to add it with that number), a CSV file asks which account it is for, duplicates and the balance check are per account, and the import history shows each import's account. An OFX or QFX file with no account number is now rejected (#295).
+- Transactions can be filtered by account name, type and owner, and sorted by them from a Sort by menu in a filters sidebar (or a Filters button on narrower windows); Transactions and Review show each row's account, and Review, categorizing and model builds read every account (#308).
+- Internal: the verification gate fails when two migrations share a number.
 
 ## 8.0.0
 
