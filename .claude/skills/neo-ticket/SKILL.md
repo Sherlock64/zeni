@@ -43,7 +43,7 @@ Copy this checklist into your task list and tick it off:
 - [ ] 6 PR open, CI green
 ```
 
-**0. Load.** If a `t<n>-…` branch or an open PR exists, read the PR body, the posted plan and the latest checkpoint, check out that branch in one worktree, and continue at its phase. Otherwise read the issue and its epic. No acceptance criteria → comment "Needs acceptance criteria", label `state:needs-human`, stop. Branch `t<n>-<word>` from latest `origin/main`, in one worktree, and work only there.
+**0. Load.** If a `t<n>-…` branch or an open PR exists, read the PR body, the posted plan and the latest checkpoint, check out that branch in a new worktree, and continue at its phase. Otherwise read the issue and its epic. No acceptance criteria → comment "Needs acceptance criteria", label `state:needs-human`, stop. Branch `t<n>-<word>` from latest `origin/main`, in one worktree, and work only there. Every run works in a new worktree made for it: never reuse a worktree another session or run made, and never work in the main checkout. If the session didn't start in a new worktree, make one (`git worktree add`) before any change.
 
 **1. Plan.** Run `neo-planner`. Post its plan on the issue, headed `/neo-ticket plan`.
 - Gate: the issue is `door:one-way`, or the plan adds a dependency → wait for the user's yes. In an unattended run, label `state:needs-human` and stop. Otherwise go on.
