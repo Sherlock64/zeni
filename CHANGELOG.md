@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 9.2.0
 
 - Import: a CSV whose saved layout was used with exactly one account pre-selects that account in the import dialog, which also offers Create account when accounts exist; Settings shows each layout's account (#297).
 
