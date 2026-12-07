@@ -239,3 +239,18 @@ test("the icon buttons are focusable, name the pair in a tooltip and ignore repe
   await settle();
   expect(link).toHaveBeenCalledTimes(1);
 });
+
+test.each(["Link", "Unlink"] as const)("%s from the keyboard on a suggestion leaves focus on the selected tab", async (verb) => {
+  const chosen = pair(2, "suggested");
+  seed(chosen, pair(1, "suggested"));
+  renderPage();
+
+  const control = await screen.findByRole("button", { name: names(verb, chosen) });
+  act(() => control.focus());
+  fireEvent.click(control);
+
+  await waitFor(() => expect(outflows()).toEqual(["OUT 1"]));
+  await settle();
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement).toBe(screen.getByRole("tab", { selected: true }));
+});

@@ -1237,4 +1237,17 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn link_and_unlink_refuse_an_unknown_pair() {
+        let f = fixture("transfers-unknown-pair");
+        let gone = |result: Result<(), AppError>| {
+            assert!(
+                matches!(&result, Err(AppError::Validation(m)) if m == "That pair no longer exists."),
+                "{result:?}"
+            );
+        };
+        gone(run(super::link(&f.state, TransferLinkRequest { id: 999 })));
+        gone(run(unlink(&f.state, TransferLinkRequest { id: 999 })));
+    }
 }
