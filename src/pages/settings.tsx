@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AboutCard, InfoRow } from "@/components/about-card";
@@ -41,22 +41,29 @@ const panel = "flex flex-col gap-6 rounded-xl focus-visible:ring-[3px] focus-vis
 export function SettingsPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  const router = useRouter();
   const current = SETTINGS_TABS.find((tab) => tab.id === search.tab) ?? SETTINGS_TABS[0];
   const setting = current.settings.find((id) => id === search.setting);
 
   useEffect(() => {
     if (!setting) return;
-    const show = () => {
-      const heading = document.getElementById(`setting-${setting}`);
-      heading?.scrollIntoView();
-      heading?.focus();
-      return Boolean(heading);
-    };
-    if (show()) return;
-    const observer = new MutationObserver(() => show() && observer.disconnect());
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [current.id, setting]);
+    const heading = document.getElementById(`setting-${setting}`);
+    if (!heading) return;
+    const show = () => heading.scrollIntoView();
+    const resizes = new ResizeObserver(show);
+    const unsubscribe = router.subscribe("onRendered", show);
+    const interactions = ["wheel", "touchstart", "pointerdown", "keydown"];
+    function stop() {
+      resizes.disconnect();
+      unsubscribe();
+      interactions.forEach((type) => window.removeEventListener(type, stop, true));
+    }
+    interactions.forEach((type) => window.addEventListener(type, stop, true));
+    show();
+    heading.focus();
+    resizes.observe(document.body);
+    return stop;
+  }, [router, current.id, setting]);
 
   return (
     <Page title="Settings" description="Appearance, data, AI, security and system.">

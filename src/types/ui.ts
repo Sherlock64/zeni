@@ -52,6 +52,7 @@ export type TextFieldProps = ComponentProps<"input"> & {
   hint?: string;
   error?: string;
   announce?: boolean;
+  action?: ReactNode;
 };
 
 export type RecoveryCodesProps = { codes: string[]; onContinue: () => void };

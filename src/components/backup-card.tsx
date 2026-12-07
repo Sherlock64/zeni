@@ -227,9 +227,9 @@ export function BackupCard() {
         )}
 
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {settings.data && (
-              <form noValidate onSubmit={saveKeep} className="flex flex-wrap items-end gap-3">
+              <form noValidate onSubmit={saveKeep} className="flex min-w-0 flex-wrap items-center gap-3">
                 <TextField
                   name="keepAutomatic"
                   label="Automatic backups to keep"
@@ -237,7 +237,7 @@ export function BackupCard() {
                   inputMode="numeric"
                   min={1}
                   max={365}
-                  className="w-32"
+                  className="w-20"
                   announce
                   hint="1 to 365"
                   value={keep ?? String(settings.data.keepAutomatic)}
@@ -246,11 +246,13 @@ export function BackupCard() {
                     setKeep(event.target.value);
                   }}
                   error={keepError}
+                  action={
+                    <Button type="submit" variant="outline" aria-disabled={retention.isPending}>
+                      {retention.isPending ? "Saving…" : "Save"}
+                    </Button>
+                  }
                 />
-                <Button type="submit" variant="outline" aria-disabled={retention.isPending}>
-                  {retention.isPending ? "Saving…" : "Save"}
-                </Button>
-                <p aria-live="polite" className="pb-2 text-sm text-muted-foreground">
+                <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
                   {retention.isSuccess ? "Saved." : ""}
                 </p>
               </form>
