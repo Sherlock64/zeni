@@ -23,11 +23,12 @@ const reachable: OllamaStatus = {
   recommended,
 };
 const unreachable: OllamaStatus = { reachable: false, version: null, installed: [], recommended: recommended.map((m) => ({ ...m, installed: false })) };
-const idle: JobStatus = { running: null, last: null };
-const downloading: JobStatus = { running: { kind: "download", label: "Download qwen2.5:3b", done: 500_000_000, total: 1929912432 }, last: null };
+const idle: JobStatus = { running: null, last: null, waiting: null };
+const downloading: JobStatus = { running: { kind: "download", label: "Download qwen2.5:3b", done: 500_000_000, total: 1929912432 }, last: null, waiting: null };
 const finished = (outcome: Partial<NonNullable<JobStatus["last"]>>): JobStatus => ({
   running: null,
   last: { kind: "download", label: "Download qwen2.5:3b", cancelled: false, error: null, summary: null, ...outcome },
+  waiting: null,
 });
 const ollamaError = { kind: "Ollama", message: "Ollama said: pull model manifest: file does not exist" } as const;
 

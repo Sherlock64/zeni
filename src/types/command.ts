@@ -1,4 +1,8 @@
 import type { AppError } from "@/types/bindings/AppError";
+import type { LinkStatus } from "@/types/bindings/LinkStatus";
+import type { ListTransferLinksRequest } from "@/types/bindings/ListTransferLinksRequest";
+import type { TransferLinkRequest } from "@/types/bindings/TransferLinkRequest";
+import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
 
 export type CommandError = AppError | { kind: "Invoke"; message: string };
 
@@ -20,20 +24,10 @@ export type FakeBackend = {
   get(command: string): unknown;
 };
 
-export type FakeTransferStatus = "suggested" | "linked" | "unlinked" | "dismissed";
+export type FakeTransferStatus = LinkStatus;
 
-export type FakeTransferSide = { accountName: string; postedDate: string; description: string };
+export type FakeTransfer = TransferLinkRow & { status: LinkStatus; outflowId: number; inflowId: number };
 
-export type FakeTransfer = {
-  id: number;
-  status: FakeTransferStatus;
-  outflowId: number;
-  inflowId: number;
-  amountCents: number;
-  from: FakeTransferSide;
-  to: FakeTransferSide;
-};
+export type FakeTransferListRequest = ListTransferLinksRequest;
 
-export type FakeTransferListRequest = { status: FakeTransferStatus; page: number; pageSize: number };
-
-export type FakeTransferIdRequest = { id: number };
+export type FakeTransferIdRequest = TransferLinkRequest;

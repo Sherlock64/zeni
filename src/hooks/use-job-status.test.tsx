@@ -7,8 +7,8 @@ import type { JobStatus } from "@/types/bindings/JobStatus";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const idle: JobStatus = { running: null, last: null };
-const running: JobStatus = { running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 10 }, last: null };
+const idle: JobStatus = { running: null, last: null, waiting: null };
+const running: JobStatus = { running: { kind: "categorizeNow", label: "Categorize now", done: 3, total: 10 }, last: null, waiting: null };
 
 function Probe() {
   const status = useJobStatus();

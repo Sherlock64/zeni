@@ -5,6 +5,7 @@
 - Settings: the cards are grouped into Appearance, Data, AI, Security and System tabs, links to Ollama and Model builds open that setting, and the About card is now System (#326).
 - Transfers: after an import, a new row whose opposite sits in another of your accounts (same amount, same day or one day apart) is linked as a transfer and counted as one in spending; a built-in Account transfer category and a Link transfers automatically on import setting come with it (#298).
 - Sidebar: the header shows the Zeni app icon in place of the "Z" tile (#325).
+- Transfers: a Transfers page lists suggested, linked, unlinked and dismissed pairs with Link and Unlink, and scans older rows once for suggestions; a linked row's categorize dialog links to it (#301).
 
 ## 9.2.0
 

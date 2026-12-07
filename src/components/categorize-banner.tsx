@@ -12,7 +12,7 @@ import { invalidate } from "@/lib/query-keys";
 import type { JobKind } from "@/types/bindings/JobKind";
 import type { JobOutcome } from "@/types/bindings/JobOutcome";
 
-const isShown = (kind: JobKind) => kind !== "download";
+const isShown = (kind: JobKind) => kind !== "download" && kind !== "transferScan";
 const builtModel = (label: string) => label.replace(/^Build /, "");
 const percent = (done: number, total: number) => Math.floor((done * 100) / total);
 

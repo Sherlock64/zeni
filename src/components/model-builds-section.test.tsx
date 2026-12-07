@@ -13,11 +13,12 @@ const builds: ModelBuild[] = [
   { id: 2, name: "zeni-2", baseModel: "phi4-mini", createdAt: "2026-11-10 19:22:04", exampleCount: 41, active: true, outOfDate: false },
   { id: 1, name: "zeni-1", baseModel: "qwen2.5:3b", createdAt: "2026-11-03 08:15:47", exampleCount: 1, active: false, outOfDate: true },
 ];
-const idle: JobStatus = { running: null, last: null };
-const building: JobStatus = { running: { kind: "build", label: "Build zeni-3", done: 0, total: 0 }, last: null };
+const idle: JobStatus = { running: null, last: null, waiting: null };
+const building: JobStatus = { running: { kind: "build", label: "Build zeni-3", done: 0, total: 0 }, last: null, waiting: null };
 const built = (error: string | null): JobStatus => ({
   running: null,
   last: { kind: "build", label: "Build zeni-3", cancelled: false, error, summary: null },
+  waiting: null,
 });
 const allFit = { windowTokens: 4096, fit: 110, total: 110 };
 const trimmed = { windowTokens: 16384, fit: 29, total: 110 };

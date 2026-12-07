@@ -131,9 +131,22 @@ A pair is **linked** only when each row is the other's only candidate. Linked ro
 
 Zeni checks only the rows of the import you just made, once. It never rescans older rows, and it never changes a pair that already exists. So an unlinked pair stays unlinked when a later import brings a matching row. When a pair is linked, any suggested pair that shares one of its rows is dismissed.
 
-Automatic linking is the **Link transfers automatically on import** switch in the **Transfers** card in **Settings**, on by default. When it is off, every candidate pair is saved as suggested and nothing links. Suggested pairs are kept but not yet shown in the app.
+Automatic linking is the **Link transfers automatically on import** switch in the **Transfers** card in **Settings**, on by default. When it is off, every candidate pair is saved as suggested and nothing links.
 
 Reverting an import, or deleting an account, removes the links they had. Raw imported rows are never changed; linking only adds the link.
+
+### The Transfers page
+
+The **Transfers** page (in the sidebar, after Review) lists every pair with its amount and both sides (account, date and description). Its tabs are **Suggested**, **Linked**, **Unlinked** and **Dismissed**, each with a count.
+
+- **Suggested** pairs have a **Link** button (the pair becomes linked) and an **Unlink** button (it becomes unlinked). Suggested pairs load as you scroll.
+- **Linked** pairs have an **Unlink** button. **Unlinked** pairs have a **Link** button, but only when neither row is in another linked pair.
+- **Dismissed** pairs are suggestions that lost to a linked pair, so they have no button.
+- Other tabs page through their rows, 25, 50 or 100 at a time.
+
+When you open the page, Zeni scans every saved row once to suggest pairs that were imported before this version or were missed. The scan runs as a background job and shows **Scanning** with a count until it finishes. A scan that is already running or was already done starts nothing. If another job is running, the scan waits its turn and the page says **Waiting its turn**. Other jobs can't start while the scan runs. The scan never links a pair; it only suggests them. A stopped scan starts again from the beginning next time, without duplicating pairs.
+
+Linking or unlinking changes the categories and spending shown elsewhere, but never the raw rows.
 
 ## Balance check
 

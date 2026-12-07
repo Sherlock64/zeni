@@ -18,3 +18,7 @@ test.each([
 ] as const)("a finished %s job is named by what it did", (kind, label, text) => {
   expect(finishedJobName({ kind, label })).toBe(text);
 });
+
+test("a running transfer scan reads as scanning for transfers", () => {
+  expect(runningJobLabel({ kind: "transferScan", label: "Scan for transfers", done: 0, total: 310 })).toMatch(/^Scanning for transfers/);
+});

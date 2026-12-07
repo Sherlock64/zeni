@@ -10,8 +10,8 @@ window.scrollTo = () => {};
 
 const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
 const reachable: OllamaStatus = { reachable: true, version: "0.12.6", installed: [{ name: "phi4-mini", sizeBytes: 1 }], recommended: [] };
-const idle: JobStatus = { running: null, last: null };
-const started: JobStatus = { running: { kind: "categorizeNow", label: "Categorize now", done: 0, total: 42 }, last: null };
+const idle: JobStatus = { running: null, last: null, waiting: null };
+const started: JobStatus = { running: { kind: "categorizeNow", label: "Categorize now", done: 0, total: 42 }, last: null, waiting: null };
 
 beforeEach(() => backend.set("ollama_settings", settings).set("ollama_status", reachable).set("job_status", idle));
 const runningKind = () => (backend.get("job_status") as JobStatus).running?.kind;

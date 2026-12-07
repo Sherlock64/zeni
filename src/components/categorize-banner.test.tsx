@@ -11,6 +11,7 @@ import type { ModelBuild } from "@/types/bindings/ModelBuild";
 const running = (done: number, total = 42): JobStatus => ({
   running: { kind: "categorizeNow", label: "Categorize now", done, total },
   last: null,
+  waiting: null,
 });
 const finished = (outcome: Partial<JobOutcome> = {}): JobStatus => ({
   running: null,
@@ -22,6 +23,7 @@ const finished = (outcome: Partial<JobOutcome> = {}): JobStatus => ({
     summary: { categorized: 38, couldntCategorize: 3, notReached: 1 },
     ...outcome,
   },
+  waiting: null,
 });
 
 function Views() {
@@ -103,7 +105,7 @@ test("shows a running build with an animated bar and Cancel, then that it was bu
   expect(button("Cancel")).toBeTruthy();
   expect(status()).toBe("Building zeni-3…");
 
-  await poll(client, { running: null, last: { ...build, cancelled: false, error: null, summary: null } });
+  await poll(client, { running: null, last: { ...build, cancelled: false, error: null, summary: null }, waiting: null });
   expect(await screen.findByText("Built zeni-3.", visibleText)).toBeTruthy();
   expect(status()).toBe("Built zeni-3.");
   expect(button("Dismiss")).toBeTruthy();
@@ -242,7 +244,7 @@ test("leaves focus alone when it is elsewhere as the summary goes", async () => 
   document.body.append(elsewhere);
   elsewhere.focus();
 
-  await poll(client, { running: null, last: null });
+  await poll(client, { running: null, last: null, waiting: null });
   await waitFor(() => expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull());
   expect(document.activeElement).toBe(elsewhere);
   elsewhere.remove();
