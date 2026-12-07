@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings: the cards are grouped into Appearance, Data, AI, Security and System tabs, links to Ollama and Model builds open that setting, and the About card is now System (#326).
 - Transfers: after an import, a new row whose opposite sits in another of your accounts (same amount, same day or one day apart) is linked as a transfer and counted as one in spending; a built-in Account transfer category and a Link transfers automatically on import setting come with it (#298).
 
 ## 9.2.0

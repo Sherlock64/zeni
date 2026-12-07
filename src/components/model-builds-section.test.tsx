@@ -476,3 +476,17 @@ test("rechecks the window when another base model is picked in the Ollama card",
   fireEvent.keyDown(screen.getByRole("option", { name: "qwen2.5:3b" }), { key: "Enter" });
   expect(await screen.findByText(/uses 29 of 110 examples to fit Ollama's 16,384-token window/)).toBeTruthy();
 });
+
+test("puts the examples field, Save and Rebuild on the Model builds heading row", async () => {
+  backend.set("list_builds", [{ ...builds[0], outOfDate: true }, builds[1]]);
+  renderSection();
+  const field = await screen.findByLabelText("Examples per category");
+  const list = await screen.findByRole("list");
+  const rebuild = await screen.findByRole("button", { name: "Rebuild" });
+  let row: HTMLElement = screen.getByRole("heading", { name: "Model builds" });
+  while (!row.contains(rebuild)) row = row.parentElement!;
+  expect(row.contains(list)).toBe(false);
+  expect(row.contains(screen.getByRole("checkbox"))).toBe(false);
+  expect(row.contains(field)).toBe(true);
+  expect(row.contains(screen.getByRole("button", { name: "Save" }))).toBe(true);
+});

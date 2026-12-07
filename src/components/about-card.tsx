@@ -86,8 +86,8 @@ export function AboutCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 ref={aboutHeading} tabIndex={-1}>
-            About
+          <h2 ref={aboutHeading} id="setting-system" tabIndex={-1}>
+            System
           </h2>
         </CardTitle>
         <CardDescription>Version, update checks and storage details of this installation.</CardDescription>

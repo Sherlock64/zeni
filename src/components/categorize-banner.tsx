@@ -96,7 +96,7 @@ export function CategorizeBanner() {
             {oversized && (
               <p>
                 {oversized} is larger than Ollama's window: Rebuild it in{" "}
-                <a href="#/settings" className="underline underline-offset-4">
+                <a href="#/settings?tab=ai&setting=model-builds" className="underline underline-offset-4">
                   Settings
                 </a>
                 .

@@ -47,7 +47,7 @@ export function CategorizeActions() {
       ? (
           <>
             Pick a model in{" "}
-            <Link to="/settings" className={settingsLink}>
+            <Link to="/settings" search={{ tab: "ai", setting: "ollama" }} className={settingsLink}>
               Settings
             </Link>{" "}
             to categorize.
@@ -92,7 +92,7 @@ export function CategorizeActions() {
           {unreachable && (
             <>
               {" "}
-              <Link to="/settings" className={settingsLink}>
+              <Link to="/settings" search={{ tab: "ai", setting: "ollama" }} className={settingsLink}>
                 Set it up in Settings.
               </Link>
             </>

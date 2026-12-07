@@ -18,13 +18,13 @@ The package recommends `gnome-keyring`, which keeps Zeni unlocked between starts
 
 ## Update
 
-1. When a newer version is out, Zeni shows a banner "Zeni <version> is available". Click **Download Zeni <version>** to open its release page. You can also open **Settings > About** and click **Check now**.
+1. When a newer version is out, Zeni shows a banner "Zeni <version> is available". Click **Download Zeni <version>** to open its release page. You can also open **Settings > System** and click **Check now**.
 2. Download the new `.deb` and install it over the old one with the same `sudo apt install ./<file>.deb` command.
 3. Open Zeni. Zeni never installs updates by itself.
 
 Before it migrates your data to a newer version, Zeni writes a "Before update" backup to your backup folder. Zeni never deletes these backups. If the backup fails, Zeni stops and shows **Backup before update failed**. Click **Retry**, or **Continue without backup** and confirm.
 
-After an update, the **What's new in Zeni** dialog lists the changes once. To read it again, click **Release notes** in **Settings > About**.
+After an update, the **What's new in Zeni** dialog lists the changes once. To read it again, click **Release notes** in **Settings > System**.
 
 If you open data from a newer Zeni, Zeni shows **Data from a newer Zeni** and changes nothing. Install the newer version, or [restore a backup by hand](#restore-a-backup-by-hand).
 
@@ -32,7 +32,7 @@ If you open data from a newer Zeni, Zeni shows **Data from a newer Zeni** and ch
 
 The update check is on by default. Once a day Zeni asks GitHub for the latest release of Zeni. The request carries only the Zeni version in its user agent and sends no personal data. It is the only call Zeni makes outside your machine.
 
-To turn it off, switch off **Check for updates daily** in **Settings > About**. Zeni then sends nothing. **Check now** still makes one request when you click it. **Dismiss** on the banner hides it for that version until the next daily check.
+To turn it off, switch off **Check for updates daily** in **Settings > System**. Zeni then sends nothing. **Check now** still makes one request when you click it. **Dismiss** on the banner hides it for that version until the next daily check.
 
 ## Uninstall
 

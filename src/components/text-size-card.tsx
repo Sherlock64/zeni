@@ -13,7 +13,9 @@ export function TextSizeCard() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 id={`${id}-title`}>Text size</h2>
+          <h2 id="setting-text-size" tabIndex={-1}>
+            Text size
+          </h2>
         </CardTitle>
         <CardDescription id={`${id}-description`}>
           Saved on this computer. Shortcuts: Ctrl+= or Ctrl++ makes text bigger, Ctrl+- smaller, Ctrl+0 resets it to
@@ -22,7 +24,7 @@ export function TextSizeCard() {
       </CardHeader>
       <CardContent>
         <RadioGroup
-          aria-labelledby={`${id}-title`}
+          aria-labelledby="setting-text-size"
           aria-describedby={`${id}-description`}
           value={String(size)}
           onValueChange={(value) => setTextSize(Number(value) as TextSize)}

@@ -57,7 +57,9 @@ export function AppShell() {
   const previousPathname = useRef(shownPathname);
 
   useEffect(() => {
-    if (previousPathname.current) document.querySelector<HTMLElement>("main h1")?.focus();
+    if (previousPathname.current && !document.querySelector("main")?.contains(document.activeElement)) {
+      document.querySelector<HTMLElement>("main h1")?.focus();
+    }
     previousPathname.current = shownPathname;
   }, [shownPathname]);
 

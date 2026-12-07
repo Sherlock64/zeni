@@ -5,7 +5,7 @@ import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 
-vi.mock("@/components/auto-categorize-switch", () => ({ AutoCategorizeSwitch: () => null }));
+vi.mock("@/components/auto-categorize-switch", () => ({ AutoCategorizeSwitch: () => <span>auto-categorize switch</span> }));
 vi.mock("@/components/model-builds-section", () => ({ ModelBuildsSection: () => null }));
 
 const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
@@ -330,4 +330,29 @@ test.each([
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText(title)).toBeTruthy();
   expect(within(alert).getByText("not running in Tauri")).toBeTruthy();
+});
+
+function groupOf(element: HTMLElement, other: HTMLElement) {
+  let group = element;
+  while (!group.contains(other)) group = group.parentElement!;
+  return group;
+}
+
+test("groups the port and status apart from the base model and switch, both above the recommended models", async () => {
+  renderCard();
+  const status = await screen.findByText("Ollama 0.12.6 is running.");
+  const port = screen.getByLabelText("Port");
+  const checkAgain = screen.getByRole("button", { name: "Check again" });
+  const model = screen.getByRole("combobox", { name: "Base model" });
+  const autoSwitch = screen.getByText("auto-categorize switch");
+  const left = groupOf(port, checkAgain);
+  const right = groupOf(model, autoSwitch);
+  expect(left.contains(status)).toBe(true);
+  expect(left.contains(screen.getByRole("button", { name: "Save" }))).toBe(true);
+  expect(left.contains(model)).toBe(false);
+  expect(right.contains(port)).toBe(false);
+  const recommendedModels = screen.getByRole("region", { name: "Recommended models" });
+  expect(right.contains(recommendedModels)).toBe(false);
+  expect(left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(right.compareDocumentPosition(recommendedModels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

@@ -1,5 +1,6 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { settingsSearch } from "@/lib/settings-tabs";
 import { AccountsPage } from "@/pages/accounts";
 import { CategoriesPage } from "@/pages/categories";
 import { NicknamesPage } from "@/pages/nicknames";
@@ -51,6 +52,7 @@ const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
   component: SettingsPage,
+  validateSearch: settingsSearch,
 });
 
 export const routeTree = rootRoute.addChildren([

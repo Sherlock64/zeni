@@ -53,7 +53,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `pages/nicknames.tsx` is the Nicknames page
 - `components/rename-dialog.tsx` (right-click Rename it on Transactions) and the Nicknames card in Settings use `components/nickname-rule-fields.tsx`
 - `pages/categories.tsx` (list, drag reorder with `category-form.tsx`, `category-delete-dialog.tsx`), `pages/review.tsx` (with `components/review-group-section.tsx` and `review-row.tsx`), `components/categorize-dialog.tsx` and `category-select.tsx` (set a category and note), `categorize-actions.tsx` and `categorize-banner.tsx` (Categorize now, Recategorize all, job banner on Transactions), `ollama-card.tsx` (Settings; with `model-builds-section.tsx` and `auto-categorize-switch.tsx`), `hooks/use-job-status.ts` (polls `job_status`), `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
-- `pages/startup-problem.tsx` (backup failed, newer data; `hooks/use-startup-status.ts`), `components/update-banner.tsx` (`hooks/use-update-status.ts`), `components/about-card.tsx` (Settings > About: version, update check) and `release-notes-dialog.tsx`
+- `pages/startup-problem.tsx` (backup failed, newer data; `hooks/use-startup-status.ts`), `components/update-banner.tsx` (`hooks/use-update-status.ts`), `components/about-card.tsx` (Settings > System: version, update check) and `release-notes-dialog.tsx`
 - `lib/money.ts` formats integer cents
 
 ### Everything else
