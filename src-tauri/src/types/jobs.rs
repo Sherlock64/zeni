@@ -70,6 +70,7 @@ pub struct JobSlot {
     pub handle: Option<tauri::async_runtime::JoinHandle<()>>,
     pub last: Option<JobOutcome>,
     pub waiting: Option<JobKind>,
+    pub wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
 #[derive(Clone)]

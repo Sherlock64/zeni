@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use crate::types::{AppError, JobCtx, JobKind, JobOutcome, JobSlot, JobStatus, Jobs, RunningJob};
 
@@ -34,6 +34,15 @@ where
             running.label
         )));
     }
+    launch(&mut guard, jobs, kind, label, work);
+    Ok(snapshot(&guard))
+}
+
+fn launch<F, Fut>(guard: &mut JobSlot, jobs: &Jobs, kind: JobKind, label: String, work: F)
+where
+    F: FnOnce(JobCtx) -> Fut,
+    Fut: Future<Output = JobOutcome> + Send + 'static,
+{
     let cancel = Arc::new(watch::Sender::new(false));
     guard.cancel = cancel.clone();
     guard.running = Some(RunningJob {
@@ -59,8 +68,10 @@ where
         slot.running = None;
         slot.handle = None;
         slot.last = Some(outcome);
+        if let Some(wake) = &slot.wake {
+            wake.notify_one();
+        }
     }));
-    Ok(snapshot(&guard))
 }
 
 pub fn start_when_free<F, Fut>(
@@ -73,7 +84,36 @@ where
     F: FnOnce(JobCtx) -> Fut + Send + 'static,
     Fut: Future<Output = JobOutcome> + Send + 'static,
 {
-    todo!()
+    let mut guard = slot(jobs);
+    if guard.waiting.is_some() {
+        return Err(AppError::Busy(
+            "Another job is waiting its turn. Try again later.".into(),
+        ));
+    }
+    if guard.running.is_none() {
+        launch(&mut guard, jobs, kind, label, work);
+        return Ok(snapshot(&guard));
+    }
+    let wake = Arc::new(Notify::new());
+    guard.waiting = Some(kind);
+    guard.wake = Some(wake.clone());
+    let queued = jobs.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            wake.notified().await;
+            let mut guard = slot(&queued);
+            if !guard.wake.as_ref().is_some_and(|w| Arc::ptr_eq(w, &wake)) {
+                return;
+            }
+            if guard.running.is_none() {
+                guard.waiting = None;
+                guard.wake = None;
+                launch(&mut guard, &queued, kind, label, work);
+                return;
+            }
+        }
+    });
+    Ok(snapshot(&guard))
 }
 
 impl JobCtx {
@@ -134,6 +174,10 @@ pub async fn stop_and_wait(jobs: &Jobs) {
     let handle = {
         let mut slot = slot(jobs);
         slot.cancel.send_replace(true);
+        slot.waiting = None;
+        if let Some(wake) = slot.wake.take() {
+            wake.notify_one();
+        }
         slot.handle.take()
     };
     if let Some(handle) = handle {

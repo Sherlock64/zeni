@@ -1,0 +1,42 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) FILTER (WHERE status = 'suggested') AS \"suggested!: u32\",\n             COUNT(*) FILTER (WHERE status = 'linked') AS \"linked!: u32\",\n             COUNT(*) FILTER (WHERE status = 'unlinked') AS \"unlinked!: u32\",\n             COUNT(*) FILTER (WHERE status = 'dismissed') AS \"dismissed!: u32\"\n           FROM transfer_links",
+  "describe": {
+    "columns": [
+      {
+        "name": "suggested!: u32",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "linked!: u32",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "unlinked!: u32",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "dismissed!: u32",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "462befae246894f9ec0df93cbb4c508eb1caf8ee76d64c361d8814b1de87b8ef"
+}

@@ -10,17 +10,18 @@ use crate::types::{
     CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow,
     DeleteAccountRequest, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
     DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
-    JobStatus, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname,
-    NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
-    ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
+    JobStatus, ListTransferLinksRequest, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory,
+    Nickname, NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes,
+    ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
     RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
     SecurityStatus, SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
     SetBaseModelRequest, SetExamplesPerCategoryRequest, SetOllamaPortRequest,
     SetTransactionCategoryRequest, SetTransactionsCategoryRequest, SetUpdateChecksRequest,
     SetupRequest, SetupResponse, SpendingQuery, SpendingSummary, StartCategorizeRequest,
     StartModelDownloadRequest, Startup, StartupStatus, TransactionPage, TransactionQuery,
-    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest,
-    UpdateCsvLayoutRequest, UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
+    TransferLinkList, TransferLinkRequest, TransferScan, TransferSettings, UnlockRequest,
+    UpdateAccountRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
+    UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
     accounts, backup, builds, categories, categorize, csv_layouts, db, imports, jobs, nicknames,
@@ -390,6 +391,35 @@ pub async fn set_transfer_settings(
     request: TransferSettings,
 ) -> Result<TransferSettings, AppError> {
     transfers::set_settings(&state, request).await
+}
+
+#[tauri::command]
+pub async fn start_transfer_scan(state: State<'_, AppState>) -> Result<TransferScan, AppError> {
+    transfers::start_scan(&state).await
+}
+
+#[tauri::command]
+pub async fn list_transfer_links(
+    state: State<'_, AppState>,
+    request: ListTransferLinksRequest,
+) -> Result<TransferLinkList, AppError> {
+    transfers::list(&state, request).await
+}
+
+#[tauri::command]
+pub async fn link_transfer(
+    state: State<'_, AppState>,
+    request: TransferLinkRequest,
+) -> Result<(), AppError> {
+    transfers::link(&state, request).await
+}
+
+#[tauri::command]
+pub async fn unlink_transfer(
+    state: State<'_, AppState>,
+    request: TransferLinkRequest,
+) -> Result<(), AppError> {
+    transfers::unlink(&state, request).await
 }
 
 #[tauri::command]

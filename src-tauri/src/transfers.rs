@@ -4,13 +4,17 @@ use chrono::NaiveDate;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, JobCtx, LedgerFilter, LedgerOrder, LinkStatus, ListTransferLinksRequest,
-    TransferLink, TransferLinkList, TransferLinkRequest, TransferPair, TransferPlan, TransferRow,
-    TransferScan, TransferSettings,
+    AppError, AppState, JobCtx, JobKind, JobOutcome, LedgerFilter, LedgerOrder, LedgerPage,
+    LinkStatus, ListTransferLinksRequest, TransferCounts, TransferLink, TransferLinkList,
+    TransferLinkRequest, TransferPair, TransferPlan, TransferRow, TransferScan, TransferSettings,
 };
-use crate::{db, ledger, security};
+use crate::{db, jobs, ledger, security};
 
 const AUTO_LINK_KEY: &str = "transfer_auto_link";
+const SCAN_DONE_KEY: &str = "transfer_scan_done";
+const SCAN_BATCH: usize = 500;
+const SCAN_LABEL: &str = "Transfer scan";
+const PAGE_SIZES: [u32; 3] = [25, 50, 100];
 
 fn days_apart(a: &str, b: &str) -> Option<i64> {
     let parse = |date: &str| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
@@ -116,7 +120,10 @@ pub(crate) async fn match_import(
         .into_iter()
         .map(|row| row.transaction.id)
         .collect();
-    let rows = ledger::transfer_pool(conn, import_id).await?;
+    let (Some(&first), Some(&last)) = (new_ids.first(), new_ids.last()) else {
+        return Ok(());
+    };
+    let rows = ledger::transfer_pool(conn, first, last).await?;
     let existing = all_links(conn).await?;
     let plan = plan(&new_ids, &rows, &existing, auto_link);
     for pair in plan.suggest {
@@ -169,26 +176,174 @@ pub(crate) async fn link_pair(
 }
 
 pub async fn start_scan(state: &AppState) -> Result<TransferScan, AppError> {
-    todo!()
+    let pool = security::pool(state)?;
+    if db::meta(&pool, SCAN_DONE_KEY).await?.is_some() {
+        return Ok(TransferScan { finished: true });
+    }
+    let status = jobs::status(&state.jobs);
+    let queued = status.waiting == Some(JobKind::TransferScan)
+        || status
+            .running
+            .is_some_and(|running| running.kind == JobKind::TransferScan);
+    if !queued {
+        jobs::start_when_free(
+            &state.jobs,
+            JobKind::TransferScan,
+            SCAN_LABEL.into(),
+            move |ctx| async move {
+                let error = scan(&pool, &ctx).await.err();
+                JobOutcome {
+                    kind: JobKind::TransferScan,
+                    label: SCAN_LABEL.into(),
+                    cancelled: ctx.cancelled(),
+                    error: error.map(|error| error.to_string()),
+                    summary: None,
+                }
+            },
+        )?;
+    }
+    Ok(TransferScan { finished: false })
 }
 
 async fn scan(pool: &SqlitePool, ctx: &JobCtx) -> Result<(), AppError> {
-    todo!()
+    let ids: Vec<i64> = ledger::rows(
+        &mut *pool.acquire().await?,
+        &LedgerFilter::default(),
+        LedgerOrder::Id,
+        None,
+    )
+    .await?
+    .into_iter()
+    .map(|row| row.transaction.id)
+    .collect();
+    let total = ids.len() as u64;
+    let mut done = 0;
+    ctx.progress(done, total);
+    for batch in ids.chunks(SCAN_BATCH) {
+        if ctx.cancelled() {
+            return Ok(());
+        }
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let rows = ledger::transfer_pool(&mut tx, batch[0], batch[batch.len() - 1]).await?;
+        let existing = all_links(&mut tx).await?;
+        for pair in plan(batch, &rows, &existing, false).suggest {
+            insert(&mut tx, pair, LinkStatus::Suggested).await?;
+        }
+        tx.commit().await?;
+        done += batch.len() as u64;
+        ctx.progress(done, total);
+    }
+    if !ctx.cancelled() {
+        db::set_meta(pool, SCAN_DONE_KEY, "1").await?;
+    }
+    Ok(())
 }
 
 pub async fn list(
     state: &AppState,
     request: ListTransferLinksRequest,
 ) -> Result<TransferLinkList, AppError> {
-    todo!()
+    if !PAGE_SIZES.contains(&request.page_size) {
+        return Err(AppError::Validation(
+            "page size must be 25, 50 or 100".into(),
+        ));
+    }
+    let mut tx = security::pool(state)?.begin().await?;
+    let page = LedgerPage {
+        number: request.page,
+        size: request.page_size,
+    };
+    let rows = ledger::transfer_links(&mut tx, request.status, page).await?;
+    let counts = sqlx::query_as!(
+        TransferCounts,
+        r#"SELECT COUNT(*) FILTER (WHERE status = 'suggested') AS "suggested!: u32",
+             COUNT(*) FILTER (WHERE status = 'linked') AS "linked!: u32",
+             COUNT(*) FILTER (WHERE status = 'unlinked') AS "unlinked!: u32",
+             COUNT(*) FILTER (WHERE status = 'dismissed') AS "dismissed!: u32"
+           FROM transfer_links"#
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let total = match request.status {
+        LinkStatus::Suggested => counts.suggested,
+        LinkStatus::Linked => counts.linked,
+        LinkStatus::Unlinked => counts.unlinked,
+        LinkStatus::Dismissed => counts.dismissed,
+    };
+    Ok(TransferLinkList {
+        rows,
+        total,
+        counts,
+    })
+}
+
+async fn find(conn: &mut SqliteConnection, id: i64) -> Result<TransferLink, AppError> {
+    let row = sqlx::query!(
+        r#"SELECT outflow_id, inflow_id, status AS "status: LinkStatus"
+           FROM transfer_links WHERE id = ?"#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(|| AppError::Validation("That pair no longer exists.".into()))?;
+    Ok(TransferLink {
+        pair: TransferPair {
+            outflow_id: row.outflow_id,
+            inflow_id: row.inflow_id,
+        },
+        status: row.status,
+    })
 }
 
 pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
-    todo!()
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let TransferLink { pair, status } = find(&mut tx, request.id).await?;
+    if !matches!(status, LinkStatus::Suggested | LinkStatus::Unlinked) {
+        return Err(AppError::Validation("That pair can't be linked.".into()));
+    }
+    let taken = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM transfer_links WHERE status = 'linked'
+             AND (outflow_id IN (?1, ?2) OR inflow_id IN (?1, ?2))) AS "taken!: bool""#,
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken {
+        return Err(AppError::Validation(
+            "One of these rows is already linked.".into(),
+        ));
+    }
+    link_pair(&mut tx, pair).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
-    todo!()
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let TransferLink { pair, status } = find(&mut tx, request.id).await?;
+    if !matches!(status, LinkStatus::Suggested | LinkStatus::Linked) {
+        return Err(AppError::Validation("That pair can't be unlinked.".into()));
+    }
+    sqlx::query!(
+        "UPDATE transfer_links SET status = 'unlinked', updated_at = CURRENT_TIMESTAMP \
+         WHERE id = ?",
+        request.id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE transfer_links SET status = 'suggested', updated_at = CURRENT_TIMESTAMP \
+         WHERE status = 'dismissed' AND (outflow_id = ?1 OR inflow_id = ?2) \
+         AND NOT EXISTS (SELECT 1 FROM transfer_links l WHERE l.status = 'linked' \
+         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id))",
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -825,7 +980,7 @@ mod tests {
         let out = f.deposit(1, "2026-10-03", -50_000);
         let savings = f.deposit(2, "2026-10-03", 50_000);
         f.deposit(brokerage, "2026-10-04", 50_000);
-        f.deposit(brokerage, "2026-10-04", -50_000);
+        f.deposit(1, "2026-10-04", -50_000);
         jobs::start(
             &f.state.jobs,
             JobKind::Build,

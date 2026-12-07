@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT outflow_id, inflow_id, status AS \"status: LinkStatus\"\n           FROM transfer_links WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "outflow_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transfer_links",
+            "name": "outflow_id"
+          }
+        }
+      },
+      {
+        "name": "inflow_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transfer_links",
+            "name": "inflow_id"
+          }
+        }
+      },
+      {
+        "name": "status: LinkStatus",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transfer_links",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f1c82eeb9224246e5b9486fdbd5ef250a4de52b47a63de7f5c68bb9625272061"
+}
