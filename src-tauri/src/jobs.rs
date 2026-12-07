@@ -13,6 +13,7 @@ fn snapshot(slot: &JobSlot) -> JobStatus {
     JobStatus {
         running: slot.running.clone(),
         last: slot.last.clone(),
+        waiting: slot.waiting,
     }
 }
 
@@ -60,6 +61,19 @@ where
         slot.last = Some(outcome);
     }));
     Ok(snapshot(&guard))
+}
+
+pub fn start_when_free<F, Fut>(
+    jobs: &Jobs,
+    kind: JobKind,
+    label: String,
+    work: F,
+) -> Result<JobStatus, AppError>
+where
+    F: FnOnce(JobCtx) -> Fut + Send + 'static,
+    Fut: Future<Output = JobOutcome> + Send + 'static,
+{
+    todo!()
 }
 
 impl JobCtx {
@@ -282,6 +296,79 @@ mod tests {
             last.error.as_deref(),
             Some("Download qwen2.5:3b stopped unexpectedly.")
         );
+    }
+
+    fn start_scan_when_free(jobs: &Jobs, called: &Arc<AtomicBool>) -> JobStatus {
+        let flag = called.clone();
+        start_when_free(
+            jobs,
+            JobKind::TransferScan,
+            "Transfer scan".into(),
+            move |ctx| {
+                flag.store(true, Ordering::Relaxed);
+                async move {
+                    ctx.progress(1, 1);
+                    outcome(JobKind::TransferScan, "Transfer scan", false)
+                }
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_waiting_job_starts_when_the_slot_frees() {
+        let jobs = Jobs::default();
+        start_until_cancelled(&jobs, JobKind::CategorizeNow, "Categorize now");
+        let called = Arc::new(AtomicBool::new(false));
+
+        let queued = start_scan_when_free(&jobs, &called);
+        assert_eq!(queued.waiting, Some(JobKind::TransferScan));
+        assert_eq!(queued.running.unwrap().kind, JobKind::CategorizeNow);
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!called.load(Ordering::Relaxed));
+        assert_eq!(status(&jobs).waiting, Some(JobKind::TransferScan));
+
+        cancel(&jobs);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let current = status(&jobs);
+            let scan_done = current
+                .last
+                .as_ref()
+                .is_some_and(|last| last.kind == JobKind::TransferScan);
+            if current.running.is_none() && scan_done {
+                assert!(current.waiting.is_none());
+                assert!(!current.last.unwrap().cancelled);
+                break;
+            }
+            assert!(Instant::now() < deadline, "the waiting job never ran");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(called.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn stop_and_wait_drops_a_waiting_job() {
+        let jobs = Jobs::default();
+        start_until_cancelled(&jobs, JobKind::Build, "Build zeni-1");
+        let called = Arc::new(AtomicBool::new(false));
+        start_scan_when_free(&jobs, &called);
+
+        tauri::async_runtime::block_on(stop_and_wait(&jobs));
+        std::thread::sleep(Duration::from_millis(50));
+
+        let after = status(&jobs);
+        assert!(after.waiting.is_none());
+        assert!(after.running.is_none());
+        assert_eq!(after.last.unwrap().kind, JobKind::Build);
+        assert!(!called.load(Ordering::Relaxed));
+
+        start(&jobs, JobKind::Build, "Build zeni-2".into(), |_| async {
+            outcome(JobKind::Build, "Build zeni-2", false)
+        })
+        .unwrap();
+        assert_eq!(wait_until_idle(&jobs).last.unwrap().label, "Build zeni-2");
+        assert!(!called.load(Ordering::Relaxed));
     }
 
     #[test]

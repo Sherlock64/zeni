@@ -19,3 +19,21 @@ export type FakeBackend = {
   hold(command: string): () => void;
   get(command: string): unknown;
 };
+
+export type FakeTransferStatus = "suggested" | "linked" | "unlinked" | "dismissed";
+
+export type FakeTransferSide = { accountName: string; postedDate: string; description: string };
+
+export type FakeTransfer = {
+  id: number;
+  status: FakeTransferStatus;
+  outflowId: number;
+  inflowId: number;
+  amountCents: number;
+  from: FakeTransferSide;
+  to: FakeTransferSide;
+};
+
+export type FakeTransferListRequest = { status: FakeTransferStatus; page: number; pageSize: number };
+
+export type FakeTransferIdRequest = { id: number };

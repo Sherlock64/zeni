@@ -59,7 +59,7 @@ import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameReque
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
 import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
-import type { FakeBackend, FakeHandler } from "@/types/command";
+import type { FakeBackend, FakeHandler, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferStatus } from "@/types/command";
 
 export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
@@ -101,6 +101,16 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
     state.review_groups = groups.filter((g) => g.rows.length > 0);
     state.unreviewed_count = groups.reduce((sum, g) => sum + g.rows.length, 0);
+  };
+  const transfers = () => get<FakeTransfer[]>("list_transfer_links");
+  const sharesRow = (a: FakeTransfer, b: FakeTransfer) => a.id !== b.id && (a.outflowId === b.outflowId || a.inflowId === b.inflowId);
+  const setStatuses = (status: (pair: FakeTransfer) => FakeTransferStatus) => {
+    state.list_transfer_links = transfers().map((pair) => ({ ...pair, status: status(pair) }));
+  };
+  const transferWith = (id: number, from: FakeTransferStatus[]) => {
+    const pair = transfers().find((p) => p.id === id);
+    if (!pair || !from.includes(pair.status)) throw { kind: "Validation", message: "That pair can't be changed." };
+    return pair;
   };
   let pendingHeaders: string[] = [];
   let needsAccount = false;
@@ -234,6 +244,31 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return null;
     },
     set_transfer_settings: (request: TransferSettings) => (state.transfer_settings = request),
+    list_transfer_links: ({ status, page, pageSize }: FakeTransferListRequest) => {
+      const matches = transfers()
+        .filter((p) => p.status === status)
+        .sort((a, b) => b.from.postedDate.localeCompare(a.from.postedDate) || b.id - a.id);
+      const count = (of: FakeTransferStatus) => transfers().filter((p) => p.status === of).length;
+      return {
+        rows: matches.slice(page * pageSize, (page + 1) * pageSize).map(({ id, amountCents, from, to }) => ({ id, amountCents, from, to })),
+        total: matches.length,
+        counts: { suggested: count("suggested"), linked: count("linked"), unlinked: count("unlinked"), dismissed: count("dismissed") },
+      };
+    },
+    link_transfer: ({ id }: FakeTransferIdRequest) => {
+      const pair = transferWith(id, ["suggested", "unlinked"]);
+      if (transfers().some((p) => p.status === "linked" && sharesRow(p, pair)))
+        throw { kind: "Validation", message: "One of these rows is already linked." };
+      setStatuses((p) => (p.id === id ? "linked" : p.status === "suggested" && sharesRow(p, pair) ? "dismissed" : p.status));
+      return null;
+    },
+    unlink_transfer: ({ id }: FakeTransferIdRequest) => {
+      const pair = transferWith(id, ["suggested", "linked"]);
+      setStatuses((p) => (p.id === id ? "unlinked" : p.status));
+      const linked = transfers().filter((p) => p.status === "linked");
+      setStatuses((p) => (p.status === "dismissed" && sharesRow(p, pair) && !linked.some((l) => sharesRow(l, p)) ? "suggested" : p.status));
+      return null;
+    },
     set_nickname_stale_days: (request: NicknameSettings) => (state.nickname_settings = request),
 
     update_csv_layout: (request: UpdateCsvLayoutRequest) => {

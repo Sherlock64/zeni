@@ -151,3 +151,8 @@ test("a linked row's dialog says its category can't change and has nothing to sa
   expect(setCategory).not.toHaveBeenCalled();
   expect(saved()).toEqual(linked);
 });
+
+test("a linked row's dialog links to the Transfers page", () => {
+  const { dialog } = renderDialog({ ...row, setBy: "transfer", linkedAccount: "Savings" });
+  expect(within(dialog).getByRole("link", { name: /Transfers/ }).getAttribute("href")).toBe("#/transfers");
+});

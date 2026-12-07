@@ -260,6 +260,21 @@ test.each([
   expect(status()).toBe("");
 });
 
+const scan = { kind: "transferScan", label: "Scan for transfers" } as const;
+
+test.each([
+  ["running", { running: { ...scan, done: 500, total: 900 }, last: null, waiting: null }],
+  ["finished", { running: null, last: { ...scan, cancelled: false, error: null, summary: null }, waiting: null }],
+])("shows nothing for a %s transfer scan", async (_, job) => {
+  backend.set("job_status", job);
+  renderBanner();
+
+  await settle();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(status()).toBe("");
+});
+
 test.each([
   ["checking the job", () => backend.fail("job_status", { kind: "NotFound", message: "Broke." }), null, "Couldn't check the running job"],
   [
