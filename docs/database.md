@@ -68,6 +68,7 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
 Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#transfers-between-your-accounts).
 
 - `transfer_links`: `outflow_id` (the negative row) and `inflow_id`, both `raw_transactions` with `ON DELETE CASCADE`, so a revert or an account delete removes its links. `status` is `suggested`, `linked`, `unlinked` or `dismissed` (a `CHECK`); `created_at` and `updated_at`. `UNIQUE (outflow_id, inflow_id)`: one row per pair, whatever its status. `outflow_id` and `inflow_id` can't be equal.
+- `raw_transactions_amount` on `raw_transactions (amount_cents, posted_date)` (`0009_transfer_amount_index.sql`) serves the matching lookup (`ledger::transfer_pool`), used by the import and the one-time scan.
 - A raw row is in at most one `linked` pair: partial unique indexes on `outflow_id` and on `inflow_id` where `status = 'linked'`.
 - Statuses: **suggested** (found, not acted on), **linked** (a transfer, from import or by you), **unlinked** (you said it isn't one), **dismissed** (a suggestion whose row is linked to another row).
 - The import writes only `linked`, `suggested` and `dismissed`, and never changes a pair that already exists. `unlinked` is written only by the user.

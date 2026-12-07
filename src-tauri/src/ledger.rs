@@ -220,7 +220,8 @@ pub async fn transfer_pool(
 ) -> Result<Vec<TransferRow>, AppError> {
     Ok(sqlx::query_as!(
         TransferRow,
-        r#"SELECT DISTINCT r.id, r.account_id, r.posted_date, r.amount_cents AS "amount: Cents"
+        r#"SELECT DISTINCT r.id AS "id!", r.account_id AS "account_id!", r.posted_date AS "posted_date!",
+             r.amount_cents AS "amount!: Cents"
            FROM raw_transactions n
            JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
              AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
@@ -397,6 +398,24 @@ mod tests {
     use sqlx::pool::PoolConnection;
 
     use crate::types::{AccountKind, CategoryKind, Cents, SetBy};
+
+    #[test]
+    fn transfer_matching_looks_amounts_up_by_index() {
+        let f = TestDb::new("transfer-amount-index");
+        let plan: Vec<(i64, i64, i64, String)> = run(sqlx::query_as(
+            "EXPLAIN QUERY PLAN SELECT r.id FROM raw_transactions n JOIN raw_transactions r
+             ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
+             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
+             WHERE n.id BETWEEN 1 AND 500",
+        )
+        .fetch_all(&f.pool()))
+        .unwrap();
+        assert!(
+            plan.iter()
+                .any(|step| step.3.contains("raw_transactions_amount")),
+            "{plan:?}"
+        );
+    }
 
     fn fixture(name: &str) -> TestDb {
         let f = TestDb::new(name);
