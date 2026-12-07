@@ -29,6 +29,10 @@ import type { ModelBuild } from "@/types/bindings/ModelBuild";
 import type { NewCategory } from "@/types/bindings/NewCategory";
 import type { Nickname } from "@/types/bindings/Nickname";
 import type { TransferSettings } from "@/types/bindings/TransferSettings";
+import type { ListTransferLinksRequest } from "@/types/bindings/ListTransferLinksRequest";
+import type { TransferLinkList } from "@/types/bindings/TransferLinkList";
+import type { TransferLinkRequest } from "@/types/bindings/TransferLinkRequest";
+import type { TransferScan } from "@/types/bindings/TransferScan";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
 import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
@@ -158,6 +162,11 @@ export const deleteNicknameRule = (request: DeleteNicknameRuleRequest) =>
 export const transferSettings = () => call<TransferSettings>("transfer_settings");
 export const setTransferSettings = (request: TransferSettings) =>
   call<TransferSettings>("set_transfer_settings", { request });
+export const startTransferScan = () => call<TransferScan>("start_transfer_scan");
+export const listTransferLinks = (request: ListTransferLinksRequest) =>
+  call<TransferLinkList>("list_transfer_links", { request });
+export const linkTransfer = (request: TransferLinkRequest) => call<null>("link_transfer", { request });
+export const unlinkTransfer = (request: TransferLinkRequest) => call<null>("unlink_transfer", { request });
 export const nicknameSettings = () => call<NicknameSettings>("nickname_settings");
 export const setNicknameStaleDays = (request: NicknameSettings) =>
   call<NicknameSettings>("set_nickname_stale_days", { request });

@@ -29,12 +29,12 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
 - `overlay.rs` (set a row's category and note, or many rows' category with `set_many`; reads the `effective_categories` view)
 - `ollama.rs` (`OllamaClient` port; client for Ollama on `127.0.0.1` only; settings, status, download)
-- `jobs.rs` (the single Ollama job slot polled through `job_status`; a cancel signal stops the in-flight Ollama request at once; restore awaits it)
+- `jobs.rs` (the single job slot polled through `job_status`, shared by Ollama jobs and the transfer scan; `start_when_free` queues one job as `waiting` until the slot frees; a cancel signal stops the in-flight Ollama request at once; restore awaits it and drops a waiting job)
 - `categorize.rs` (`Categorizer` trait, categorize run, `after_import`; guarded model write)
 - `review.rs` (unreviewed model groups)
 - `builds.rs` (model builds, trimmed to the Ollama context window)
 - `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
-- `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting)
+- `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting; the Transfers page's scan job (`start_transfer_scan`, batches of 500, sets `transfer_scan_done`), the paged list and link/unlink)
 - `import_acceptance_tests.rs` (V3 acceptance tests over the fixtures)
 - `version.rs` (`APP_VERSION`, semver parse)
 - `startup.rs` (runs before the UI, holds the continue-startup logic the commands call: compares last run version with the app version, takes the `pre-update` backup, then migrates; blocks on a failed backup or newer data)
@@ -48,6 +48,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `components/import-controls.tsx` holds import, import history and revert on the Transactions page and opens `import-dialog.tsx` (picks the account; asked for when a CSV or an unmatched OFX/QFX needs one), `csv-mapping-dialog.tsx` (built on `csv-mapping-form.tsx`) or `duplicate-review-dialog.tsx`; an unmatched OFX/QFX file opens `account-dialog.tsx` prefilled with its account number
 - `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
 - `components/transfers-card.tsx` is the Transfers card in Settings (the automatic-linking switch)
+- `pages/transfers.tsx` is the Transfers page: tabs for Suggested, Linked, Unlinked and Dismissed, Link and Unlink buttons, and the scan's progress or waiting state from `hooks/use-job-status.ts`; Suggested loads more as you scroll, the other tabs page
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page

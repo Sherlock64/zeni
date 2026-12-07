@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useRouterState } from "@tanstack/react-router";
-import { LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
+import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { CategorizeBanner } from "@/components/categorize-banner";
 import { CommandErrorAlert } from "@/components/command-error-alert";
@@ -37,6 +37,7 @@ import zeniIcon from "../../src-tauri/icons/zeni-icon.svg?no-inline";
 const navItems = [
   { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
   { to: "/review", label: "Review", icon: ListChecksIcon },
+  { to: "/transfers", label: "Transfers", icon: ArrowLeftRightIcon },
   { to: "/nicknames", label: "Nicknames", icon: TagIcon },
   { to: "/categories", label: "Categories", icon: ShapesIcon },
   { to: "/accounts", label: "Accounts", icon: LandmarkIcon },

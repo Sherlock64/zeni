@@ -56,6 +56,14 @@ test("the sidebar's Settings link opens Appearance", async () => {
   await waitFor(() => expect(selectedTab()).toBe("Appearance"));
 });
 
+test("opens Transfers from the sidebar", async () => {
+  renderApp();
+  const nav = within(await screen.findByRole("navigation", { name: "Main" }));
+  fireEvent.click(nav.getByRole("link", { name: "Transfers" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Transfers" })).toBeTruthy();
+  expect(nav.getByRole("link", { name: "Transfers" }).getAttribute("aria-current")).toBe("page");
+});
+
 test("lists the pages in order and opens Nicknames", async () => {
   renderApp();
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
@@ -64,6 +72,7 @@ test("lists the pages in order and opens Nicknames", async () => {
   expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Transactions",
     "Review",
+    "Transfers",
     "Nicknames",
     "Categories",
     "Accounts",

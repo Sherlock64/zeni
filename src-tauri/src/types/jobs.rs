@@ -10,6 +10,7 @@ pub enum JobKind {
     AfterImport,
     Download,
     Build,
+    TransferScan,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -55,6 +56,8 @@ pub struct JobStatus {
     pub running: Option<RunningJob>,
     /// The last finished job, until `clear_job_outcome`.
     pub last: Option<JobOutcome>,
+    /// A job queued by `start_when_free`, until it gets the slot.
+    pub waiting: Option<JobKind>,
 }
 
 #[derive(Clone, Default)]
@@ -66,6 +69,8 @@ pub struct JobSlot {
     pub cancel: std::sync::Arc<tokio::sync::watch::Sender<bool>>,
     pub handle: Option<tauri::async_runtime::JoinHandle<()>>,
     pub last: Option<JobOutcome>,
+    pub waiting: Option<JobKind>,
+    pub wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
 #[derive(Clone)]

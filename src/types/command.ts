@@ -1,4 +1,8 @@
 import type { AppError } from "@/types/bindings/AppError";
+import type { LinkStatus } from "@/types/bindings/LinkStatus";
+import type { ListTransferLinksRequest } from "@/types/bindings/ListTransferLinksRequest";
+import type { TransferLinkRequest } from "@/types/bindings/TransferLinkRequest";
+import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
 
 export type CommandError = AppError | { kind: "Invoke"; message: string };
 
@@ -19,3 +23,11 @@ export type FakeBackend = {
   hold(command: string): () => void;
   get(command: string): unknown;
 };
+
+export type FakeTransferStatus = LinkStatus;
+
+export type FakeTransfer = TransferLinkRow & { status: LinkStatus; outflowId: number; inflowId: number };
+
+export type FakeTransferListRequest = ListTransferLinksRequest;
+
+export type FakeTransferIdRequest = TransferLinkRequest;

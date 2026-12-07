@@ -73,4 +73,5 @@ Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#trans
 - The import writes only `linked`, `suggested` and `dismissed`, and never changes a pair that already exists. `unlinked` is written only by the user.
 - The matching plan is the pure `transfers::plan`; `transfers::link_pair` is the one place that links a pair, and it dismisses every suggested pair sharing one of its rows.
 - `app_meta.transfer_auto_link`: `0` off, `1` on; absent means on. When off, the import saves every candidate as suggested and links nothing.
+- `app_meta.transfer_scan_done`: `1` once the Transfers page scan has checked every row; absent means not yet. Written after the last batch only, so a cancelled scan runs again.
 - Raw rows are never changed; a restore brings the links back with the database.

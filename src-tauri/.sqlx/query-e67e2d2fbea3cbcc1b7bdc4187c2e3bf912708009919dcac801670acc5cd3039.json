@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM transfer_links WHERE status = 'linked'\n             AND (outflow_id IN (?1, ?2) OR inflow_id IN (?1, ?2))) AS \"taken!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "taken!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e67e2d2fbea3cbcc1b7bdc4187c2e3bf912708009919dcac801670acc5cd3039"
+}

@@ -4,8 +4,9 @@ use sqlx::SqliteConnection;
 
 use crate::types::{
     AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
-    LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, PromptRow, SetBy, SetByFilter,
-    SortDirection, Transaction, TransactionSort, TransferRow,
+    LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, LinkStatus, PromptRow, SetBy,
+    SetByFilter, SortDirection, Transaction, TransactionSort, TransferLinkRow, TransferRow,
+    TransferSide,
 };
 
 struct Binds {
@@ -183,7 +184,8 @@ pub async fn rows(
 
 pub async fn transfer_pool(
     conn: &mut SqliteConnection,
-    import_id: i64,
+    first_id: i64,
+    last_id: i64,
 ) -> Result<Vec<TransferRow>, AppError> {
     Ok(sqlx::query_as!(
         TransferRow,
@@ -191,12 +193,61 @@ pub async fn transfer_pool(
            FROM raw_transactions n
            JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
              AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
-           WHERE n.import_id = ?1 AND n.amount_cents <> 0
+           WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0
            ORDER BY r.id"#,
-        import_id,
+        first_id,
+        last_id,
     )
     .fetch_all(conn)
     .await?)
+}
+
+pub async fn transfer_links(
+    conn: &mut SqliteConnection,
+    status: LinkStatus,
+    page: LedgerPage,
+) -> Result<Vec<TransferLinkRow>, AppError> {
+    let limit = i64::from(page.size);
+    let offset = i64::from(page.number) * limit;
+    let rows = sqlx::query!(
+        r#"SELECT l.id AS "id!: i64", i.amount_cents AS "amount_cents: Cents",
+             oa.name AS from_account, o.posted_date AS from_date,
+             COALESCE(oe.nickname, o.raw_description) AS "from_description!: String",
+             ia.name AS to_account, i.posted_date AS to_date,
+             COALESCE(ie.nickname, i.raw_description) AS "to_description!: String"
+           FROM transfer_links l
+           JOIN raw_transactions o ON o.id = l.outflow_id
+           JOIN accounts oa ON oa.id = o.account_id
+           JOIN effective_categories oe ON oe.raw_transaction_id = o.id
+           JOIN raw_transactions i ON i.id = l.inflow_id
+           JOIN accounts ia ON ia.id = i.account_id
+           JOIN effective_categories ie ON ie.raw_transaction_id = i.id
+           WHERE l.status = ?1
+           ORDER BY o.posted_date DESC, o.id DESC, l.id DESC
+           LIMIT ?2 OFFSET ?3"#,
+        status,
+        limit,
+        offset,
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TransferLinkRow {
+            id: row.id,
+            amount_cents: row.amount_cents,
+            from: TransferSide {
+                account_name: row.from_account,
+                posted_date: row.from_date,
+                description: row.from_description,
+            },
+            to: TransferSide {
+                account_name: row.to_account,
+                posted_date: row.to_date,
+                description: row.to_description,
+            },
+        })
+        .collect())
 }
 
 pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result<u32, AppError> {

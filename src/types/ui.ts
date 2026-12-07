@@ -1,3 +1,5 @@
+import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
+import type { TransferSide } from "@/types/bindings/TransferSide";
 import type { AccountNeeded } from "@/types/bindings/AccountNeeded";
 import type { ComponentProps, ReactNode } from "react";
 import type { Account } from "@/types/bindings/Account";
@@ -311,3 +313,16 @@ export type SettingId =
   | "system";
 
 export type SettingsSearch = { tab?: SettingsTab; setting?: SettingId };
+
+export type TransferVerb = "Link" | "Unlink";
+
+export type TransferChange = { verb: TransferVerb; id: number };
+
+export type TransferSideProps = { side: TransferSide };
+
+export type TransferActionsProps = {
+  row: TransferLinkRow;
+  verbs: TransferVerb[];
+  busy: boolean;
+  onAction: (verb: TransferVerb) => void;
+};

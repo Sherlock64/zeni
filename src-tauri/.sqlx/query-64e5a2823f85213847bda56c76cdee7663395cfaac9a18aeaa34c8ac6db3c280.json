@@ -1,0 +1,100 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!: i64\", i.amount_cents AS \"amount_cents: Cents\",\n             oa.name AS from_account, o.posted_date AS from_date,\n             COALESCE(oe.nickname, o.raw_description) AS \"from_description!: String\",\n             ia.name AS to_account, i.posted_date AS to_date,\n             COALESCE(ie.nickname, i.raw_description) AS \"to_description!: String\"\n           FROM transfer_links l\n           JOIN raw_transactions o ON o.id = l.outflow_id\n           JOIN accounts oa ON oa.id = o.account_id\n           JOIN effective_categories oe ON oe.raw_transaction_id = o.id\n           JOIN raw_transactions i ON i.id = l.inflow_id\n           JOIN accounts ia ON ia.id = i.account_id\n           JOIN effective_categories ie ON ie.raw_transaction_id = i.id\n           WHERE l.status = ?1\n           ORDER BY o.posted_date DESC, o.id DESC, l.id DESC\n           LIMIT ?2 OFFSET ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transfer_links",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "from_account",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "from_date",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "posted_date"
+          }
+        }
+      },
+      {
+        "name": "from_description!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "to_account",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "to_date",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "raw_transactions",
+            "name": "posted_date"
+          }
+        }
+      },
+      {
+        "name": "to_description!: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "64e5a2823f85213847bda56c76cdee7663395cfaac9a18aeaa34c8ac6db3c280"
+}

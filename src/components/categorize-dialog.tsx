@@ -37,7 +37,11 @@ export function CategorizeDialog({ transaction, open, onOpenChange, onCloseAutoF
             <DialogTitle>Categorize</DialogTitle>
             <DialogDescription className="break-words">
               {transaction.nickname ?? transaction.description}. This row is linked to {transaction.linkedAccount}, so its category can't be changed.
-              To edit it, unlink it first, then link it again.
+              To edit it, unlink it on the{" "}
+              <a href="#/transfers" className="underline underline-offset-4">
+                Transfers
+              </a>{" "}
+              page first, then link it again.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

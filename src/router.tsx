@@ -7,6 +7,7 @@ import { NicknamesPage } from "@/pages/nicknames";
 import { ReviewPage } from "@/pages/review";
 import { SettingsPage } from "@/pages/settings";
 import { TransactionsPage } from "@/pages/transactions";
+import { TransfersPage } from "@/pages/transfers";
 
 const rootRoute = createRootRoute({ component: AppShell });
 
@@ -36,6 +37,12 @@ const reviewRoute = createRoute({
   component: ReviewPage,
 });
 
+const transfersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/transfers",
+  component: TransfersPage,
+});
+
 const categoriesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/categories",
@@ -59,6 +66,7 @@ export const routeTree = rootRoute.addChildren([
   indexRoute,
   transactionsRoute,
   reviewRoute,
+  transfersRoute,
   nicknamesRoute,
   categoriesRoute,
   accountsRoute,

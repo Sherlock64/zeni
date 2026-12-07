@@ -4,12 +4,17 @@ use chrono::NaiveDate;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, LedgerFilter, LedgerOrder, LinkStatus, TransferLink, TransferPair,
-    TransferPlan, TransferRow, TransferSettings,
+    AppError, AppState, JobCtx, JobKind, JobOutcome, LedgerFilter, LedgerOrder, LedgerPage,
+    LinkStatus, ListTransferLinksRequest, TransferCounts, TransferLink, TransferLinkList,
+    TransferLinkRequest, TransferPair, TransferPlan, TransferRow, TransferScan, TransferSettings,
 };
-use crate::{db, ledger, security};
+use crate::{db, jobs, ledger, security};
 
 const AUTO_LINK_KEY: &str = "transfer_auto_link";
+const SCAN_DONE_KEY: &str = "transfer_scan_done";
+const SCAN_BATCH: usize = 500;
+const SCAN_LABEL: &str = "Transfer scan";
+const PAGE_SIZES: [u32; 3] = [25, 50, 100];
 
 fn days_apart(a: &str, b: &str) -> Option<i64> {
     let parse = |date: &str| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
@@ -115,7 +120,10 @@ pub(crate) async fn match_import(
         .into_iter()
         .map(|row| row.transaction.id)
         .collect();
-    let rows = ledger::transfer_pool(conn, import_id).await?;
+    let (Some(&first), Some(&last)) = (new_ids.first(), new_ids.last()) else {
+        return Ok(());
+    };
+    let rows = ledger::transfer_pool(conn, first, last).await?;
     let existing = all_links(conn).await?;
     let plan = plan(&new_ids, &rows, &existing, auto_link);
     for pair in plan.suggest {
@@ -167,6 +175,177 @@ pub(crate) async fn link_pair(
     Ok(())
 }
 
+pub async fn start_scan(state: &AppState) -> Result<TransferScan, AppError> {
+    let pool = security::pool(state)?;
+    if db::meta(&pool, SCAN_DONE_KEY).await?.is_some() {
+        return Ok(TransferScan { finished: true });
+    }
+    let status = jobs::status(&state.jobs);
+    let queued = status.waiting == Some(JobKind::TransferScan)
+        || status
+            .running
+            .is_some_and(|running| running.kind == JobKind::TransferScan);
+    if !queued {
+        jobs::start_when_free(
+            &state.jobs,
+            JobKind::TransferScan,
+            SCAN_LABEL.into(),
+            move |ctx| async move {
+                let error = scan(&pool, &ctx).await.err();
+                JobOutcome {
+                    kind: JobKind::TransferScan,
+                    label: SCAN_LABEL.into(),
+                    cancelled: ctx.cancelled(),
+                    error: error.map(|error| error.to_string()),
+                    summary: None,
+                }
+            },
+        )?;
+    }
+    Ok(TransferScan { finished: false })
+}
+
+async fn scan(pool: &SqlitePool, ctx: &JobCtx) -> Result<(), AppError> {
+    let ids: Vec<i64> = ledger::rows(
+        &mut *pool.acquire().await?,
+        &LedgerFilter::default(),
+        LedgerOrder::Id,
+        None,
+    )
+    .await?
+    .into_iter()
+    .map(|row| row.transaction.id)
+    .collect();
+    let total = ids.len() as u64;
+    let mut done = 0;
+    ctx.progress(done, total);
+    for batch in ids.chunks(SCAN_BATCH) {
+        if ctx.cancelled() {
+            return Ok(());
+        }
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let rows = ledger::transfer_pool(&mut tx, batch[0], batch[batch.len() - 1]).await?;
+        let existing = all_links(&mut tx).await?;
+        for pair in plan(batch, &rows, &existing, false).suggest {
+            insert(&mut tx, pair, LinkStatus::Suggested).await?;
+        }
+        tx.commit().await?;
+        done += batch.len() as u64;
+        ctx.progress(done, total);
+    }
+    if !ctx.cancelled() {
+        db::set_meta(pool, SCAN_DONE_KEY, "1").await?;
+    }
+    Ok(())
+}
+
+pub async fn list(
+    state: &AppState,
+    request: ListTransferLinksRequest,
+) -> Result<TransferLinkList, AppError> {
+    if !PAGE_SIZES.contains(&request.page_size) {
+        return Err(AppError::Validation(
+            "page size must be 25, 50 or 100".into(),
+        ));
+    }
+    let mut tx = security::pool(state)?.begin().await?;
+    let page = LedgerPage {
+        number: request.page,
+        size: request.page_size,
+    };
+    let rows = ledger::transfer_links(&mut tx, request.status, page).await?;
+    let counts = sqlx::query_as!(
+        TransferCounts,
+        r#"SELECT COUNT(*) FILTER (WHERE status = 'suggested') AS "suggested!: u32",
+             COUNT(*) FILTER (WHERE status = 'linked') AS "linked!: u32",
+             COUNT(*) FILTER (WHERE status = 'unlinked') AS "unlinked!: u32",
+             COUNT(*) FILTER (WHERE status = 'dismissed') AS "dismissed!: u32"
+           FROM transfer_links"#
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let total = match request.status {
+        LinkStatus::Suggested => counts.suggested,
+        LinkStatus::Linked => counts.linked,
+        LinkStatus::Unlinked => counts.unlinked,
+        LinkStatus::Dismissed => counts.dismissed,
+    };
+    Ok(TransferLinkList {
+        rows,
+        total,
+        counts,
+    })
+}
+
+async fn find(conn: &mut SqliteConnection, id: i64) -> Result<TransferLink, AppError> {
+    let row = sqlx::query!(
+        r#"SELECT outflow_id, inflow_id, status AS "status: LinkStatus"
+           FROM transfer_links WHERE id = ?"#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(|| AppError::Validation("That pair no longer exists.".into()))?;
+    Ok(TransferLink {
+        pair: TransferPair {
+            outflow_id: row.outflow_id,
+            inflow_id: row.inflow_id,
+        },
+        status: row.status,
+    })
+}
+
+pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let TransferLink { pair, status } = find(&mut tx, request.id).await?;
+    if !matches!(status, LinkStatus::Suggested | LinkStatus::Unlinked) {
+        return Err(AppError::Validation("That pair can't be linked.".into()));
+    }
+    let taken = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM transfer_links WHERE status = 'linked'
+             AND (outflow_id IN (?1, ?2) OR inflow_id IN (?1, ?2))) AS "taken!: bool""#,
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken {
+        return Err(AppError::Validation(
+            "One of these rows is already linked.".into(),
+        ));
+    }
+    link_pair(&mut tx, pair).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let TransferLink { pair, status } = find(&mut tx, request.id).await?;
+    if !matches!(status, LinkStatus::Suggested | LinkStatus::Linked) {
+        return Err(AppError::Validation("That pair can't be unlinked.".into()));
+    }
+    sqlx::query!(
+        "UPDATE transfer_links SET status = 'unlinked', updated_at = CURRENT_TIMESTAMP \
+         WHERE id = ?",
+        request.id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE transfer_links SET status = 'suggested', updated_at = CURRENT_TIMESTAMP \
+         WHERE status = 'dismissed' AND (outflow_id = ?1 OR inflow_id = ?2) \
+         AND NOT EXISTS (SELECT 1 FROM transfer_links l WHERE l.status = 'linked' \
+         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id))",
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 pub async fn links(pool: &SqlitePool) -> Result<Vec<TransferLink>, AppError> {
     all_links(&mut *pool.acquire().await?).await
@@ -203,8 +382,12 @@ mod tests {
         DeleteAccountRequest, ImportStep, LedgerFilter, LedgerOrder, NewAccount,
         RestoreBackupRequest, RestoreSource, RevertImportRequest, SetBy, Transaction,
     };
+    use crate::types::{JobKind, JobOutcome, TransferCounts, TransferSide};
     use crate::{accounts, backup, imports, ledger};
+    use crate::{db, jobs};
     use LinkStatus::{Dismissed, Linked, Suggested, Unlinked};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     fn row(id: i64, account_id: i64, date: &str, cents: i64) -> TransferRow {
         TransferRow {
@@ -657,5 +840,414 @@ mod tests {
         };
         run(backup::restore(&f.state, RestoreBackupRequest { source })).unwrap();
         assert_eq!(f.links(), [link(checking, savings, Linked)]);
+    }
+
+    const SCAN_DONE_KEY: &str = "transfer_scan_done";
+
+    impl Fixture {
+        fn scan_flag(&self) -> bool {
+            run(db::meta(&self.pool(), SCAN_DONE_KEY))
+                .unwrap()
+                .is_some()
+        }
+        fn start_scan(&self) -> bool {
+            run(start_scan(&self.state)).unwrap().finished
+        }
+        fn finish_scan(&self) {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                let status = jobs::status(&self.state.jobs);
+                if status.running.is_none() && status.waiting.is_none() {
+                    let last = status.last.unwrap();
+                    assert_eq!((last.kind, last.error), (JobKind::TransferScan, None));
+                    return;
+                }
+                assert!(Instant::now() < deadline, "the scan never finished");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        fn link_id(&self, outflow_id: i64, inflow_id: i64) -> TransferLinkRequest {
+            let id = run(sqlx::query_scalar(
+                "SELECT id FROM transfer_links WHERE outflow_id = ? AND inflow_id = ?",
+            )
+            .bind(outflow_id)
+            .bind(inflow_id)
+            .fetch_one(&self.pool()))
+            .unwrap();
+            TransferLinkRequest { id }
+        }
+        fn list(&self, status: LinkStatus, page: u32, page_size: u32) -> TransferLinkList {
+            let request = ListTransferLinksRequest {
+                status,
+                page,
+                page_size,
+            };
+            run(list(&self.state, request)).unwrap()
+        }
+    }
+
+    fn sorted(mut links: Vec<TransferLink>) -> Vec<TransferLink> {
+        links.sort();
+        links
+    }
+
+    fn assert_refused(result: Result<(), AppError>) {
+        assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
+    }
+
+    #[test]
+    fn scan_suggests_existing_pairs_links_nothing_and_sets_the_flag() {
+        let f = fixture("transfers-scan");
+        let brokerage = f.other("Brokerage", "2222222222");
+        let far_out = f.deposit(1, "2026-10-20", -90_000);
+        let clear_out = f.deposit(1, "2026-10-03", -50_000);
+        let clear_in = f.deposit(2, "2026-10-04", 50_000);
+        let two_out = f.deposit(1, "2026-10-10", -70_000);
+        let two_savings = f.deposit(2, "2026-10-10", 70_000);
+        let two_brokerage = f.deposit(brokerage, "2026-10-11", 70_000);
+        let kept_out = f.deposit(1, "2026-10-15", -80_000);
+        let kept_in = f.deposit(2, "2026-10-15", 80_000);
+        f.seed(kept_out, kept_in, Unlinked);
+        for filler in 0..600 {
+            f.deposit(1, "2026-09-01", -1_000_000 - filler);
+        }
+        let far_in = f.deposit(2, "2026-10-20", 90_000);
+
+        assert!(!f.start_scan());
+        f.finish_scan();
+
+        assert_eq!(
+            f.links(),
+            sorted(vec![
+                link(far_out, far_in, Suggested),
+                link(clear_out, clear_in, Suggested),
+                link(two_out, two_savings, Suggested),
+                link(two_out, two_brokerage, Suggested),
+                link(kept_out, kept_in, Unlinked),
+            ])
+        );
+        assert!(f.scan_flag());
+    }
+
+    #[test]
+    fn scan_does_not_run_again_once_finished() {
+        let f = fixture("transfers-scan-once");
+        assert!(!f.start_scan());
+        f.finish_scan();
+        jobs::clear_outcome(&f.state.jobs);
+        f.deposit(1, "2026-10-03", -50_000);
+        f.deposit(2, "2026-10-04", 50_000);
+
+        assert!(f.start_scan());
+
+        let status = jobs::status(&f.state.jobs);
+        assert!(status.running.is_none() && status.waiting.is_none() && status.last.is_none());
+        assert_eq!(f.links(), []);
+    }
+
+    #[test]
+    fn cancelled_scan_runs_again_without_duplicates() {
+        let f = fixture("transfers-scan-cancel");
+        let first_out = f.deposit(1, "2026-10-03", -50_000);
+        let first_in = f.deposit(2, "2026-10-04", 50_000);
+        let second_out = f.deposit(1, "2026-10-10", -70_000);
+        let second_in = f.deposit(2, "2026-10-10", 70_000);
+        f.seed(first_out, first_in, Suggested);
+        let ctx = JobCtx {
+            jobs: f.state.jobs.clone(),
+            cancel: Arc::new(tokio::sync::watch::Sender::new(true)),
+        };
+
+        let _ = run(scan(&f.pool(), &ctx));
+        assert!(!f.scan_flag());
+
+        assert!(!f.start_scan());
+        f.finish_scan();
+        assert_eq!(
+            f.links(),
+            sorted(vec![
+                link(first_out, first_in, Suggested),
+                link(second_out, second_in, Suggested),
+            ])
+        );
+        assert!(f.scan_flag());
+    }
+
+    #[test]
+    fn scan_skips_rows_linked_meanwhile() {
+        let f = fixture("transfers-scan-meanwhile");
+        let brokerage = f.other("Brokerage", "2222222222");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let savings = f.deposit(2, "2026-10-03", 50_000);
+        f.deposit(brokerage, "2026-10-04", 50_000);
+        f.deposit(1, "2026-10-04", -50_000);
+        jobs::start(
+            &f.state.jobs,
+            JobKind::Build,
+            "Build".into(),
+            |ctx| async move {
+                ctx.until_cancelled().await;
+                JobOutcome {
+                    kind: JobKind::Build,
+                    label: "Build".into(),
+                    cancelled: true,
+                    error: None,
+                    summary: None,
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(!f.start_scan());
+        assert!(!f.start_scan());
+        f.seed(out, savings, Linked);
+        jobs::cancel(&f.state.jobs);
+        f.finish_scan();
+
+        let touching: Vec<TransferLink> = f
+            .links()
+            .into_iter()
+            .filter(|l| l.pair.outflow_id == out || l.pair.inflow_id == savings)
+            .collect();
+        assert_eq!(touching, [link(out, savings, Linked)]);
+        assert_eq!(f.links().len(), 2);
+    }
+
+    #[test]
+    fn link_dismisses_competing_suggestions() {
+        let f = fixture("transfers-link-cmd");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let other_out = f.deposit(1, "2026-10-03", -50_000);
+        let savings = f.deposit(2, "2026-10-03", 50_000);
+        let second_in = f.deposit(2, "2026-10-04", 50_000);
+        let apart_out = f.deposit(1, "2026-10-10", -70_000);
+        let apart_in = f.deposit(2, "2026-10-10", 70_000);
+        f.seed(out, savings, Suggested);
+        f.seed(out, second_in, Suggested);
+        f.seed(other_out, savings, Suggested);
+        f.seed(apart_out, apart_in, Suggested);
+
+        run(super::link(&f.state, f.link_id(out, savings))).unwrap();
+
+        assert_eq!(
+            f.links(),
+            sorted(vec![
+                link(out, savings, Linked),
+                link(out, second_in, Dismissed),
+                link(other_out, savings, Dismissed),
+                link(apart_out, apart_in, Suggested),
+            ])
+        );
+        assert_eq!(f.shown(out).linked_account.as_deref(), Some("Savings"));
+    }
+
+    #[test]
+    fn link_is_refused_when_a_row_is_linked() {
+        let f = fixture("transfers-link-refused");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let other_out = f.deposit(1, "2026-10-03", -50_000);
+        let savings = f.deposit(2, "2026-10-03", 50_000);
+        let second_in = f.deposit(2, "2026-10-04", 50_000);
+        f.seed(out, savings, Linked);
+        f.seed(out, second_in, Suggested);
+        f.seed(other_out, savings, Unlinked);
+        f.seed(other_out, second_in, Dismissed);
+        let before = f.links();
+
+        for (outflow, inflow) in [
+            (out, second_in),
+            (other_out, savings),
+            (out, savings),
+            (other_out, second_in),
+        ] {
+            assert_refused(run(super::link(&f.state, f.link_id(outflow, inflow))));
+        }
+        assert_eq!(f.links(), before);
+    }
+
+    #[test]
+    fn unlink_returns_dismissed_pairs_unless_other_row_linked() {
+        let f = fixture("transfers-unlink");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let busy_out = f.deposit(1, "2026-10-03", -50_000);
+        let free_out = f.deposit(1, "2026-10-03", -50_000);
+        let savings = f.deposit(2, "2026-10-03", 50_000);
+        let free_in = f.deposit(2, "2026-10-04", 50_000);
+        let busy_in = f.deposit(2, "2026-10-04", 50_000);
+        f.seed(out, savings, Linked);
+        f.seed(busy_out, busy_in, Linked);
+        f.seed(out, free_in, Dismissed);
+        f.seed(free_out, savings, Dismissed);
+        f.seed(out, busy_in, Dismissed);
+        f.seed(busy_out, savings, Dismissed);
+        f.seed(free_out, free_in, Dismissed);
+
+        run(unlink(&f.state, f.link_id(out, savings))).unwrap();
+
+        let expected = sorted(vec![
+            link(out, savings, Unlinked),
+            link(busy_out, busy_in, Linked),
+            link(out, free_in, Suggested),
+            link(free_out, savings, Suggested),
+            link(out, busy_in, Dismissed),
+            link(busy_out, savings, Dismissed),
+            link(free_out, free_in, Dismissed),
+        ]);
+        assert_eq!(f.links(), expected);
+        assert_eq!(f.shown(out).linked_account, None);
+
+        assert_refused(run(unlink(&f.state, f.link_id(out, savings))));
+        assert_refused(run(unlink(&f.state, f.link_id(out, busy_in))));
+        assert_eq!(f.links(), expected);
+    }
+
+    #[test]
+    fn unlink_a_suggestion_then_link_it_from_unlinked() {
+        let f = fixture("transfers-unlink-suggestion");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let savings = f.deposit(2, "2026-10-03", 50_000);
+        let second_in = f.deposit(2, "2026-10-04", 50_000);
+        f.seed(out, savings, Suggested);
+        f.seed(out, second_in, Suggested);
+        let id = f.link_id(out, savings);
+
+        run(unlink(&f.state, id)).unwrap();
+        assert_eq!(
+            f.links(),
+            sorted(vec![
+                link(out, savings, Unlinked),
+                link(out, second_in, Suggested),
+            ])
+        );
+
+        run(super::link(&f.state, id)).unwrap();
+        assert_eq!(
+            f.links(),
+            sorted(vec![
+                link(out, savings, Linked),
+                link(out, second_in, Dismissed),
+            ])
+        );
+    }
+
+    #[test]
+    fn list_pages_newest_first_by_outflow_date_then_id() {
+        let f = fixture("transfers-list");
+        let older_out = f.deposit(1, "2026-10-01", -100);
+        let older_in = f.deposit(2, "2026-10-30", 100);
+        let mut same_day = Vec::new();
+        for n in 0..28 {
+            let out = f.deposit(1, "2026-10-05", -1_000 - n);
+            let inflow = f.deposit(2, "2026-10-05", 1_000 + n);
+            same_day.push((out, inflow));
+        }
+        let newest_out = f
+            .row()
+            .date("2026-10-09")
+            .amount(Cents::new(-12_345))
+            .desc("TO SAVINGS")
+            .insert();
+        let newest_in = f
+            .row()
+            .id(900)
+            .account(2)
+            .date("2026-10-10")
+            .amount(Cents::new(12_345))
+            .desc("FROM CHECKING")
+            .insert();
+        f.exec(
+            "INSERT INTO nicknames (id, name) VALUES (1, 'Rainy day'); \
+             INSERT INTO nickname_rules (id, nickname_id, mode, field, pattern) \
+             VALUES (1, 1, 'exact', 'description', 'FROM CHECKING'); \
+             INSERT INTO nickname_matches (raw_transaction_id, rule_id) VALUES (900, 1);",
+        );
+        f.seed(newest_out, newest_in, Suggested);
+        for &(out, inflow) in same_day.iter().rev() {
+            f.seed(out, inflow, Suggested);
+        }
+        f.seed(older_out, older_in, Suggested);
+        f.seed(older_out, newest_in, Dismissed);
+
+        let first = f.list(Suggested, 0, 25);
+        let second = f.list(Suggested, 1, 25);
+
+        assert_eq!((first.total, second.total), (30, 30));
+        assert_eq!(
+            first.counts,
+            TransferCounts {
+                suggested: 30,
+                linked: 0,
+                unlinked: 0,
+                dismissed: 1,
+            }
+        );
+        let top = &first.rows[0];
+        assert_eq!(top.id, f.link_id(newest_out, newest_in).id);
+        assert_eq!(top.amount_cents, Cents::new(12_345));
+        assert_eq!(
+            (&top.from, &top.to),
+            (
+                &TransferSide {
+                    account_name: "Checking".into(),
+                    posted_date: "2026-10-09".into(),
+                    description: "TO SAVINGS".into(),
+                },
+                &TransferSide {
+                    account_name: "Savings".into(),
+                    posted_date: "2026-10-10".into(),
+                    description: "Rainy day".into(),
+                }
+            )
+        );
+        let got: Vec<i64> = first
+            .rows
+            .iter()
+            .chain(&second.rows)
+            .map(|row| row.id)
+            .collect();
+        let mut expected = vec![f.link_id(newest_out, newest_in).id];
+        expected.extend(
+            same_day
+                .iter()
+                .rev()
+                .map(|&(out, inflow)| f.link_id(out, inflow).id),
+        );
+        expected.push(f.link_id(older_out, older_in).id);
+        assert_eq!((first.rows.len(), second.rows.len()), (25, 5));
+        assert_eq!(got, expected);
+        assert_eq!(f.list(Dismissed, 0, 25).total, 1);
+    }
+
+    #[test]
+    fn list_rejects_other_page_sizes() {
+        let f = fixture("transfers-page-size");
+        for page_size in [25, 50, 100] {
+            assert!(f.list(Linked, 0, page_size).rows.is_empty());
+        }
+        for page_size in [0, 10, 26, 101, u32::MAX] {
+            let request = ListTransferLinksRequest {
+                status: Linked,
+                page: 0,
+                page_size,
+            };
+            let result = run(list(&f.state, request));
+            assert!(
+                matches!(result, Err(AppError::Validation(_))),
+                "{page_size}"
+            );
+        }
+    }
+
+    #[test]
+    fn link_and_unlink_refuse_an_unknown_pair() {
+        let f = fixture("transfers-unknown-pair");
+        let gone = |result: Result<(), AppError>| {
+            assert!(
+                matches!(&result, Err(AppError::Validation(m)) if m == "That pair no longer exists."),
+                "{result:?}"
+            );
+        };
+        gone(run(super::link(&f.state, TransferLinkRequest { id: 999 })));
+        gone(run(unlink(&f.state, TransferLinkRequest { id: 999 })));
     }
 }

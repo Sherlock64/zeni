@@ -3,8 +3,12 @@ use ts_rs::TS;
 
 use super::Cents;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type, Serialize, Deserialize, TS,
+)]
 #[sqlx(rename_all = "lowercase")]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub enum LinkStatus {
     Suggested,
     Linked,
@@ -44,4 +48,75 @@ pub struct TransferPlan {
 pub struct TransferSettings {
     /// Link a row whose only candidate is clearly the other side; off saves every pair as a suggestion.
     pub auto_link: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferScan {
+    /// The first scan has finished, so nothing was started.
+    pub finished: bool,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ListTransferLinksRequest {
+    pub status: LinkStatus,
+    /// 0-based.
+    pub page: u32,
+    /// 25, 50 or 100.
+    pub page_size: u32,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferSide {
+    pub account_name: String,
+    /// "YYYY-MM-DD".
+    pub posted_date: String,
+    /// The nickname, else the raw description.
+    pub description: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferLinkRow {
+    #[ts(type = "number")]
+    pub id: i64,
+    /// Positive.
+    #[ts(type = "number")]
+    pub amount_cents: Cents,
+    pub from: TransferSide,
+    pub to: TransferSide,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferCounts {
+    pub suggested: u32,
+    pub linked: u32,
+    pub unlinked: u32,
+    pub dismissed: u32,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferLinkList {
+    pub rows: Vec<TransferLinkRow>,
+    /// Pairs with the requested status.
+    pub total: u32,
+    pub counts: TransferCounts,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TransferLinkRequest {
+    #[ts(type = "number")]
+    pub id: i64,
 }

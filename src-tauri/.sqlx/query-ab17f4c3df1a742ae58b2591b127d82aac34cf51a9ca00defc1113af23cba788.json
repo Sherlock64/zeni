@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT r.id, r.account_id, r.posted_date, r.amount_cents AS \"amount: Cents\"\n           FROM raw_transactions n\n           JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)\n             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')\n           WHERE n.import_id = ?1 AND n.amount_cents <> 0\n           ORDER BY r.id",
+  "query": "SELECT DISTINCT r.id, r.account_id, r.posted_date, r.amount_cents AS \"amount: Cents\"\n           FROM raw_transactions n\n           JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)\n             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')\n           WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0\n           ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -49,7 +49,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "89a0544e8e382cc6b3cda8d12aa3818f7479c786155c2d3183045c6956a442a1"
+  "hash": "ab17f4c3df1a742ae58b2591b127d82aac34cf51a9ca00defc1113af23cba788"
 }

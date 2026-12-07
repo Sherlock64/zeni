@@ -368,7 +368,7 @@ const recommended = [
   { name: "gemma3:4b", sizeBytes: 3350272403, note: "Slower alternative: 44 of 52 right, about 1.8 s a row.", installed: false },
 ];
 const ollamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
-const idleJob = { running: null, last: null };
+const idleJob = { running: null, last: null, waiting: null };
 const categorizing = { running: { kind: "categorizeNow", label: "Categorize now", done: 18, total: 42 }, last: null };
 
 Object.assign(fixtures, {
@@ -396,6 +396,16 @@ Object.assign(fixtures, {
   },
   start_model_download: { running: { kind: "download", label: "Download qwen2.5:3b", done: 0, total: 1929912432 }, last: null },
   job_status: idleJob,
+  start_transfer_scan: { finished: true },
+  list_transfer_links: [
+    { id: 1, status: "suggested", outflowId: 91, inflowId: 201, amountCents: 15000, from: { accountName: "Checking", postedDate: "2026-10-16", description: "TRANSFER TO SAVINGS" }, to: { accountName: "Joint savings", postedDate: "2026-10-16", description: "TRANSFER FROM CHECKING" } },
+    { id: 2, status: "suggested", outflowId: 80, inflowId: 202, amountCents: 50000, from: { accountName: "Checking", postedDate: "2026-10-05", description: "ONLINE TRANSFER 5521" }, to: { accountName: "Joint savings", postedDate: "2026-10-06", description: "DEPOSIT FROM CHECKING" } },
+    { id: 3, status: "linked", outflowId: 70, inflowId: 203, amountCents: 120000, from: { accountName: "Checking", postedDate: "2026-09-28", description: "CARD PAYMENT" }, to: { accountName: "Credit card", postedDate: "2026-09-29", description: "PAYMENT RECEIVED" } },
+    { id: 4, status: "unlinked", outflowId: 60, inflowId: 204, amountCents: 4000, from: { accountName: "Checking", postedDate: "2026-09-12", description: "CASH APP" }, to: { accountName: "Joint savings", postedDate: "2026-09-12", description: "MOBILE DEPOSIT" } },
+    { id: 5, status: "dismissed", outflowId: 70, inflowId: 205, amountCents: 120000, from: { accountName: "Checking", postedDate: "2026-09-28", description: "CARD PAYMENT" }, to: { accountName: "Joint savings", postedDate: "2026-09-30", description: "TRANSFER IN" } },
+  ],
+  link_transfer: null,
+  unlink_transfer: null,
   cancel_job: null,
   clear_job_outcome: null,
   start_categorize: categorizing,
