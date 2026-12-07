@@ -42,6 +42,21 @@ fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
             "search must be at most {MAX_SEARCH_CHARS} characters"
         )));
     }
+    let amount = query.amount.as_deref().unwrap_or("").replace(
+        |c: char| matches!(c, '$' | ',' | '-') || c.is_whitespace(),
+        "",
+    );
+    if amount.len() > MAX_SEARCH_CHARS || !amount.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return Err(AppError::Validation(
+            "Amount can only contain digits and a decimal point.".into(),
+        ));
+    }
+    let description = query.description.as_deref().map(str::trim).unwrap_or("");
+    if description.chars().count() > MAX_SEARCH_CHARS {
+        return Err(AppError::Validation(format!(
+            "description must be at most {MAX_SEARCH_CHARS} characters"
+        )));
+    }
     let category = if uncategorized {
         Some(CategoryFilter::Uncategorized)
     } else {
@@ -57,6 +72,9 @@ fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
             .map_or(AccountScope::All, AccountScope::One),
         kind: query.account_kind,
         owner: query.owner.clone(),
+        flow: query.flow,
+        amount: (!amount.is_empty()).then_some(amount),
+        description: (!description.is_empty()).then(|| description.to_string()),
         ..LedgerFilter::default()
     })
 }

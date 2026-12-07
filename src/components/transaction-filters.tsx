@@ -104,7 +104,7 @@ export function TransactionFilters({
   );
 }
 
-function FilterSelect({ label, value, options, placeholder, onChange }: FilterSelectProps) {
+export function FilterSelect({ label, value, options, placeholder, onChange }: FilterSelectProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-2">

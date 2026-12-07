@@ -10,18 +10,18 @@ use crate::types::{
     CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow,
     DeleteAccountRequest, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
     DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
-    JobStatus, ListTransferLinksRequest, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory,
-    Nickname, NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes,
-    ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
-    RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
-    SecurityStatus, SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
-    SetBaseModelRequest, SetExamplesPerCategoryRequest, SetOllamaPortRequest,
-    SetTransactionCategoryRequest, SetTransactionsCategoryRequest, SetUpdateChecksRequest,
-    SetupRequest, SetupResponse, SpendingQuery, SpendingSummary, StartCategorizeRequest,
-    StartModelDownloadRequest, Startup, StartupStatus, TransactionPage, TransactionQuery,
-    TransferLinkList, TransferLinkRequest, TransferScan, TransferSettings, UnlockRequest,
-    UpdateAccountRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
-    UpdateNicknameRuleRequest, UpdateStatus,
+    JobStatus, LinkTransferRowsRequest, ListTransferLinksRequest, MarkReviewedRequest, ModelBuild,
+    NewAccount, NewCategory, Nickname, NicknameSettings, OllamaSettings, OllamaStatus,
+    RecoverRequest, RecoveryCodes, ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest,
+    RevealAccountNumbersRequest, RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest,
+    SaveNicknameRuleRequest, SecurityStatus, SetAllowOverWindowRequest, SetAutoCategorizeRequest,
+    SetBackupRetentionRequest, SetBaseModelRequest, SetExamplesPerCategoryRequest,
+    SetOllamaPortRequest, SetTransactionCategoryRequest, SetTransactionsCategoryRequest,
+    SetUpdateChecksRequest, SetupRequest, SetupResponse, SpendingQuery, SpendingSummary,
+    StartCategorizeRequest, StartModelDownloadRequest, Startup, StartupStatus, TransactionPage,
+    TransactionQuery, TransferLinkList, TransferLinkRequest, TransferScan, TransferSettings,
+    UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest,
+    UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
     accounts, backup, builds, categories, categorize, csv_layouts, db, imports, jobs, nicknames,
@@ -412,6 +412,14 @@ pub async fn link_transfer(
     request: TransferLinkRequest,
 ) -> Result<(), AppError> {
     transfers::link(&state, request).await
+}
+
+#[tauri::command]
+pub async fn link_transfer_rows(
+    state: State<'_, AppState>,
+    request: LinkTransferRowsRequest,
+) -> Result<(), AppError> {
+    transfers::link_rows(&state, request).await
 }
 
 #[tauri::command]

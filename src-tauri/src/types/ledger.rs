@@ -1,4 +1,6 @@
-use super::{AccountKind, CategoryKind, Cents, SortDirection, Transaction, TransactionSort};
+use super::{
+    AccountKind, CategoryKind, Cents, SortDirection, Transaction, TransactionFlow, TransactionSort,
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AccountScope {
@@ -31,6 +33,9 @@ pub struct LedgerFilter {
     pub search: Option<String>,
     pub kind: Option<AccountKind>,
     pub owner: Option<String>,
+    pub flow: Option<TransactionFlow>,
+    pub amount: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

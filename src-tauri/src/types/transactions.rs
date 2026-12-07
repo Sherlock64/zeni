@@ -69,7 +69,7 @@ pub struct TransactionQuery {
     #[serde(default)]
     #[ts(optional)]
     pub amount: Option<String>,
-    /// Case-insensitive substring of the raw description.
+    /// Case-insensitive substring of the raw description or the nickname.
     #[serde(default)]
     #[ts(optional)]
     pub description: Option<String>,

@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
-    AppError, AppState, JobCtx, JobKind, JobOutcome, LedgerFilter, LedgerOrder, LedgerPage,
+    AppError, AppState, Cents, JobCtx, JobKind, JobOutcome, LedgerFilter, LedgerOrder, LedgerPage,
     LinkStatus, LinkTransferRowsRequest, ListTransferLinksRequest, TransferCounts, TransferLink,
     TransferLinkList, TransferLinkRequest, TransferPair, TransferPlan, TransferRow, TransferScan,
     TransferSettings,
@@ -302,26 +302,56 @@ pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), 
     if !matches!(status, LinkStatus::Suggested | LinkStatus::Unlinked) {
         return Err(AppError::Validation("That pair can't be linked.".into()));
     }
+    refuse_if_taken(&mut tx, pair).await?;
+    link_pair(&mut tx, pair).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn refuse_if_taken(conn: &mut SqliteConnection, pair: TransferPair) -> Result<(), AppError> {
     let taken = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM transfer_links WHERE status = 'linked'
              AND (outflow_id IN (?1, ?2) OR inflow_id IN (?1, ?2))) AS "taken!: bool""#,
         pair.outflow_id,
         pair.inflow_id,
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(conn)
     .await?;
     if taken {
         return Err(AppError::Validation(
             "One of these rows is already linked.".into(),
         ));
     }
-    link_pair(&mut tx, pair).await?;
-    tx.commit().await?;
     Ok(())
 }
 
 pub async fn link_rows(state: &AppState, request: LinkTransferRowsRequest) -> Result<(), AppError> {
-    todo!()
+    let pair = TransferPair {
+        outflow_id: request.outflow_id,
+        inflow_id: request.inflow_id,
+    };
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let missing = || AppError::Validation("That row no longer exists.".into());
+    let out = ledger::transfer_row(&mut tx, pair.outflow_id)
+        .await?
+        .ok_or_else(missing)?;
+    let into = ledger::transfer_row(&mut tx, pair.inflow_id)
+        .await?
+        .ok_or_else(missing)?;
+    if out.account_id == into.account_id {
+        return Err(AppError::Validation(
+            "Pick rows from two different accounts.".into(),
+        ));
+    }
+    if out.amount >= Cents::new(0) || into.amount <= Cents::new(0) {
+        return Err(AppError::Validation(
+            "Pick one sent and one received row.".into(),
+        ));
+    }
+    refuse_if_taken(&mut tx, pair).await?;
+    link_pair(&mut tx, pair).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
