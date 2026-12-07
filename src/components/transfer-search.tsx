@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { SearchXIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { rowLabel } from "@/components/review-row";
 import { TextField } from "@/components/text-field";
 import { FilterSelect } from "@/components/transaction-filters";
 import { Badge } from "@/components/ui/badge";
@@ -140,12 +141,12 @@ export function TransferSearch() {
                         <button
                           type="button"
                           className="min-w-0 truncate rounded-sm text-left font-medium focus-visible:outline-2 focus-visible:outline-ring"
-                          title={row.description}
-                          aria-label={`${row.description}, ${formatCents(row.amountCents)}, ${row.accountName}, ${formatDate(row.postedDate)}${linked ? ", Linked" : ""}`}
+                          title={rowLabel(row)}
+                          aria-label={`${rowLabel(row)}, ${formatCents(row.amountCents)}, ${row.accountName}, ${formatDate(row.postedDate)}${linked ? ", Linked" : ""}`}
                           aria-pressed={picked}
                           aria-disabled={linked}
                         >
-                          {row.description}
+                          {rowLabel(row)}
                         </button>
                         {linked && <Badge variant="outline">Linked</Badge>}
                       </div>
@@ -204,8 +205,8 @@ export function TransferSearch() {
                 <span className="text-muted-foreground">{label}</span>
                 {row ? (
                   <>
-                    <span className="w-full truncate font-medium" title={row.description}>
-                      {row.description}
+                    <span className="w-full truncate font-medium" title={rowLabel(row)}>
+                      {rowLabel(row)}
                     </span>
                     <span className="font-medium tabular-nums">{formatCents(row.amountCents)}</span>
                     <span className="w-full break-words text-muted-foreground">
