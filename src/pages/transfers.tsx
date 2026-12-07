@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRightIcon, ArrowRightIcon, LinkIcon, UnlinkIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Page } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -124,12 +124,16 @@ function TransferTabs() {
   const change = useMutation({
     mutationFn: ({ verb, id }: TransferChange) =>
       (verb === "Link" ? linkTransfer : unlinkTransfer)({ id }),
-    onSettled: async () => {
-      await invalidate(queryClient, "category");
-      if (document.activeElement === document.body) {
-        list.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-      }
-    },
+    onSettled: () => invalidate(queryClient, "category"),
+  });
+
+  const acted = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!acted.current || acted.current.isConnected) return;
+    acted.current = null;
+    if (document.activeElement === document.body) {
+      list.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    }
   });
 
   const counts = suggested.data?.pages[0].counts;
@@ -141,7 +145,11 @@ function TransferTabs() {
       row={row}
       verbs={verbs}
       busy={change.isPending}
-      onAction={(verb) => !change.isPending && change.mutate({ verb, id: row.id })}
+      onAction={(verb) => {
+        if (change.isPending) return;
+        acted.current = document.activeElement;
+        change.mutate({ verb, id: row.id });
+      }}
     />
   );
 
