@@ -432,3 +432,16 @@ test("search tab works from the keyboard", async () => {
   await settle();
   expect(document.activeElement).not.toBe(document.body);
 });
+
+test("a nicknamed row shows its nickname in the search table and the picked half", async () => {
+  seedRows(row(1, -5000, { nickname: "Rent share" }));
+  await openSearch();
+
+  const control = await waitFor(() => within(screen.getByRole("table")).getByRole("button"));
+  expect(control.textContent).toBe("Rent share");
+  expect(control.getAttribute("aria-label")).toMatch(/^Rent share, /);
+  fireEvent.click(control);
+  fireEvent.click(half("Sent"));
+  expect(half("Sent").textContent).toContain("Rent share");
+  expect(half("Sent").textContent).not.toContain("SENT 1");
+});
