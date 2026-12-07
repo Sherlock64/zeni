@@ -69,6 +69,7 @@ for (const [key, value] of params) {
       ),
     );
     target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+    target.focus();
     target.click();
   } else if (key === "contextmenu") {
     const row = await waitFor(() => [...document.querySelectorAll("tr")].find((r) => r.textContent?.includes(value)));

@@ -377,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn description_filter_ignores_memo_and_note() {
+    fn description_filter_matches_nickname_and_raw_text_not_memo_or_note() {
         let f = fixture("description");
         add_categories(&f);
         for (text, expected) in [
@@ -386,6 +386,8 @@ mod tests {
             ("salary", vec![]),
             ("birthday", vec![]),
             ("100%", vec![5]),
+            ("rent co", vec![3]),
+            ("grocery", vec![3]),
             ("_", vec![]),
             ("", vec![1, 2, 3, 4, 5, 6]),
         ] {

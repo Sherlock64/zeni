@@ -1,4 +1,4 @@
-import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
+import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, listTransactions, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
@@ -88,4 +88,16 @@ test("link_transfer_rows refuses same account, same sign, linked and missing row
   expect(await link(1, 4)).toBeNull();
   expect(backend.get("list_transfer_links")).toMatchObject([{ status: "linked", outflowId: 1, inflowId: 4 }]);
   await expect(link(1, 4)).rejects.toEqual(refused("One of these rows is already linked."));
+});
+
+test("list_transactions' description filter matches the nickname as well as the raw description", async () => {
+  const base = (backend.get("list_transactions") as TransactionPage).rows[0];
+  const rows = [{ ...base, id: 1, description: "ACH 5521", nickname: "Rent", memo: null }];
+  backend.set("list_transactions", { rows, total: 1 });
+  const found = async (description: string) =>
+    (await listTransactions({ from: null, to: null, search: null, sort: "date", direction: "desc", page: 0, pageSize: 25, description })).rows.map((r) => r.id);
+
+  expect(await found("rent")).toEqual([1]);
+  expect(await found("ach")).toEqual([1]);
+  expect(await found("mortgage")).toEqual([]);
 });

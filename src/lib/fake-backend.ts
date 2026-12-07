@@ -373,7 +373,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
           (!query.uncategorized || row.categoryId === null) &&
           (query.flow === undefined || (query.flow === "out" ? row.amountCents < 0 : row.amountCents > 0)) &&
           (!amount || (Math.abs(row.amountCents) / 100).toFixed(2).includes(amount)) &&
-          (!description || row.description.toLowerCase().includes(description)),
+          (!description || [row.description, row.nickname].some((text) => text?.toLowerCase().includes(description))),
       );
       const keys: Record<TransactionQuery["sort"], (row: TransactionPage["rows"][number]) => number | string> = {
         date: (row) => row.postedDate,

@@ -194,6 +194,7 @@ export const fixtures: Record<string, unknown> = {
   list_transactions: {
     rows: [
       { id: 101, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-31", amountCents: -1850, description: "CORNER COFFEE ROASTERS", memo: "Card purchase 1234", transactionType: "POS", runningBalanceCents: null, nickname: "Corner Coffee", categoryId: 5, category: "Dining out", setBy: "model", reviewed: false, note: null, linkedAccount: null },
+      { id: 70, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-30", amountCents: -120000, description: "CARD PAYMENT", memo: null, transactionType: null, runningBalanceCents: null, nickname: null, categoryId: null, category: "Account transfer", setBy: "transfer", reviewed: true, note: null, linkedAccount: "Credit card" },
       { id: 100, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-30", amountCents: 245000, description: "ACME CORP PAYROLL", memo: "Direct deposit", transactionType: "DIRECTDEP", runningBalanceCents: null, nickname: "Paycheck", categoryId: 19, category: "Paycheck", setBy: "nickname", reviewed: true, note: null, linkedAccount: null },
       { id: 99, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-29", amountCents: -8642, description: "GREENLEAF MARKET #42", memo: null, transactionType: null, runningBalanceCents: null, nickname: null, categoryId: 4, category: "Groceries", setBy: "model", reviewed: false, note: null, linkedAccount: null },
       { id: 98, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-28", amountCents: -12000, description: "CITY WATER UTILITY", memo: "Autopay ref 88213", transactionType: null, runningBalanceCents: null, nickname: "Water bill", categoryId: 2, category: "Utilities", setBy: "nickname", reviewed: true, note: null, linkedAccount: null },
@@ -206,7 +207,7 @@ export const fixtures: Record<string, unknown> = {
       { id: 91, importId: 1, accountId: 1, accountName: "Checking", postedDate: "2026-10-16", amountCents: -15000, description: "TRANSFER TO SAVINGS", memo: "Online transfer", transactionType: null, runningBalanceCents: null, nickname: null, categoryId: 21, category: "Savings transfer", setBy: "user", reviewed: true, note: null, linkedAccount: null },
       { id: 90, importId: 1, accountId: 2, accountName: "Joint savings", postedDate: "2026-10-15", amountCents: 312, description: "INTEREST PAYMENT", memo: null, transactionType: null, runningBalanceCents: null, nickname: null, categoryId: null, category: null, setBy: null, reviewed: false, note: null, linkedAccount: null },
     ],
-    total: 57,
+    total: 58,
   },
 };
 
