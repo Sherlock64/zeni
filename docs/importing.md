@@ -137,12 +137,25 @@ Reverting an import, or deleting an account, removes the links they had. Raw imp
 
 ### The Transfers page
 
-The **Transfers** page (in the sidebar, after Review) lists every pair with its amount and both sides (account, date and description). Its tabs are **Suggested**, **Linked**, **Unlinked** and **Dismissed**, each with a count.
+The **Transfers** page (in the sidebar, after Review) lists every pair with its amount and both sides (account, date and description). Its tabs are **Suggested**, **Linked**, **Unlinked** and **Dismissed**, each with a count, and **Search**, which has no count.
 
 - **Suggested** pairs have a **Link** button (the pair becomes linked) and an **Unlink** button (it becomes unlinked). Suggested pairs load as you scroll.
 - **Linked** pairs have an **Unlink** button. **Unlinked** pairs have a **Link** button; if either row is already in another linked pair, Zeni refuses and shows an error.
 - **Dismissed** pairs are suggestions that lost to a linked pair, so they have no button.
 - Other tabs page through their rows, 25, 50 or 100 at a time.
+
+#### Search tab
+
+The **Search** tab links a pair you pick yourself, including pairs the automatic rule never suggests: rows days apart, or amounts that differ (a wire that arrives minus a fee).
+
+- A card at the top has two equal halves, **Sent** and **Received**. Each shows the row you picked (description, amount, account and date) or "Nothing picked". Click a half to make it the one being searched.
+- Below the card, the table lists only the active half's rows: **Search sent** shows money out, **Search received** shows money in. Filter it by account (All accounts or one), by description (contains, any case), by amount (part of the amount, sign ignored: `99` finds $995.00 and $99.50), and by a from–to date range (both ends included). It loads 25 rows at a time, newest first.
+- Click a row to pick it. Picking a row moves the search to the other half if that half is still empty. Click the picked row again to clear it.
+- Rows already in a linked pair stay in the table, greyed out with a **Linked** label, and can't be picked.
+- **Link as transfer** is enabled once both halves are picked. It shows how far apart the two rows are, such as "3 days apart · amounts differ by $5.00" or "same amount". **Clear** empties the card.
+- A pair linked here may have different amounts and dates. Other Suggested pairs that share one of its rows become Dismissed. If the pair already has a saved record (Suggested or Unlinked), that record becomes Linked; otherwise Zeni saves a new linked record. The pair then shows on the **Linked** tab, and both rows show **Account transfer**.
+
+Zeni refuses a pair, with an error, when the two rows are in the same account, when both are sent or both are received (zero-amount rows count as neither), when either row is already linked, or when either row no longer exists (for example after a revert or an account delete).
 
 When you open the page, Zeni scans every saved row once to suggest pairs that were imported before this version or were missed. The scan runs as a background job and shows **Scanning** with a count until it finishes. A scan that is already running or was already done starts nothing. If another job is running, the scan waits its turn and the page says **Waiting its turn**. Other jobs can't start while the scan runs. The scan never links a pair; it only suggests them. A stopped scan starts again from the beginning next time, without duplicating pairs.
 

@@ -5,8 +5,8 @@ use sqlx::SqliteConnection;
 use crate::types::{
     AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
     LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, LinkStatus, PromptRow, SetBy,
-    SetByFilter, SortDirection, Transaction, TransactionSort, TransferLinkRow, TransferRow,
-    TransferSide,
+    SetByFilter, SortDirection, Transaction, TransactionFlow, TransactionSort, TransferLinkRow,
+    TransferRow, TransferSide,
 };
 
 struct Binds {
@@ -21,6 +21,17 @@ struct Binds {
     search: Option<String>,
     kind: Option<AccountKind>,
     owner: Option<String>,
+    flow: Option<&'static str>,
+    amount: Option<String>,
+    description: Option<String>,
+}
+
+fn like(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
 }
 
 fn binds(filter: &LedgerFilter) -> Binds {
@@ -44,15 +55,15 @@ fn binds(filter: &LedgerFilter) -> Binds {
         }),
         reviewed: filter.reviewed,
         import_id: filter.import_id,
-        search: filter.search.as_ref().map(|search| {
-            let escaped = search
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_");
-            format!("%{escaped}%")
-        }),
+        search: filter.search.as_deref().map(like),
         kind: filter.kind,
         owner: filter.owner.clone(),
+        flow: filter.flow.map(|flow| match flow {
+            TransactionFlow::Out => "out",
+            TransactionFlow::In => "in",
+        }),
+        amount: filter.amount.clone(),
+        description: filter.description.as_deref().map(like),
     }
 }
 
@@ -116,28 +127,31 @@ pub async fn rows(
                   OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
              AND (?10 IS NULL OR a.kind = ?10)
              AND (?11 IS NULL OR a.owner = ?11)
+             AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
+             AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)
+             AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\' OR r.raw_description LIKE ?14 ESCAPE '\')
            ORDER BY
-             CASE WHEN ?12 = 'accountNameAsc' THEN a.name END COLLATE NOCASE,
-             CASE WHEN ?12 = 'accountNameDesc' THEN a.name END COLLATE NOCASE DESC,
-             CASE WHEN ?12 = 'accountKindAsc' THEN a.kind END,
-             CASE WHEN ?12 = 'accountKindDesc' THEN a.kind END DESC,
-             CASE WHEN ?12 = 'ownerAsc' THEN a.owner END COLLATE NOCASE,
-             CASE WHEN ?12 = 'ownerDesc' THEN a.owner END COLLATE NOCASE DESC,
-             CASE WHEN ?12 = 'category' THEN c.sort_order END,
-             CASE WHEN ?12 = 'category' THEN c.id END,
-             CASE WHEN ?12 IN ('category', 'dateDesc', 'accountNameAsc', 'accountNameDesc',
+             CASE WHEN ?15 = 'accountNameAsc' THEN a.name END COLLATE NOCASE,
+             CASE WHEN ?15 = 'accountNameDesc' THEN a.name END COLLATE NOCASE DESC,
+             CASE WHEN ?15 = 'accountKindAsc' THEN a.kind END,
+             CASE WHEN ?15 = 'accountKindDesc' THEN a.kind END DESC,
+             CASE WHEN ?15 = 'ownerAsc' THEN a.owner END COLLATE NOCASE,
+             CASE WHEN ?15 = 'ownerDesc' THEN a.owner END COLLATE NOCASE DESC,
+             CASE WHEN ?15 = 'category' THEN c.sort_order END,
+             CASE WHEN ?15 = 'category' THEN c.id END,
+             CASE WHEN ?15 IN ('category', 'dateDesc', 'accountNameAsc', 'accountNameDesc',
                'accountKindAsc', 'accountKindDesc', 'ownerAsc', 'ownerDesc') THEN r.posted_date END DESC,
-             CASE WHEN ?12 = 'dateAsc' THEN r.posted_date END,
-             CASE WHEN ?12 = 'amountAsc' THEN r.amount_cents END,
-             CASE WHEN ?12 = 'amountDesc' THEN r.amount_cents END DESC,
-             CASE WHEN ?12 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END
+             CASE WHEN ?15 = 'dateAsc' THEN r.posted_date END,
+             CASE WHEN ?15 = 'amountAsc' THEN r.amount_cents END,
+             CASE WHEN ?15 = 'amountDesc' THEN r.amount_cents END DESC,
+             CASE WHEN ?15 = 'descriptionAsc' THEN COALESCE(e.nickname, r.raw_description) END
                COLLATE NOCASE,
-             CASE WHEN ?12 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END
+             CASE WHEN ?15 = 'descriptionDesc' THEN COALESCE(e.nickname, r.raw_description) END
                COLLATE NOCASE DESC,
-             CASE WHEN ?12 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END
+             CASE WHEN ?15 IN ('category', 'dateDesc', 'amountDesc', 'descriptionDesc') THEN r.id END
                DESC,
              r.id
-           LIMIT ?13 OFFSET ?14"#,
+           LIMIT ?16 OFFSET ?17"#,
         b.account,
         b.from,
         b.to,
@@ -149,6 +163,9 @@ pub async fn rows(
         b.search,
         b.kind,
         b.owner,
+        b.flow,
+        b.amount,
+        b.description,
         order_key(order),
         limit,
         offset,
@@ -180,6 +197,20 @@ pub async fn rows(
             bank_category: row.bank_category,
         })
         .collect())
+}
+
+pub async fn transfer_row(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<Option<TransferRow>, AppError> {
+    Ok(sqlx::query_as!(
+        TransferRow,
+        r#"SELECT id, account_id, posted_date, amount_cents AS "amount: Cents"
+           FROM raw_transactions WHERE id = ?"#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn transfer_pool(
@@ -269,7 +300,10 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
                   OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
              AND (?10 IS NULL OR a.kind = ?10)
-             AND (?11 IS NULL OR a.owner = ?11)"#,
+             AND (?11 IS NULL OR a.owner = ?11)
+             AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
+             AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)
+             AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\' OR r.raw_description LIKE ?14 ESCAPE '\')"#,
         b.account,
         b.from,
         b.to,
@@ -281,6 +315,9 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
         b.search,
         b.kind,
         b.owner,
+        b.flow,
+        b.amount,
+        b.description,
     )
     .fetch_one(conn)
     .await?)
@@ -314,6 +351,9 @@ pub async fn totals(
                       OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
                  AND (?10 IS NULL OR a.kind = ?10)
                  AND (?11 IS NULL OR a.owner = ?11)
+                 AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
+                 AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)
+                 AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\' OR r.raw_description LIKE ?14 ESCAPE '\')
                GROUP BY c.id
                ORDER BY c.sort_order"#,
             b.account,
@@ -327,6 +367,9 @@ pub async fn totals(
             b.search,
             b.kind,
             b.owner,
+            b.flow,
+            b.amount,
+            b.description,
         )
         .fetch_all(conn)
         .await?),

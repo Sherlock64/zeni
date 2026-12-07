@@ -34,7 +34,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `review.rs` (unreviewed model groups)
 - `builds.rs` (model builds, trimmed to the Ollama context window)
 - `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
-- `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting; the Transfers page's scan job (`start_transfer_scan`, batches of 500, sets `transfer_scan_done`), the paged list and link/unlink)
+- `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting; the Transfers page's scan job (`start_transfer_scan`, batches of 500, sets `transfer_scan_done`), the paged list and link/unlink, and `link_rows` for a pair picked by hand on the Search tab, which refuses same-account, same-sign, already-linked and missing rows)
 - `import_acceptance_tests.rs` (V3 acceptance tests over the fixtures)
 - `version.rs` (`APP_VERSION`, semver parse)
 - `startup.rs` (runs before the UI, holds the continue-startup logic the commands call: compares last run version with the app version, takes the `pre-update` backup, then migrates; blocks on a failed backup or newer data)
@@ -49,6 +49,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `components/csv-layouts-card.tsx` lists, edits and deletes saved layouts in Settings
 - `components/transfers-card.tsx` is the Transfers card in Settings (the automatic-linking switch)
 - `pages/transfers.tsx` is the Transfers page: tabs for Suggested, Linked, Unlinked and Dismissed, Link and Unlink buttons, and the scan's progress or waiting state from `hooks/use-job-status.ts`; Suggested loads more as you scroll, the other tabs page
+- `components/transfer-search.tsx` is the Search tab of the Transfers page: the Sent and Received selection card and the search table that links a hand-picked pair
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page

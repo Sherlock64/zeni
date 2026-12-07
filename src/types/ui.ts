@@ -318,6 +318,12 @@ export type TransferVerb = "Link" | "Unlink";
 
 export type TransferChange = { verb: TransferVerb; id: number };
 
+export type TransferFlow = NonNullable<TransactionQuery["flow"]>;
+
+export type TransferPicks = Partial<Record<TransferFlow, Transaction>>;
+
+export type TransferSearchFilters = { accountId?: number; description: string; amount: string; from: string; to: string };
+
 export type TransferSideProps = { side: TransferSide };
 
 export type TransferActionsProps = {

@@ -59,7 +59,7 @@ import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameReque
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
 import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
-import type { FakeBackend, FakeHandler, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferStatus } from "@/types/command";
+import type { FakeBackend, FakeHandler, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferRowsRequest, FakeTransferStatus } from "@/types/command";
 
 export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
@@ -262,6 +262,28 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       setStatuses((p) => (p.id === id ? "linked" : p.status === "suggested" && sharesRow(p, pair) ? "dismissed" : p.status));
       return null;
     },
+    link_transfer_rows: ({ outflowId, inflowId }: FakeTransferRowsRequest) => {
+      const refuse = (message: string) => ({ kind: "Validation", message });
+      const out = page().rows.find((r) => r.id === outflowId);
+      const into = page().rows.find((r) => r.id === inflowId);
+      if (!out || !into) throw refuse("That row no longer exists.");
+      if (out.accountId === into.accountId) throw refuse("Pick rows from two different accounts.");
+      if (out.amountCents >= 0 || into.amountCents <= 0) throw refuse("Pick one sent and one received row.");
+      const taken = transfers().some((p) => p.status === "linked" && (p.outflowId === outflowId || p.inflowId === inflowId));
+      if (taken || out.linkedAccount || into.linkedAccount) throw refuse("One of these rows is already linked.");
+      const saved = transfers().find((p) => p.outflowId === outflowId && p.inflowId === inflowId);
+      const side = ({ accountName, postedDate, description }: typeof out) => ({ accountName, postedDate, description });
+      const pair: FakeTransfer = saved ?? { id: nextId(transfers()), status: "linked", outflowId, inflowId, amountCents: into.amountCents, from: side(out), to: side(into) };
+      if (!saved) state.list_transfer_links = [...transfers(), pair];
+      setStatuses((p) => (p.id === pair.id ? "linked" : p.status === "suggested" && sharesRow(p, pair) ? "dismissed" : p.status));
+      state.list_transactions = {
+        ...page(),
+        rows: page().rows.map((r) =>
+          r.id === outflowId || r.id === inflowId ? { ...r, category: "Account transfer", linkedAccount: (r.id === outflowId ? into : out).accountName } : r,
+        ),
+      };
+      return null;
+    },
     unlink_transfer: ({ id }: FakeTransferIdRequest) => {
       const pair = transferWith(id, ["suggested", "linked"]);
       setStatuses((p) => (p.id === id ? "unlinked" : p.status));
@@ -336,6 +358,8 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     list_transactions: (query: TransactionQuery) => {
       const { rows, total } = page();
       const search = query.search?.toLowerCase();
+      const amount = query.amount?.replace(/[$,\-\s]/g, "");
+      const description = query.description?.trim().toLowerCase();
       const accounts = new Map(get<Account[]>("list_accounts").map((a) => [a.id, a]));
       const matches = rows.filter(
         (row) =>
@@ -346,7 +370,10 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
           (!query.to || row.postedDate <= query.to) &&
           (!search || [row.description, row.memo, row.nickname].some((text) => text?.toLowerCase().includes(search))) &&
           (query.categoryId === undefined || row.categoryId === query.categoryId) &&
-          (!query.uncategorized || row.categoryId === null),
+          (!query.uncategorized || row.categoryId === null) &&
+          (query.flow === undefined || (query.flow === "out" ? row.amountCents < 0 : row.amountCents > 0)) &&
+          (!amount || (Math.abs(row.amountCents) / 100).toFixed(2).includes(amount)) &&
+          (!description || [row.description, row.nickname].some((text) => text?.toLowerCase().includes(description))),
       );
       const keys: Record<TransactionQuery["sort"], (row: TransactionPage["rows"][number]) => number | string> = {
         date: (row) => row.postedDate,
@@ -364,7 +391,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       matches.sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : tie(a, b)));
       const filtered =
         query.from || query.to || search || query.categoryId !== undefined || query.uncategorized ||
-        query.accountId !== undefined || query.accountKind !== undefined || query.owner !== undefined;
+        query.accountId !== undefined || query.accountKind !== undefined || query.owner !== undefined || query.flow !== undefined || amount || description;
       const start = query.page * query.pageSize;
       return { rows: matches.slice(start, start + query.pageSize), total: filtered ? matches.length : Math.max(total, rows.length) };
     },

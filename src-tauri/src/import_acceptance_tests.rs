@@ -215,6 +215,9 @@ impl Db {
                 account_id: None,
                 account_kind: None,
                 owner: None,
+                flow: None,
+                amount: None,
+                description: None,
             },
         ))
         .unwrap();

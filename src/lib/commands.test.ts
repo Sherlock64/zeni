@@ -1,4 +1,4 @@
-import { accountDeleteCounts, appInfo, deleteAccount } from "@/lib/commands";
+import { accountDeleteCounts, appInfo, deleteAccount, linkTransferRows } from "@/lib/commands";
 import { backend } from "@/test-setup";
 
 test("resolves with the command's response", async () => {
@@ -46,4 +46,11 @@ test("account delete commands send their request", async () => {
     ["account_delete_counts", { accountId: 7 }],
     ["delete_account", { accountId: 7 }],
   ]);
+});
+
+test("linkTransferRows sends its request", async () => {
+  const seen: unknown[] = [];
+  backend.on("link_transfer_rows", (request: unknown) => (seen.push(request), null));
+  await linkTransferRows({ outflowId: 1, inflowId: 2 });
+  expect(seen).toEqual([{ outflowId: 1, inflowId: 2 }]);
 });

@@ -117,6 +117,7 @@ pub fn run() {
             commands::start_transfer_scan,
             commands::list_transfer_links,
             commands::link_transfer,
+            commands::link_transfer_rows,
             commands::unlink_transfer,
             commands::list_categories,
             commands::add_category,

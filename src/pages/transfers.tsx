@@ -3,6 +3,7 @@ import { ArrowLeftRightIcon, ArrowRightIcon, LinkIcon, UnlinkIcon } from "lucide
 import { useEffect, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Page } from "@/components/page";
+import { TransferSearch } from "@/components/transfer-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -104,7 +105,7 @@ function ScanGate() {
 
 function TransferTabs() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<LinkStatus>("suggested");
+  const [tab, setTab] = useState<LinkStatus | "search">("suggested");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const list = useRef<HTMLDivElement>(null);
@@ -117,8 +118,8 @@ function TransferTabs() {
   });
   const table = useQuery({
     queryKey: [...LIST_KEY, tab, page, pageSize],
-    queryFn: () => listTransferLinks({ status: tab, page, pageSize }),
-    enabled: tab !== "suggested",
+    queryFn: () => listTransferLinks({ status: tab as LinkStatus, page, pageSize }),
+    enabled: tab !== "suggested" && tab !== "search",
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === tab ? previous : undefined),
   });
   const change = useMutation({
@@ -301,7 +302,7 @@ function TransferTabs() {
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          setTab(value as LinkStatus);
+          setTab(value as LinkStatus | "search");
           setPage(0);
         }}
         className="gap-4"
@@ -313,12 +314,16 @@ function TransferTabs() {
               {counts && <Badge variant="secondary">{counts[value]}</Badge>}
             </TabsTrigger>
           ))}
+          <TabsTrigger value="search">Search</TabsTrigger>
         </TabsList>
         {TABS.map(({ value, label }) => (
           <TabsContent key={value} value={value}>
             {value === "suggested" ? cards() : rowsTable(label)}
           </TabsContent>
         ))}
+        <TabsContent value="search">
+          <TransferSearch />
+        </TabsContent>
       </Tabs>
     </div>
   );

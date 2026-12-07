@@ -6,6 +6,7 @@
 - Transfers: after an import, a new row whose opposite sits in another of your accounts (same amount, same day or one day apart) is linked as a transfer and counted as one in spending; a built-in Account transfer category and a Link transfers automatically on import setting come with it (#298).
 - Sidebar: the header shows the Zeni app icon in place of the "Z" tile (#325).
 - Transfers: a Transfers page lists suggested, linked, unlinked and dismissed pairs with Link and Unlink, and scans older rows once for suggestions; a linked row's categorize dialog links to it (#301).
+- Transfers: a Search tab on the Transfers page links any sent row to any received row in another account, whatever their amounts and dates, with filters by account, description, amount and date range (#300).
 
 ## 9.2.0
 

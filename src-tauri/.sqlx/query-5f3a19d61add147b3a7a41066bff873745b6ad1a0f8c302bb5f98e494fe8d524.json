@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: u32\"\n           FROM raw_transactions r\n           JOIN accounts a ON a.id = r.account_id\n           JOIN effective_categories e ON e.raw_transaction_id = r.id\n           LEFT JOIN categories c ON c.id = e.category_id\n           WHERE (?1 IS NULL OR r.account_id = ?1)\n             AND (?2 IS NULL OR r.posted_date >= ?2)\n             AND (?3 IS NULL OR r.posted_date <= ?3)\n             AND (?4 IS NULL OR e.category_id = ?4)\n             AND (NOT ?5 OR e.category_id IS NULL)\n             AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))\n             AND (?7 IS NULL OR e.reviewed = ?7)\n             AND (?8 IS NULL OR r.import_id = ?8)\n             AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\\' OR r.raw_description LIKE ?9 ESCAPE '\\'\n                  OR r.memo LIKE ?9 ESCAPE '\\' OR e.note LIKE ?9 ESCAPE '\\')\n             AND (?10 IS NULL OR a.kind = ?10)\n             AND (?11 IS NULL OR a.owner = ?11)\n             AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))\n             AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)\n             AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\\' OR r.raw_description LIKE ?14 ESCAPE '\\')",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: u32",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5f3a19d61add147b3a7a41066bff873745b6ad1a0f8c302bb5f98e494fe8d524"
+}
