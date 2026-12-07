@@ -413,6 +413,26 @@ test("puts Back up now on the row with the retention field and Save", async () =
   expect(row?.contains(screen.getByRole("table"))).toBe(false);
 });
 
+test("lays out the retention label, field, Save and hint on one row", async () => {
+  renderCard();
+  const input = await screen.findByLabelText("Automatic backups to keep");
+  const parts = [
+    screen.getByText("Automatic backups to keep"),
+    input,
+    screen.getByRole("button", { name: "Save" }),
+    screen.getByText("1 to 365"),
+  ];
+  const row = parts.reduce<Element>((ancestor, part) => sharedAncestor(ancestor, part)!, input);
+  expect(row.classList.contains("flex")).toBe(true);
+  const stacked = parts.flatMap((part) => {
+    const found = [];
+    for (let node = part.parentElement; node && row.contains(node); node = node.parentElement)
+      if (node.classList.contains("flex-col")) found.push(`${part.textContent || part.tagName} is stacked`);
+    return found;
+  });
+  expect(stacked).toEqual([]);
+});
+
 function hintText(input: HTMLElement) {
   return (input.getAttribute("aria-describedby") ?? "")
     .split(" ")

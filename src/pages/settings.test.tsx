@@ -150,6 +150,37 @@ test.each([
   expect(scroll).not.toHaveBeenCalled();
 });
 
+async function navigateFromTransactions(search: { tab: "ai"; setting?: "model-builds" }) {
+  const scrolls: unknown[] = [];
+  const toElement = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+    scrolls.push(this.id);
+  });
+  const toWindow = vi.spyOn(window, "scrollTo").mockImplementation(() => void scrolls.push("top"));
+  onTestFinished(() => {
+    toElement.mockRestore();
+    toWindow.mockRestore();
+  });
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/transactions"] }) });
+  renderWithClient(<RouterProvider router={router} />);
+  await screen.findByRole("heading", { name: "Transactions", level: 1 });
+  await settle();
+  scrolls.length = 0;
+  await router.navigate({ to: "/settings", search });
+  await screen.findByRole("heading", { name: "Model builds", level: 3 });
+  await settle();
+  return scrolls;
+}
+
+test("navigating to a linked setting from another page leaves it scrolled into view", async () => {
+  const scrolls = await navigateFromTransactions({ tab: "ai", setting: "model-builds" });
+  expect(scrolls.at(-1)).toBe("setting-model-builds");
+});
+
+test("navigating to a tab without a setting from another page starts at the top", async () => {
+  const scrolls = await navigateFromTransactions({ tab: "ai" });
+  expect(scrolls.at(-1)).toBe("top");
+});
+
 test.each([
   ["?tab=data", "Data"],
   ["?tab=data&setting=ollama", "Data"],
