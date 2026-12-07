@@ -316,6 +316,8 @@ export type SettingsSearch = { tab?: SettingsTab; setting?: SettingId };
 
 export type TransferVerb = "Link" | "Unlink";
 
+export type TransferChange = { verb: TransferVerb; id: number };
+
 export type TransferSideProps = { side: TransferSide };
 
 export type TransferActionsProps = {

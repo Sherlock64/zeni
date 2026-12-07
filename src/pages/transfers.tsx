@@ -19,7 +19,7 @@ import { formatCents } from "@/lib/money";
 import { invalidate, JOB_STATUS_KEY, LEDGER_KEY } from "@/lib/query-keys";
 import type { LinkStatus } from "@/types/bindings/LinkStatus";
 import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
-import type { TransferActionsProps, TransferSideProps, TransferVerb } from "@/types/ui";
+import type { TransferActionsProps, TransferChange, TransferSideProps, TransferVerb } from "@/types/ui";
 
 const LIST_KEY = [...LEDGER_KEY, "list_transfer_links"] as const;
 const SCAN_KEY = ["start_transfer_scan"] as const;
@@ -122,7 +122,7 @@ function TransferTabs() {
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === tab ? previous : undefined),
   });
   const change = useMutation({
-    mutationFn: ({ verb, id }: { verb: TransferVerb; id: number }) =>
+    mutationFn: ({ verb, id }: TransferChange) =>
       (verb === "Link" ? linkTransfer : unlinkTransfer)({ id }),
     onSettled: async () => {
       await invalidate(queryClient, "category");
