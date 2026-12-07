@@ -31,3 +31,5 @@ export type FakeTransfer = TransferLinkRow & { status: LinkStatus; outflowId: nu
 export type FakeTransferListRequest = ListTransferLinksRequest;
 
 export type FakeTransferIdRequest = TransferLinkRequest;
+
+export type FakeTransferRowsRequest = { outflowId: number; inflowId: number };

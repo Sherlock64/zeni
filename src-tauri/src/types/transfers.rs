@@ -120,3 +120,13 @@ pub struct TransferLinkRequest {
     #[ts(type = "number")]
     pub id: i64,
 }
+
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LinkTransferRowsRequest {
+    #[ts(type = "number")]
+    pub outflow_id: i64,
+    #[ts(type = "number")]
+    pub inflow_id: i64,
+}

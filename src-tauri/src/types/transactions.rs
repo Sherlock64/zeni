@@ -23,6 +23,14 @@ pub enum SortDirection {
     Desc,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TransactionFlow {
+    Out,
+    In,
+}
+
 #[derive(Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -53,6 +61,18 @@ pub struct TransactionQuery {
     #[serde(default)]
     #[ts(optional)]
     pub owner: Option<String>,
+    /// Only money out or only money in; zero-amount rows are neither.
+    #[serde(default)]
+    #[ts(optional)]
+    pub flow: Option<TransactionFlow>,
+    /// Part of the amount written as dollars and cents, sign ignored.
+    #[serde(default)]
+    #[ts(optional)]
+    pub amount: Option<String>,
+    /// Case-insensitive substring of the raw description.
+    #[serde(default)]
+    #[ts(optional)]
+    pub description: Option<String>,
     pub sort: TransactionSort,
     pub direction: SortDirection,
     /// 0-based.

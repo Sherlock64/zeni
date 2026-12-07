@@ -5,8 +5,9 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::types::{
     AppError, AppState, JobCtx, JobKind, JobOutcome, LedgerFilter, LedgerOrder, LedgerPage,
-    LinkStatus, ListTransferLinksRequest, TransferCounts, TransferLink, TransferLinkList,
-    TransferLinkRequest, TransferPair, TransferPlan, TransferRow, TransferScan, TransferSettings,
+    LinkStatus, LinkTransferRowsRequest, ListTransferLinksRequest, TransferCounts, TransferLink,
+    TransferLinkList, TransferLinkRequest, TransferPair, TransferPlan, TransferRow, TransferScan,
+    TransferSettings,
 };
 use crate::{db, jobs, ledger, security};
 
@@ -317,6 +318,10 @@ pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), 
     link_pair(&mut tx, pair).await?;
     tx.commit().await?;
     Ok(())
+}
+
+pub async fn link_rows(state: &AppState, request: LinkTransferRowsRequest) -> Result<(), AppError> {
+    todo!()
 }
 
 pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<(), AppError> {
@@ -1249,5 +1254,103 @@ mod tests {
         };
         gone(run(super::link(&f.state, TransferLinkRequest { id: 999 })));
         gone(run(unlink(&f.state, TransferLinkRequest { id: 999 })));
+    }
+
+    fn by_hand(f: &Fixture, outflow_id: i64, inflow_id: i64) -> Result<(), AppError> {
+        let request = LinkTransferRowsRequest {
+            outflow_id,
+            inflow_id,
+        };
+        run(link_rows(&f.state, request))
+    }
+
+    #[test]
+    fn link_rows_links_any_amounts_and_dates_and_shows_account_transfer() {
+        let f = fixture("transfers-hand");
+        let out = f.deposit(1, "2026-10-03", -100_500);
+        let inflow = f.deposit(2, "2026-10-20", 100_000);
+
+        by_hand(&f, out, inflow).unwrap();
+
+        assert_eq!(f.links(), [link(out, inflow, Linked)]);
+        for (id, other) in [(out, "Savings"), (inflow, "Checking")] {
+            assert_eq!(
+                shown_link(&f.shown(id)),
+                (Some(ACCOUNT_TRANSFER), Some(SetBy::Transfer), Some(other))
+            );
+        }
+    }
+
+    #[test]
+    fn link_rows_reuses_a_suggested_or_unlinked_record_and_dismisses_competitors() {
+        for (name, status) in [
+            ("transfers-hand-suggested", Suggested),
+            ("transfers-hand-unlinked", Unlinked),
+        ] {
+            let f = fixture(name);
+            let out = f.deposit(1, "2026-10-03", -50_000);
+            let other_out = f.deposit(1, "2026-10-03", -50_000);
+            let savings = f.deposit(2, "2026-10-03", 50_000);
+            let second_in = f.deposit(2, "2026-10-04", 50_000);
+            f.seed(out, savings, status);
+            f.seed(out, second_in, Suggested);
+            f.seed(other_out, savings, Suggested);
+            f.seed(other_out, second_in, Suggested);
+            let record = f.link_id(out, savings).id;
+
+            by_hand(&f, out, savings).unwrap();
+
+            assert_eq!(f.link_id(out, savings).id, record);
+            assert_eq!(
+                f.links(),
+                sorted(vec![
+                    link(out, savings, Linked),
+                    link(out, second_in, Dismissed),
+                    link(other_out, savings, Dismissed),
+                    link(other_out, second_in, Suggested),
+                ])
+            );
+        }
+    }
+
+    #[test]
+    fn link_rows_refuses_same_account_same_sign_linked_and_missing_rows() {
+        let f = fixture("transfers-hand-refused");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let same_account_in = f.deposit(1, "2026-10-03", 50_000);
+        let savings_out = f.deposit(2, "2026-10-03", -50_000);
+        let savings_in = f.deposit(2, "2026-10-03", 50_000);
+        let checking_in = f.deposit(1, "2026-10-04", 60_000);
+        let zero = f.deposit(2, "2026-10-04", 0);
+        let linked_out = f.deposit(1, "2026-10-05", -70_000);
+        let linked_in = f.deposit(2, "2026-10-05", 70_000);
+        f.seed(linked_out, linked_in, Linked);
+        let before = f.links();
+
+        const MISSING: &str = "That row no longer exists.";
+        const ACCOUNTS: &str = "Pick rows from two different accounts.";
+        const SIGNS: &str = "Pick one sent and one received row.";
+        const TAKEN: &str = "One of these rows is already linked.";
+        for (outflow, inflow, expected) in [
+            (999, savings_in, MISSING),
+            (out, 999, MISSING),
+            (out, same_account_in, ACCOUNTS),
+            (out, savings_out, SIGNS),
+            (checking_in, savings_in, SIGNS),
+            (savings_in, out, SIGNS),
+            (out, zero, SIGNS),
+            (zero, checking_in, SIGNS),
+            (linked_out, savings_in, TAKEN),
+            (out, linked_in, TAKEN),
+            (linked_out, linked_in, TAKEN),
+        ] {
+            match by_hand(&f, outflow, inflow) {
+                Err(AppError::Validation(message)) => {
+                    assert_eq!(message, expected, "{outflow} {inflow}")
+                }
+                other => panic!("{outflow} {inflow}: {other:?}"),
+            }
+        }
+        assert_eq!(f.links(), before);
     }
 }

@@ -1,6 +1,7 @@
 import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
+import type { TransactionPage } from "@/types/bindings/TransactionPage";
 
 const rule = { mode: "contains", field: "description", pattern: "bakery" } as const;
 
@@ -67,4 +68,24 @@ test("hold delays a command until released, then runs it as usual", async () => 
   release();
   await deleting;
   expect((await listCategories()).some((c) => c.id === 1)).toBe(false);
+});
+
+test("link_transfer_rows refuses same account, same sign, linked and missing rows, else links the pair", async () => {
+  const base = (backend.get("list_transactions") as TransactionPage).rows[0];
+  const row = (id: number, accountId: number, amountCents: number, linkedAccount: string | null = null) => ({ ...base, id, accountId, amountCents, linkedAccount });
+  const rows = [row(1, 1, -500), row(2, 1, 500), row(3, 2, -500), row(4, 2, 450), row(5, 2, 500, "Checking")];
+  backend.set("list_transactions", { rows, total: rows.length }).set("list_transfer_links", []);
+  const link = (outflowId: number, inflowId: number) => backend.handle("link_transfer_rows", { request: { outflowId, inflowId } });
+  const refused = (message: string) => ({ kind: "Validation", message });
+
+  await expect(link(1, 99)).rejects.toEqual(refused("That row no longer exists."));
+  await expect(link(1, 2)).rejects.toEqual(refused("Pick rows from two different accounts."));
+  await expect(link(1, 3)).rejects.toEqual(refused("Pick one sent and one received row."));
+  await expect(link(4, 1)).rejects.toEqual(refused("Pick one sent and one received row."));
+  await expect(link(1, 5)).rejects.toEqual(refused("One of these rows is already linked."));
+  expect(backend.get("list_transfer_links")).toEqual([]);
+
+  expect(await link(1, 4)).toBeNull();
+  expect(backend.get("list_transfer_links")).toMatchObject([{ status: "linked", outflowId: 1, inflowId: 4 }]);
+  await expect(link(1, 4)).rejects.toEqual(refused("One of these rows is already linked."));
 });

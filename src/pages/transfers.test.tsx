@@ -5,6 +5,7 @@ import { formatCents } from "@/lib/money";
 import { TRANSACTIONS_KEY } from "@/lib/query-keys";
 import { TransfersPage } from "@/pages/transfers";
 import { backend, renderWithClient, settle } from "@/test-setup";
+import type { Transaction } from "@/types/bindings/Transaction";
 import type { FakeTransfer, FakeTransferStatus } from "@/types/command";
 
 let observers: { callback: IntersectionObserverCallback; targets: Set<Element> }[] = [];
@@ -253,4 +254,181 @@ test.each(["Link", "Unlink"] as const)("%s from the keyboard on a suggestion lea
   await settle();
   expect(document.activeElement).not.toBe(document.body);
   expect(document.activeElement).toBe(screen.getByRole("tab", { selected: true }));
+});
+
+const row = (id: number, amountCents: number, extra: Partial<Transaction> = {}): Transaction => ({
+  id,
+  importId: 1,
+  accountId: amountCents < 0 ? 1 : 2,
+  accountName: amountCents < 0 ? "Checking" : "Joint savings",
+  postedDate: day(id),
+  amountCents,
+  description: `${amountCents < 0 ? "SENT" : "GOT"} ${id}`,
+  memo: null,
+  transactionType: null,
+  runningBalanceCents: null,
+  nickname: null,
+  categoryId: null,
+  category: null,
+  setBy: null,
+  reviewed: false,
+  note: null,
+  linkedAccount: null,
+  ...extra,
+});
+const seedRows = (...rows: Transaction[]) => {
+  seed();
+  backend.set("list_transactions", { rows, total: rows.length });
+};
+const half = (side: "Sent" | "Received") => screen.getByRole("button", { name: new RegExp(`^${side}`) });
+const tableRows = () => within(screen.getByRole("table")).queryAllByRole("button");
+const listed = () => tableRows().map((control) => /(SENT|GOT) \d+/.exec(control.getAttribute("aria-label") ?? control.textContent ?? "")?.[0]);
+const rowButton = (description: string) =>
+  within(screen.getByRole("table")).getByRole("button", { name: new RegExp(`${description}(?!\\d)`) });
+const isOff = (control: HTMLElement) => control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true";
+const linkButton = () => screen.getByRole("button", { name: "Link as transfer" });
+const openSearch = async () => {
+  renderPage();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Search" }), { button: 0 });
+  await screen.findByRole("table");
+};
+const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("search tab sits after dismissed with equal sent and received halves", async () => {
+  seedRows(row(1, -5000), row(2, 4500), row(3, 0, { description: "SENT 3" }));
+  await openSearch();
+
+  const tabs = screen.getAllByRole("tab").map((element) => element.textContent);
+  expect(tabs[3]).toMatch(/^Dismissed/);
+  expect(tabs[4]).toBe("Search");
+  expect(half("Sent").textContent).toContain("Nothing picked");
+  expect(half("Received").textContent).toContain("Nothing picked");
+  expect(half("Sent").getAttribute("aria-pressed")).toBe("true");
+  expect(half("Received").getAttribute("aria-pressed")).not.toBe("true");
+  expect(isOff(linkButton())).toBe(true);
+  await waitFor(() => expect(listed()).toEqual(["SENT 1"]));
+
+  fireEvent.click(half("Received"));
+  expect(half("Received").getAttribute("aria-pressed")).toBe("true");
+  expect(half("Sent").getAttribute("aria-pressed")).not.toBe("true");
+  await waitFor(() => expect(listed()).toEqual(["GOT 2"]));
+});
+
+test("each filter narrows the search table and scrolling loads more", async () => {
+  const sent = Array.from({ length: 30 }, (_, i) => row(i + 1, -(1000 + i + 1)));
+  sent[1] = row(2, -99500, { accountId: 2, accountName: "Joint savings", description: "SENT 2 Wire" });
+  sent[2] = row(3, -9950, { memo: "wire" });
+  seedRows(...sent);
+  await openSearch();
+  const all = Array.from({ length: 30 }, (_, i) => `SENT ${30 - i}`);
+
+  await waitFor(() => expect(listed()).toEqual(all.slice(0, 25)));
+  await settle();
+  await scrollToEnd();
+  await waitFor(() => expect(listed()).toEqual(all));
+
+  type(/^(search )?(name|description)/i, "wIrE");
+  await waitFor(() => expect(listed()).toEqual(["SENT 2"]));
+  type(/^(search )?(name|description)/i, "");
+
+  type(/^(search )?amount/i, "99");
+  await waitFor(() => expect(listed()).toEqual(["SENT 3", "SENT 2"]));
+  type(/^(search )?amount/i, "");
+
+  type(/^from/i, day(4));
+  type(/^to\b/i, day(6));
+  await waitFor(() => expect(listed()).toEqual(["SENT 6", "SENT 5", "SENT 4"]));
+  type(/^from/i, "");
+  type(/^to\b/i, "");
+
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /account/i }), { key: "ArrowDown" });
+  const options = within(await screen.findByRole("listbox"));
+  expect(options.getAllByRole("option").map((option) => option.textContent)).toEqual(["All accounts", "Checking", "Joint savings"]);
+  fireEvent.click(options.getByRole("option", { name: "Joint savings" }));
+  await waitFor(() => expect(listed()).toEqual(["SENT 2"]));
+});
+
+test("linked rows show greyed with a Linked label and cannot be picked", async () => {
+  seedRows(row(1, -5000), row(2, -6000, { linkedAccount: "Joint savings" }));
+  await openSearch();
+  await waitFor(() => expect(listed()).toEqual(["SENT 2", "SENT 1"]));
+
+  const linked = rowButton("SENT 2");
+  expect(within(linked.closest("tr")!).getByText("Linked")).toBeTruthy();
+  expect(within(rowButton("SENT 1").closest("tr")!).queryByText("Linked")).toBeNull();
+  expect(linked.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(linked);
+  await settle();
+  expect(half("Sent").textContent).toContain("Nothing picked");
+  expect(half("Sent").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("picking both halves then Link as transfer moves the pair to Linked", async () => {
+  seedRows(row(1, -5000), row(4, 4500));
+  await openSearch();
+
+  fireEvent.click(await waitFor(() => rowButton("SENT 1")));
+  for (const text of ["SENT 1", formatCents(5000).replace("-", ""), "Checking", formatDate(day(1))]) expect(half("Sent").textContent).toContain(text);
+  expect(half("Received").getAttribute("aria-pressed")).toBe("true");
+  expect(isOff(linkButton())).toBe(true);
+
+  fireEvent.click(await waitFor(() => rowButton("GOT 4")));
+  expect(half("Received").textContent).toContain("GOT 4");
+  expect(screen.getByText(`3 days apart · amounts differ by ${formatCents(500)}`)).toBeTruthy();
+  expect(isOff(linkButton())).toBe(false);
+
+  fireEvent.click(rowButton("GOT 4"));
+  expect(half("Received").textContent).toContain("Nothing picked");
+  expect(isOff(linkButton())).toBe(true);
+  fireEvent.click(rowButton("GOT 4"));
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(half("Sent").textContent).toContain("Nothing picked");
+  expect(half("Received").textContent).toContain("Nothing picked");
+
+  fireEvent.click(half("Sent"));
+  fireEvent.click(await waitFor(() => rowButton("SENT 1")));
+  fireEvent.click(await waitFor(() => rowButton("GOT 4")));
+  backend.failOnce("link_transfer_rows", { kind: "Validation", message: "That row no longer exists." });
+  fireEvent.click(linkButton());
+  expect(await screen.findByText("That row no longer exists.")).toBeTruthy();
+  expect(half("Sent").textContent).toContain("SENT 1");
+
+  fireEvent.click(linkButton());
+  await waitFor(() => expect(half("Sent").textContent).toContain("Nothing picked"));
+  expect(half("Received").textContent).toContain("Nothing picked");
+  await waitFor(() => expect(within(rowButton("GOT 4").closest("tr")!).getByText("Linked")).toBeTruthy());
+  fireEvent.click(half("Sent"));
+  await waitFor(() => expect(within(rowButton("SENT 1").closest("tr")!).getByText("Linked")).toBeTruthy());
+
+  await openTab("Linked", 1);
+  expect(await screen.findByText("SENT 1")).toBeTruthy();
+  expect(screen.getByText("GOT 4")).toBeTruthy();
+});
+
+test("search tab works from the keyboard", async () => {
+  seedRows(row(1, -5000), row(2, 5000));
+  await openSearch();
+  const press = (control: HTMLElement) => {
+    expect(control.tagName).toBe("BUTTON");
+    expect(control.getAttribute("tabindex")).not.toBe("-1");
+    act(() => control.focus());
+    expect(document.activeElement).toBe(control);
+    fireEvent.click(control);
+  };
+
+  press(half("Sent"));
+  const first = await waitFor(() => rowButton("SENT 1"));
+  for (const text of [formatCents(5000), "Checking", formatDate(day(1))]) {
+    expect(first.getAttribute("aria-label") ?? first.textContent).toContain(text);
+  }
+  press(first);
+  await settle();
+  expect(document.activeElement).not.toBe(document.body);
+  press(await waitFor(() => rowButton("GOT 2")));
+  expect(screen.getByText(/same amount/)).toBeTruthy();
+
+  press(linkButton());
+  await waitFor(() => expect(half("Sent").textContent).toContain("Nothing picked"));
+  await settle();
+  expect(document.activeElement).not.toBe(document.body);
 });

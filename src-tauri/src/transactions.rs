@@ -104,7 +104,7 @@ pub(crate) fn is_date(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, run};
-    use crate::types::{AccountKind, Cents};
+    use crate::types::{AccountKind, Cents, TransactionFlow};
     use crate::types::{SortDirection, TransactionSort};
 
     struct Fixture(TestDb);
@@ -153,6 +153,9 @@ mod tests {
             account_id: None,
             account_kind: None,
             owner: None,
+            flow: None,
+            amount: None,
+            description: None,
         }
     }
 
@@ -284,6 +287,93 @@ mod tests {
         ] {
             let got = ids(&f, |q| (q.sort, q.direction) = (sort, direction));
             assert_eq!(got.0, expected, "{sort:?} {direction:?}");
+        }
+    }
+
+    fn amounts(name: &str) -> Fixture {
+        let f = Fixture(TestDb::new(name));
+        f.account("Checking");
+        for (id, cents) in [
+            (1, -99_500),
+            (2, 9_950),
+            (3, -99),
+            (4, 0),
+            (5, 123_456),
+            (6, -5),
+        ] {
+            f.row()
+                .id(id)
+                .date("2026-10-01")
+                .amount(Cents::new(cents))
+                .insert();
+        }
+        f
+    }
+
+    #[test]
+    fn filters_by_flow_and_amount_in_rows_and_count() {
+        let f = amounts("flow-amount");
+        let got = |flow: Option<TransactionFlow>, amount: &str| {
+            ids(&f, |q| {
+                q.flow = flow;
+                q.amount = Some(amount.into());
+            })
+        };
+        use TransactionFlow::{In, Out};
+        assert_eq!(got(Some(Out), ""), (vec![1, 3, 6], 3));
+        assert_eq!(got(Some(In), ""), (vec![2, 5], 2));
+        for (amount, expected) in [
+            ("99", vec![1, 2, 3]),
+            ("995.00", vec![1]),
+            ("9.5", vec![2]),
+            ("-$995", vec![1]),
+            (" 1,234.56 ", vec![5]),
+            ("0.05", vec![6]),
+            ("0.00", vec![4]),
+            ("777", vec![]),
+            ("  ", vec![1, 2, 3, 4, 5, 6]),
+        ] {
+            let total = expected.len() as u32;
+            assert_eq!(got(None, amount), (expected, total), "{amount:?}");
+        }
+        assert_eq!(got(Some(Out), "99"), (vec![1, 3], 2));
+        assert_eq!(got(Some(In), "99"), (vec![2], 1));
+        let paged = ids(&f, |q| {
+            q.flow = Some(Out);
+            q.amount = Some("99".into());
+            q.page_size = 1;
+        });
+        assert_eq!(paged, (vec![1], 2));
+    }
+
+    #[test]
+    fn amount_search_rejects_other_characters() {
+        for bad in ["abc", "9a", "1e2", "%", "9_", "+5", "(5)"] {
+            let mut q = query();
+            q.amount = Some(bad.into());
+            assert!(
+                matches!(validate(&q), Err(AppError::Validation(_))),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn description_filter_ignores_memo_and_note() {
+        let f = fixture("description");
+        add_categories(&f);
+        for (text, expected) in [
+            ("coffee", vec![1]),
+            ("  PayRoll ", vec![2]),
+            ("salary", vec![]),
+            ("birthday", vec![]),
+            ("100%", vec![5]),
+            ("_", vec![]),
+            ("", vec![1, 2, 3, 4, 5, 6]),
+        ] {
+            let total = expected.len() as u32;
+            let got = ids(&f, |q| q.description = Some(text.into()));
+            assert_eq!(got, (expected, total), "{text:?}");
         }
     }
 
