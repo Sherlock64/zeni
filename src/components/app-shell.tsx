@@ -32,6 +32,7 @@ import { SetupPage } from "@/pages/setup";
 import { StartupProblemPage } from "@/pages/startup-problem";
 import { UnlockPage } from "@/pages/unlock";
 import type { GateScreenProps } from "@/types/ui";
+import zeniIcon from "../../src-tauri/icons/zeni-icon.svg?no-inline";
 
 const navItems = [
   { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
@@ -161,12 +162,7 @@ function AppLayout() {
       <Sidebar inert={!isMobile && state === "collapsed"}>
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1.5">
-            <span
-              aria-hidden="true"
-              className="flex size-7 items-center justify-center rounded-md bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground"
-            >
-              Z
-            </span>
+            <img src={zeniIcon} alt="" aria-hidden="true" className="size-7" />
             <span className="text-base font-semibold tracking-tight">Zeni</span>
           </div>
         </SidebarHeader>
