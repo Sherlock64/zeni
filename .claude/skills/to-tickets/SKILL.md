@@ -22,7 +22,7 @@ effort: medium
 <one-paragraph problem and outcome>
 
 ## Acceptance criteria
-- [ ] <observable result, with its 800x600 behaviour if it has UI>
+- [ ] <observable result>
 
 ## Out of scope
 - <item>

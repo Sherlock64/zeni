@@ -17,7 +17,7 @@ You review one Zeni change. You get the issue number and `git diff origin/main`.
 | Rules | The `CLAUDE.md` rules a script can't check: money in cents, errors, type modules, dependencies, migrations, raw data. |
 | Test quality | Like QA: one test per behaviour at the module's public interface, asserting what a user or caller sees, isolated, fake data only; no gaps, no redundant or brittle tests. |
 | Checks | Any change to what enforces quality: `scripts/check*`, `CONSTRAINTS.md`, `.github/workflows/`, `.claude/settings.json` hooks, lint or compiler config, suppressions. Allowed, but only with a clear reason that doesn't weaken the code or its security. |
-| UX | Only if `src/` changed: loading, empty and error states, labels, focus, theme tokens. |
+| UX | Only if `src/` changed: the `docs/design-guide.md` items that apply. |
 
 Rate each finding:
 - **High**: breaks a criterion, a rule, security, or the checks.

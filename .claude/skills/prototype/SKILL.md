@@ -8,5 +8,5 @@ effort: medium
 # prototype
 
 1. Build a mockup, or a scratch copy of the front end on the fake backend on its own Vite port. Never edit the repo itself.
-2. Show every option at real sizes, 800x600 included.
+2. Show every option at real sizes: the smallest and largest window in `docs/design-guide.md`.
 3. The user picks. Record the pick and why as the answer to the question.

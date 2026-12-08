@@ -33,7 +33,7 @@ No PR without an issue. If there isn't one:
 2. Write a test that fails, or for a speed or layout bug record the measurement. Commit the test alone.
 3. Fix. Then `scripts/check.sh task` with the test's filter.
 4. Add the CHANGELOG bullet (not for `door:docs`). Open a draft PR: `Closes #<n>`, cause, evidence. Add one `door:` label.
-   - UI change: attach no image, but check a snapshot at 800×600 and say what it showed.
+   - UI change: attach no image, but check a snapshot against `docs/design-guide.md` and say what it showed.
 5. Run `reviewer`, plus `security` when a Tauri command changed. Post each result on the head sha:
    ```bash
    gh api repos/{owner}/{repo}/statuses/<sha> -f state=success -f context=Review

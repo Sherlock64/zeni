@@ -24,7 +24,7 @@ Module by module: the Code map in `docs/architecture.md`.
 - `CHANGELOG.md`: each PR adds a `- ` bullet under `## Unreleased` (not `door:docs` PRs); the release renames it to the version.
 - `scripts/check.sh`: the verification gate (what it enforces: `CONSTRAINTS.md`).
 - `.github/workflows/`: CI, release and label checks; guide: `.claude/skills/ticket/references/pipeline.md`.
-- `docs/`: user guides, `architecture.md`, `glossary.md` (domain terms), `database.md` (schema), `adr/`. `plans/ROADMAP.md`: planned features.
+- `docs/`: user guides, `architecture.md`, `glossary.md` (domain terms), `database.md` (schema), `design-guide.md` (how the UI looks and behaves), `adr/`. `plans/ROADMAP.md`: planned features.
 
 ## Commands
 

@@ -19,6 +19,7 @@ For changes in `src/` pages, components, hooks or styles.
 - Money only through `formatCents`.
 
 ## Look
+The full list is `docs/design-guide.md`; these are the code-level reminders.
 - Every data view: loading (`Skeleton`), empty (`Empty`), error.
 - Dark-only; theme tokens, never raw colours.
 - shadcn: `pnpm exec shadcn add <c>`; answer no to overwrites; a new npm package means stop and ask.
@@ -37,4 +38,4 @@ For changes in `src/` pages, components, hooks or styles.
 
 ## Look at it
 - With `pnpm dev` running (`ZENI_VITE_PORT` for a port other than 1420): `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Answers come from the fake backend, seeded from `src/lib/snapshot-fixtures.ts`; `?fail=<command>`, `?<list>=empty`, `?click=<text>` pick states.
-- Open each PNG and check layout, overflow and contrast. Also 800x600 for pages with a table.
+- Open each PNG and check it against `docs/design-guide.md`.
