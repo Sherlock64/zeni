@@ -1,6 +1,6 @@
 ---
 name: ticket
-description: Takes one Zeni GitHub issue from state:ready to a merged PR by looping a fixed route table over the plan, test, build, verify, pr and land skills. Use when the user says "/ticket <n>" or a launched session is handed an issue number.
+description: Takes one Zeni GitHub issue from state:ready to a merged PR by looping a fixed route table over the plan, test, implement, verify, pr and land skills. Use when the user says "/ticket <n>" or a launched session is handed an issue number.
 argument-hint: "<issue number>"
 disable-model-invocation: true
 model: sonnet
@@ -24,8 +24,8 @@ Read the evidence, top row first, and run the first row that matches.
 | PR merged, or `state:merged` | done |
 | No `/ticket plan` comment on the issue | `plan` |
 | No `Tests for #<n>` commit on the branch | `test` |
-| A plan piece with no `Build for #<n>: piece <k>` commit | `build`, for the lowest such piece |
-| A `Test for #<n>` commit newer than the newest `Build for #<n>` commit | `build`, for that test |
+| A plan piece with no `Implement for #<n>: piece <k>` commit | `implement`, for the lowest such piece |
+| A `Test for #<n>` commit newer than the newest `Implement for #<n>` commit | `implement`, for that test |
 | Open PR for the branch, and local commits it doesn't have | `verify` |
 | Open PR for the branch | `land` |
 | Otherwise | `verify` |
@@ -38,7 +38,7 @@ Each skill ends by naming the next skill to run. Run it, then check the table ag
 One `state:` label at a time: replace every other `state:` label whenever you set one. `state:needs-human` always comes with a one-line issue comment saying what's needed. Never put a security finding in GitHub.
 
 ## Limits
-- The same loop three times (verify → test → build, or a CI or comment fix in `land`) → `state:needs-human`.
+- The same loop three times (verify → test → implement, or a CI or comment fix in `land`) → `state:needs-human`.
 - Context past ~200k tokens → push if no PR is open (with a PR open, leave the commits in the worktree; pushing would start CI on unfinished work), then stop with "Resume with /ticket <n> in a fresh session". The table picks up where you left off.
 - Report to the chat only when the ticket waits on the user or merges, in one line: `#<n> · <merged | waits on you: why> · PR: <link>`.
 

@@ -18,6 +18,6 @@ A piece whose criteria are docs or real-app evidence gets no test; the plan says
 ## For a finding
 1. Run one fresh `test-writer` with the finding and the worktree path. A reviewer who judged a test wrong gets the test fixed instead, with the reason.
 2. `checker` confirms the new test fails on its assertion.
-3. Commit it as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Don't push: with a PR open, `land` pushes once after `verify`; before that, `build` pushes. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.
+3. Commit it as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Don't push: with a PR open, `land` pushes once after `verify`; before that, `implement` pushes. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.
 
-Next: `build`.
+Next: `implement`.

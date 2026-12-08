@@ -18,7 +18,7 @@ Use `gh api` for every PR call, never `gh pr`. The user's own message in this se
    ```
    `GREEN` → go on. `RED` → read the failure (`gh run view <run-id> --log-failed`) and treat it as a finding. `TIMEOUT` → `state:needs-human`.
 2. Read new review comments on the PR. Each one asking for a change is a finding; answer the rest in one reply.
-3. Findings → `test` for each one a test can catch (others: as `verify` routes them), then `build`, then `verify`. Then push once, post both statuses on the new head (as in `pr`), and go back to 1.
+3. Findings → `test` for each one a test can catch (others: as `verify` routes them), then `implement`, then `verify`. Then push once, post both statuses on the new head (as in `pr`), and go back to 1.
 
 ## 2. Ready
 1. Still a draft → mark it ready:
