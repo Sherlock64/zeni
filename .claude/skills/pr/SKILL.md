@@ -1,0 +1,22 @@
+---
+name: pr
+description: The /ticket step that rebases a verified branch, opens its draft PR and posts the Review and Security statuses, which starts CI for the first time. Use only when the ticket router or verify names it.
+user-invocable: false
+---
+
+# pr
+
+Everything before this ran locally. Opening the PR starts the first CI run. Use `gh api` for every PR call, never `gh pr`.
+
+1. Rebase on `origin/main`. A conflict → `git rebase --abort`, set `state:needs-human` with the conflicting files, stop. The rebase moved the branch → `checker` runs `check.sh integration` again (skip when scope is `light`).
+2. Add a CHANGELOG `## Unreleased` bullet, unless the issue is `door:docs`. Commit it and push with `--force-with-lease`.
+3. Open a draft PR against `main` with `gh api repos/{owner}/{repo}/pulls -f draft=true`:
+   - Title: the issue title.
+   - Body: `Closes #<n>`; one line per criterion with its test or evidence; the door label with a one-line reason; the reviewer's nits from `verify`; the decisions from the plan.
+4. Add the issue's one `door:` label to the PR.
+5. Post both statuses on the head sha. The description stays generic: never a finding.
+   ```bash
+   gh api repos/{owner}/{repo}/statuses/<sha> -f state=success -f context=Review
+   gh api repos/{owner}/{repo}/statuses/<sha> -f state=success -f context=Security -f description="<passed | not needed>"
+   ```
+6. Set `state:reviewing`. Next: `land`.

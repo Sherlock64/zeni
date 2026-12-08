@@ -1,0 +1,52 @@
+---
+name: land
+description: Takes an open Zeni ticket PR from draft to merged, fixing CI failures and review comments, keeping it up to date with main, and leaving one-way PRs for the user. Use when the ticket router names it, or when the user types "/land <PR>" (their yes for a one-way PR).
+argument-hint: "<PR number>"
+model: sonnet
+effort: medium
+---
+
+# land
+
+Use `gh api` for every PR call, never `gh pr`. The user's own message in this session (typing `/land <PR>`, or telling you to merge it) is their yes to merge that PR, one-way included. The router running `land` is never that yes.
+
+## 1. CI and comments
+0. The worktree has commits the PR doesn't (they passed `verify` to get here) → push once and post both statuses on the new head, as in `pr`.
+1. Wait for CI on the head sha, in the background, and do nothing else until it reports:
+   ```bash
+   .claude/skills/land/scripts/wait-ci.sh <sha>
+   ```
+   `GREEN` → go on. `RED` → read the failure (`gh run view <run-id> --log-failed`) and treat it as a finding. `TIMEOUT` → `state:needs-human`.
+2. Read new review comments on the PR. Each one asking for a change is a finding; answer the rest in one reply.
+3. Findings → `test` for each one a test can catch (others: as `verify` routes them), then `build`, then `verify`. Then push once, post both statuses on the new head (as in `pr`), and go back to 1.
+
+## 2. Ready
+1. Still a draft → mark it ready:
+   ```bash
+   gh api graphql -f query='mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){clientMutationId}}' -f id=<node_id>
+   ```
+2. Every `Blocked by: #n` in the issue is closed. Otherwise set `state:needs-human` naming the blocker, and stop.
+3. `door:one-way` and no yes from the user's own message → `state:needs-human` with the comment "One-way: run /land <PR> to merge it." and stop.
+
+## 3. Up to date
+Behind `main`? Note the head sha, then:
+```bash
+gh api -X PUT repos/{owner}/{repo}/pulls/<n>/update-branch -f expected_head_sha=<sha>
+```
+A conflict → `state:needs-human` with the files, stop. Otherwise `git pull --ff-only` in the worktree, wait for CI on the new head (step 1.1), then compare the PR's own change before and after:
+```bash
+git fetch origin
+git diff origin/main...<old-sha> | git patch-id --verbatim
+git diff origin/main...<new-sha> | git patch-id --verbatim
+```
+Same first column → copy `Review` and `Security` to the new head. Different → `verify` again; it posts nothing, so post both statuses after it passes.
+
+## 4. Merge
+1. Merge with a merge commit, pinned to the head you checked:
+   ```bash
+   gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge -f sha=<head-sha>
+   ```
+   Refused because `main` moved → back to 3.
+2. Set `state:merged` on the issue.
+3. Run `cleanup` as a sweep. It skips this session and its worktree.
+4. Report in one line. If the PR is not `door:docs`, say a release is due: `/release`.
