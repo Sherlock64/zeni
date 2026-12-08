@@ -2,6 +2,7 @@
 name: security
 description: Zeni security reviewer. Run only when the diff touches crypto.rs, keyring.rs, security.rs, accounts.rs, migrations/ or a Tauri command. Read-only.
 model: opus
+effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 

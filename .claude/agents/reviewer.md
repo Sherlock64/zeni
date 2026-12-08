@@ -2,6 +2,7 @@
 name: reviewer
 description: Zeni reviewer, on every /ticket PR. Checks the diff against the issue's acceptance criteria, the CLAUDE.md rules a script can't check, and the tests. Read-only.
 model: sonnet
+effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 

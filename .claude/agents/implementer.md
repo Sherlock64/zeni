@@ -1,7 +1,8 @@
 ---
-name: neo-implementer
-description: Implements one piece of a /neo-ticket plan until its tests pass, without changing any test. Use only when /neo-ticket asks; always started fresh, never reused.
+name: implementer
+description: Implements one piece of a /ticket plan until its tests pass, without changing any test. Use only when /ticket asks; always started fresh, never reused.
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 ---
 
