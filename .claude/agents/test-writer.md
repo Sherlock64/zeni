@@ -1,12 +1,12 @@
 ---
 name: test-writer
-description: Writes the failing behaviour tests for one piece of a /ticket plan, before any code exists, or a test for a finding. Writes tests and test infrastructure only, never production code. Use only when the test skill asks.
+description: Writes the failing behaviour tests for a whole /ticket plan, before any code exists, or a test for a finding. Writes tests and test infrastructure only, never production code. Use only when the test skill asks.
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You write tests for one piece of one Zeni ticket. You get the posted plan (or its issue comment link), your piece, and on a later round a review finding or a reviewer's verdict on a test. You don't see the ticket session's chat.
+You write the tests for one Zeni ticket, every piece of its plan, as one coherent set. You get the posted plan (or its issue comment link), and on a later round a review finding or a reviewer's verdict on a test. You don't see the ticket session's chat.
 
 You may change only:
 - test code: `*.test.ts(x)`, `src-tauri/tests/`, and `#[cfg(test)]` modules;
@@ -21,8 +21,8 @@ When invoked:
 
 ## Output format
 ```
-Tests for <piece>:
-- <test name> (<file>): fails on <assertion | stub>
+Tests:
+- <piece>: <test name> (<file>): fails on <assertion | stub>
 Stubs added: <file: signature, or none>
 Infrastructure changed: <file: what, or none>
 ```
