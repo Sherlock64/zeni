@@ -33,7 +33,7 @@ Run Rust commands in `src-tauri/`.
 - Dev: `pnpm tauri dev`
 - Test: `pnpm test` and `cargo test`
 - Lint: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
-- Checks (repo root): `scripts/check.sh fast` (policy, tsc, fmt, clippy); `task [--rust <filter>]... [--ts <path>]...` (fast plus those tests); `integration` (everything CI runs); `scope [<commit>]` (`light` when only `docs/`, `plans/`, `.claude/`, `tools/factory-board/`, `LICENSE` or a root `*.md` other than `CHANGELOG.md` changed; CI then skips the build); `fresh <evidence.yaml>`. Self-test: `scripts/check.test.sh`
+- Checks (repo root): `scripts/check.sh fast` (policy, tsc, fmt, clippy); `task [--rust <filter>]... [--ts <path>]...` (fast plus those tests); `integration` (everything CI runs); `scope [<commit>]` (`light` when only `docs/`, `plans/`, `.claude/`, `LICENSE` or a root `*.md` other than `CHANGELOG.md` changed; CI then skips the build); `fresh <evidence.yaml>`. Self-test: `scripts/check.test.sh`
 - Release build: `pnpm tauri build`. `version` in `src-tauri/Cargo.toml` and `package.json` must be equal and match the tag `v<version>`.
 - UI snapshot (with `pnpm dev` running): `scripts/snapshot.sh 'snapshot.html#/settings' snapshots/settings.png`; guide: `.claude/skills/ticket/references/ui.md`
 - Regenerate bindings: `cargo test export_bindings`; commit `src/types/bindings/`

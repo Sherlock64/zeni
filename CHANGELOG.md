@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Internal: the verification gate and docs no longer name the removed factory board or `.claude/factory/`, so a change under `tools/factory-board/` runs the full checks.
+
 ## 10.0.0
 
 - Settings: the cards are grouped into Appearance, Data, AI, Security and System tabs, links to Ollama and Model builds open that setting, and the About card is now System (#326).
