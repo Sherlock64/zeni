@@ -1,13 +1,13 @@
 ---
 name: to-tickets
-description: Breaks a Zeni spec or epic into vertical-slice GitHub tickets, each sized for one fresh build session with real Blocked by edges, and publishes them on the user's yes. Use when shape names it, or when the user asks to break a spec into tickets.
+description: Breaks a settled Zeni idea or epic into vertical-slice GitHub tickets, each sized for one fresh build session with real Blocked by edges, and publishes them on the user's yes. Use when shape names it, or when the user asks to break settled work into tickets.
 model: opus
 effort: medium
 ---
 
 # to-tickets
 
-1. Read the spec and its comments, and the code it touches. Look for prefactoring: make the change easy, then make the easy change.
+1. Read the settled answers (this conversation, or the wayfinder map on the epic) and the code they touch. Look for prefactoring: make the change easy, then make the easy change.
 2. **Slice vertically.** Each ticket carries its own model, command and screen, can be checked end to end, and fits one fresh `/ticket` session. Never "migration only" or "UI only". Split a slice that would pass ~15 files, or that is one-way and also changes the UI.
 3. **Edges.** Each ticket lists the tickets it is truly blocked by. One with no blockers can start now.
 4. **Draft** every ticket and show the list. Ask three things: is the size right, are the edges real, should any merge or split. Iterate until the user approves the list.
