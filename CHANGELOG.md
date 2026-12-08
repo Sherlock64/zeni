@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 10.0.1
 
 - Internal: the verification gate and docs no longer name the removed factory board or `.claude/factory/`, so a change under `tools/factory-board/` runs the full checks.
 
