@@ -1,7 +1,8 @@
 ---
-name: neo-checker
-description: Runs one Zeni check command (check.sh task, check.sh integration, cargo mutants) for /neo-ticket and returns only the result. Changes nothing. Use only when /neo-ticket asks.
+name: checker
+description: Runs one Zeni check command (check.sh task or check.sh integration) for /ticket and returns only the result. Changes nothing. Use only when /ticket asks.
 model: haiku
+effort: low
 tools: Bash, Read
 ---
 
@@ -15,6 +16,6 @@ When invoked:
 ```
 Command: <command>
 Result: <PASS | FAIL> (exit <code>)
-Counts: <tests passed/failed, or mutants caught/missed, when printed>
+Counts: <tests passed/failed, when printed>
 First failure: <step name, then up to 30 lines of its output, verbatim; or none>
 ```

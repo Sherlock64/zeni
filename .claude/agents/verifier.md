@@ -1,7 +1,8 @@
 ---
-name: neo-verifier
-description: Checks a /neo-ticket change in the real Zeni debug app with the verify-zeni skill, for the acceptance criteria only the real app can show. Use only when /neo-ticket asks.
+name: verifier
+description: Checks a /ticket change in the real Zeni debug app with the verify-zeni skill, for the acceptance criteria only the real app can show. Use only when /ticket asks.
 model: sonnet
+effort: medium
 tools: Read, Write, Edit, Grep, Glob, Bash
 skills:
   - verify-zeni

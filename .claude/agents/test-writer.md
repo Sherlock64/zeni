@@ -1,7 +1,8 @@
 ---
-name: neo-test-writer
-description: Writes the failing behaviour tests for one piece of a /neo-ticket plan, or a test for a review finding. Writes tests and test infrastructure only, never production code. Use only when /neo-ticket asks.
+name: test-writer
+description: Writes the failing behaviour tests for one piece of a /ticket plan, or a test for a review finding. Writes tests and test infrastructure only, never production code. Use only when /ticket asks.
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 

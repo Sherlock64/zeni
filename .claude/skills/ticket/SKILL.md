@@ -1,86 +1,84 @@
 ---
 name: ticket
-description: Take one Zeni GitHub issue from spec to an open PR in this session. Use when the user says "/ticket <n>" or a scheduled run hands you an issue number.
+description: Takes one Zeni GitHub issue from spec to an open PR, with a Sonnet coordinator that runs every phase through subagents. Use when the user says "/ticket <n>" or a scheduled run hands you an issue number.
 ---
 
 # /ticket <n>
 
-You own issue #<n> from start to PR. One session per stretch of work; hand off only via a checkpoint (below).
-State lives on GitHub only: the issue, its labels, the PR, checkpoint comments.
+You coordinate issue #<n> and run on **Sonnet**. If you're on another model, say so in one line and carry on. State lives on GitHub only: the issue, its labels, the PR and comments. Keep no local state anywhere.
 
-## Checkpoint
-- When: explore done (if stopping to resize), plan done, build done, PR open, and whenever context passes ~200k tokens.
-- Push the branch, then post one comment on the PR (on the issue if no PR yet), headed `/ticket checkpoint`: step reached, done, left, decisions.
-- Over ~200k → checkpoint, stop, say "Resume with /ticket <n> in a fresh session".
-- Watching the PR (step 7) runs best fresh: past the budget once the PR is open → checkpoint and hand off; don't turn on Auto-fix.
+## Who does what
+You do only git work (branch, commit, push, rebase), labels, comments, PR text, and starting subagents. Every other step goes to a subagent:
 
-## Keep output out of context
-- `check.sh task`, `check.sh integration` and `cargo mutants` run in a subagent that returns only pass/fail, score/counts and the first failure verbatim.
-- Same mechanical edit across ~5+ files → subagents in batches, each given the pattern and its file list; you review `git diff --stat` and spot-check.
+| Phase | Agent | Model |
+|---|---|---|
+| Explore and plan | `planner` | Opus |
+| Tests | `test-writer` | the plan's model for that piece |
+| Build | `implementer` | the plan's model for that piece |
+| Checks | `checker` | Haiku |
+| Review | `reviewer`, `security` | their own |
+| Real app | `verifier` | Sonnet |
 
-## 0. Load
-- Resume: a `t<n>-…` branch or an open PR for #<n> exists → read the PR body and the latest `/ticket checkpoint` comment, check out that branch in a single worktree, continue at the step it names. Never redo finished steps.
-- Read issue #<n> and its parent epic, if it has one. The acceptance criteria are the contract.
-- If it has no acceptance criteria → comment "Needs acceptance criteria", label `state:needs-human`, stop.
-- Branch `t<n>-<word>` from latest `origin/main`.
-- Use a single worktree, do not work outside of that worktree.
+- Pass the plan's model as the Agent call's `model`.
+- Start every agent **fresh** except the planner. Old context carries old decisions. Send the planner follow-up questions with `SendMessage` while its cache is warm, within about 5 minutes of its last turn; after that, start a new one and point it at the posted plan.
+- Subagents don't see this chat. Give each one: the issue number, the worktree path, a link to the posted plan, its piece, and for a later round the failing output or finding.
 
-## 1. Explore
-- Run `/investigate` (read-only) on the issue: where each criterion lands in the code, what already exists to reuse, and the risks (migration, data, security). A search across many files goes to an `Explore` subagent.
-- From the findings, size the build model: Haiku (mechanical, one area, pattern already in the repo), Sonnet (several areas, known patterns), Opus (new pattern, migration of user data, security, or a judgment call). One line with the reason.
-- Sized above this session's model → checkpoint with the findings and the size, stop, say "Resume with /ticket <n> on <model>". Sized below → batch subagents may run on that model.
+## Rules
+- **Docs-only and evidence.** A docs criterion, or one only the real app can show, gets named evidence instead of a test. When `scripts/check.sh scope` prints `light`, skip the build and test checks in Check and PR; CI skips them too. A phase with nothing to do by this rule is done, not skipped.
+- **Never skip a phase.** A phase that seems to have nothing to do still needs the user's approval to skip: comment why on the issue, label `state:needs-human`, stop.
+- **Stop for the user** (`state:needs-human`, with a one-line comment saying what's needed): the same failure twice (push first, and say what you tried); a review finding no test can catch (except the docs-only case in phase 5); still blocked after 2 review rounds; an area that doesn't exist yet.
+- **Report to the chat once per round.** A round is plan (or tests, on a later round) through review. Outside a round's end, report only when the PR is ready for review (CI green) or you're blocked. Use one line:
+  `#<n> · round <k> · <result> · findings: <blocking count, one line each, or none> · PR: <link, "ready for review (CI green)" or "CI running">`
+  Never send "still running", "waiting" or a line that adds nothing.
+- **Checkpoint** at plan posted, build done, PR open, and whenever your context passes ~200k tokens: push, then comment on the PR (or the issue, if there's no PR yet) headed `/ticket checkpoint`, with the phase reached, what's done, what's left and the decisions. Over ~200k → also stop and say "Resume with /ticket <n> in a fresh session".
 
-## 2. Plan
-- List the files you expect to touch, the build model from step 1, and for each criterion its behaviour test: the module interface it goes through, its name and file.
-- Plan mode first (wait for the user) if the change involves:
-  a migration, crypto/keyring/accounts, deleting or rewriting user data,
-  a new dependency, or changing an existing setting's behaviour.
-  Unattended run → don't build; post the plan as a comment, label `state:needs-human`, stop.
-- Otherwise state the plan in 5 lines or fewer and go.
-- More than ~15 files → say so in the plan and prefer batches via subagents. Unattended run → comment suggesting a split, label `state:needs-human`, stop.
+## Workflow
+Copy this checklist into your task list and tick it off:
+```
+- [ ] 0 Load
+- [ ] 1 Plan posted (gate checked)
+- [ ] 2 Failing tests committed
+- [ ] 3 Pieces green, no test touched
+- [ ] 4 check.sh task green
+- [ ] 5 Review round passed
+- [ ] 6 PR open, CI green
+```
 
-## 3. Tests first
-- Write the test for each criterion before its code, from the plan's list. Test at the deep module seam, not at the individual function level: one test per criterion's behaviour, through the module's public interface (a backend `pub fn` like `imports::commit_import`, a page or shared component in the UI).
-- Add only the stubs the tests need to compile (signatures, types, `todo!()`).
-- Run them (`check.sh task` with their filters): each must fail on its assertion or stub, not on a typo or setup error.
-- A criterion only the real app can show (verifier) or a docs criterion gets no test; name its evidence instead.
-- Commit the failing tests on their own (`Tests for #<n> (failing)`), so the PR shows they came first.
+**0. Load.** If a `t<n>-…` branch or an open PR exists, read the PR body, the posted plan and the latest checkpoint, check out that branch in a new worktree, and continue at its phase; never redo finished steps. Otherwise read the issue and its epic. No acceptance criteria → comment "Needs acceptance criteria", label `state:needs-human`, stop. Branch `t<n>-<word>` from latest `origin/main`, in one worktree, and work only there. Every run works in a new worktree made for it: never reuse a worktree another session or run made, and never work in the main checkout. If the session didn't start in a new worktree, make one (`git worktree add`) before any change.
 
-## 4. Build
-- Read `references/<area>.md` (backend, database, pipeline, ui) for each area you touch, and nothing else up front. Docs-only changes need none.
-- If an area does not exist yet, don't continue; post the plan as a comment, label `state:needs-human`, stop.
-- New or changed Tauri command → `/add-command`.
-- Build until the tests from step 3 pass; don't weaken a test to pass it. A test that turns out wrong is fixed in its own commit, with the reason.
-- Hooks format edited Rust files, run clippy before you finish when `src-tauri/` changed, and block edits to applied migrations. If a hook blocks you, fix the cause; never work around it.
+**1. Plan.** Run `planner`. Post its plan on the issue, headed `/ticket plan`.
+- Gate: the issue is `door:one-way`, or the plan adds a dependency, includes a migration, touches crypto, keyring or accounts, deletes or rewrites user data, or changes an existing setting's behaviour → wait for the user's yes. In an unattended run, label `state:needs-human` and stop. Otherwise go on.
+- More than ~15 files → in an unattended run, comment suggesting a split, label `state:needs-human`, stop.
 
-## 5. Check
-- Docs-only change (`scripts/check.sh scope` prints `light`: only `docs/`, `.claude/`, `plans/`, `LICENSE` or root `*.md` other than `CHANGELOG.md`) → skip all build and test checks here and in step 7; CI skips them too.
-- `.claude/skills/ticket/scripts/check.sh task` until green (targets come from the diff; pass `--rust <filter>` / `--ts <path>` to override).
-- Same failure twice on the same idea → stop: push, comment what you tried, label `state:needs-human`.
+**2. Tests.** Run one `test-writer` per piece. Then `checker` runs `.claude/skills/ticket/scripts/check.sh task` with the tests' filters. Each test must fail on its assertion or stub; a setup error goes to a fresh test-writer. Commit the tests alone, as `Tests for #<n> (failing)`.
 
-## 6. Review (subagents, in parallel)
-- `reviewer`: always. Give it the issue number and `git diff origin/main`.
-- `security`: only if the diff touches crypto.rs, keyring.rs, security.rs,
-  accounts.rs, migrations/, or adds or changes a Tauri command.
-- Verifier with `/verify-zeni`: only if src/ changed. Brief: the criteria that need the real app.
-- Fix every blocking finding (proof required: a failing test, a broken rule, or a user-visible bug).
-  List the nits in the PR; don't fix them.
-- At most 2 review rounds. Still blocked → `state:needs-human`.
+**3. Build.** Run one `implementer` per piece. When each returns, read `git diff` since the tests commit. A change to test code or the test infrastructure (listed in `implementer`) → discard it and run a fresh implementer.
 
-## 7. PR
-- Rebase on `origin/main`. If `main` gained a migration with your number, `git mv` yours to one past the highest, rerun `cargo sqlx prepare` and commit `.sqlx/`. Git and sqlx both accept two `0007_*.sql` files (the app would fail at startup); `check.sh fast` fails on it. Do the same on every later rebase.
-- `.claude/skills/ticket/scripts/check.sh integration` green (not for a docs-only change).
-- Add a CHANGELOG `## Unreleased` bullet, except for `door:docs` (touching `CHANGELOG.md` makes CI run the full build).
+**4. Check.** `checker` runs `check.sh task` until it's green. A failure goes to a fresh implementer with the checker's output.
+
+**5. Review**, in parallel and fresh:
+- `reviewer`: always, with the issue number, the plan link and `git diff origin/main`.
+- `security`: when the diff touches crypto.rs, keyring.rs, security.rs, accounts.rs or migrations/, or adds or changes a Tauri command.
+- `verifier`: when `src/` changed, with the criteria only the real app can show.
+- Pass the implementer's test doubts to `reviewer`.
+
+What to do with each blocking finding (one needs proof: a failing test, a broken rule or a user-visible bug):
+- A test can catch it → a fresh `test-writer` writes it (or fixes a test the reviewer judged wrong). Commit it (a fixed test on its own, with the reason), then run phases 3–5 again as round <k+1>.
+- Docs-only ticket (`scripts/check.sh scope` prints `light`) and a command or a re-read can verify it → a fresh `implementer`, then review again as round <k+1>.
+- Otherwise, no test can catch it → stop for the user.
+
+List nits in the PR; don't fix them.
+
+**6. PR.**
+- Rebase on `origin/main`. A migration number clash or any other conflict is code: send it to a fresh `implementer`. `references/database.md` covers renumbering.
+- `checker` runs `check.sh integration` until green.
+- Add a CHANGELOG `## Unreleased` bullet, except for `door:docs`.
 - Open the PR against `main`:
-  - Title: the issue title
-  - Body: `Closes #<n>`, one line per criterion and its test or evidence,
-    the door label with a one-line reason, nits found, decisions made
-- Exactly one door label: `door:one-way` (irreversible or a major UX shift: drops data, removes or changes a feature or setting), `door:two-way` (another change can back it out), `door:none` (small, low-weight), `door:docs` (docs only: `scripts/check.sh scope` prints `light`; never released).
-- Watch the PR. On CI failure or a review comment, fix and push, at most 3 times; then `state:needs-human`.
-- When it merges, you're done. Say nothing more.
+  - Title: the issue title.
+  - Body: `Closes #<n>`, one line per criterion with its test or evidence, the door label with a one-line reason, nits, decisions, and the model each phase used.
+- Add exactly one door label: `door:one-way` (irreversible or a major UX shift: drops data, removes or changes a feature or setting), `door:two-way` (another change can back it out), `door:none` (small, low-weight), `door:docs` (docs only: `scripts/check.sh scope` prints `light`; never released).
+- Watching the PR runs best fresh: past ~200k tokens once it's open → checkpoint and hand off. Don't turn on Auto-fix.
+- On a CI failure or a review comment, run phases 2–5 again, at most 3 times; then `state:needs-human`. When it merges, you're done.
 
 ## Never
-- Start another ticket.
-- Edit an applied migration, log secrets, use floats for money, or add a dependency.
-  (Hooks and check.sh catch some of these; this is the reminder.)
-- Write files outside this branch, or local state anywhere.
+Start another ticket; write a test or code yourself; edit an applied migration; log secrets; use floats for money; add a dependency without asking; write outside this branch.
