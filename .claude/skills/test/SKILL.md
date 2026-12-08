@@ -13,7 +13,7 @@ Tests come before code, from the issue and the plan, so the code can't shape the
 2. `checker` runs `.claude/skills/ticket/scripts/check.sh task` with the tests' filters. Each new test must fail on its assertion or on a `todo!()` stub. A test that fails on setup, a typo or an import goes back to a fresh `test-writer` with the checker's output.
 3. Commit the tests and stubs alone as `Tests for #<n> (failing)` and push the branch. No PR exists yet, so no CI runs.
 
-A piece whose criteria are docs or real-app evidence gets no test; the plan says what evidence replaces it. When no piece gets a test, still make the commit (`git commit --allow-empty`), so the router moves on.
+A criterion about docs or the look of the app gets no test: docs go to the `docs` step, and the look is checked against `docs/design-guide.md`. When the plan lists no tests, skip this step.
 
 ## For a finding
 A finding is a reviewer, security or verifier finding, a red check, a CI failure or a PR comment.

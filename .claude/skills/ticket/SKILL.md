@@ -23,7 +23,7 @@ Read the evidence, top row first, and run the first row that matches.
 | `state:needs-human` on the issue, and the user hasn't answered in this session | stop: link the comment that says what's needed |
 | PR merged, or `state:merged` | done |
 | No `/ticket plan` comment on the issue | `plan` |
-| No `Tests for #<n>` commit on the branch | `test` |
+| The plan lists tests, and no `Tests for #<n>` commit on the branch | `test` |
 | A plan piece with no `Implement for #<n>: piece <k>` commit | `implement`, for the lowest such piece |
 | A `Test for #<n>` commit newer than the newest `Implement for #<n>` commit | `implement`, for that test |
 | Open PR for the branch, and local commits it doesn't have | `verify` |
