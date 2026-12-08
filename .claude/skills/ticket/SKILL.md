@@ -24,9 +24,9 @@ You do only git work (branch, commit, push, rebase), labels, comments, PR text, 
 - Subagents don't see this chat. Give each one: the issue number, the worktree path, a link to the posted plan, its piece, and for a later round the failing output or finding.
 
 ## Rules
-- **Docs-only and evidence.** A docs criterion, or one only the real app can show, gets named evidence instead of a test. When `.claude/skills/ticket/scripts/check.sh scope` prints `light`, skip the build and test checks in Check and PR; CI skips them too. A phase with nothing to do by this rule is done, not skipped.
+- **Docs-only and evidence.** A docs criterion, or one only the real app can show, gets named evidence instead of a test. When `scripts/check.sh scope` prints `light`, skip the build and test checks in Check and PR; CI skips them too. A phase with nothing to do by this rule is done, not skipped.
 - **Never skip a phase.** A phase that seems to have nothing to do still needs the user's approval to skip: comment why on the issue, label `state:needs-human`, stop.
-- **Stop for the user** (`state:needs-human`, with a one-line comment saying what's needed): the same failure twice (push first, and say what you tried); a review finding no test can catch; still blocked after 2 review rounds; an area that doesn't exist yet.
+- **Stop for the user** (`state:needs-human`, with a one-line comment saying what's needed): the same failure twice (push first, and say what you tried); a review finding no test can catch (except the docs-only case in phase 5); still blocked after 2 review rounds; an area that doesn't exist yet.
 - **Report to the chat once per round.** A round is plan (or tests, on a later round) through review. Outside a round's end, report only when the PR is ready for review (CI green) or you're blocked. Use one line:
   `#<n> · round <k> · <result> · findings: <blocking count, one line each, or none> · PR: <link, "ready for review (CI green)" or "CI running">`
   Never send "still running", "waiting" or a line that adds nothing.
@@ -63,19 +63,20 @@ Copy this checklist into your task list and tick it off:
 - Pass the implementer's test doubts to `reviewer`.
 
 What to do with each blocking finding (one needs proof: a failing test, a broken rule or a user-visible bug):
-- A test can catch it → a fresh `test-writer` writes it (or fixes a test the reviewer judged wrong). Commit it, then run phases 3–5 again as round <k+1>.
-- No test can catch it → stop for the user.
+- A test can catch it → a fresh `test-writer` writes it (or fixes a test the reviewer judged wrong). Commit it (a fixed test on its own, with the reason), then run phases 3–5 again as round <k+1>.
+- Docs-only ticket (`scripts/check.sh scope` prints `light`) and a command or a re-read can verify it → a fresh `implementer`, then review again as round <k+1>.
+- Otherwise, no test can catch it → stop for the user.
 
 List nits in the PR; don't fix them.
 
 **6. PR.**
-- Rebase on `origin/main`. A migration number clash or any other conflict is code: send it to a fresh `implementer`. The ticket skill's `references/database.md` covers renumbering.
+- Rebase on `origin/main`. A migration number clash or any other conflict is code: send it to a fresh `implementer`. `references/database.md` covers renumbering.
 - `checker` runs `check.sh integration` until green.
 - Add a CHANGELOG `## Unreleased` bullet, except for `door:docs`.
 - Open the PR against `main`:
   - Title: the issue title.
   - Body: `Closes #<n>`, one line per criterion with its test or evidence, the door label with a one-line reason, nits, decisions, and the model each phase used.
-- Add exactly one door label: `door:one-way` (irreversible or a major UX shift: drops data, removes or changes a feature or setting), `door:two-way` (another change can back it out), `door:none` (small, low-weight), `door:docs` (docs only: `check.sh scope` prints `light`; never released).
+- Add exactly one door label: `door:one-way` (irreversible or a major UX shift: drops data, removes or changes a feature or setting), `door:two-way` (another change can back it out), `door:none` (small, low-weight), `door:docs` (docs only: `scripts/check.sh scope` prints `light`; never released).
 - Watching the PR runs best fresh: past ~200k tokens once it's open → checkpoint and hand off. Don't turn on Auto-fix.
 - On a CI failure or a review comment, run phases 2–5 again, at most 3 times; then `state:needs-human`. When it merges, you're done.
 
