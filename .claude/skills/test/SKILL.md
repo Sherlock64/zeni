@@ -1,6 +1,6 @@
 ---
 name: test
-description: The /ticket step that writes failing tests before any code exists, one test-writer for the whole plan, or one test for a review, CI or PR-comment finding. Use only when the ticket router, verify or land names it.
+description: The /ticket step that writes failing tests before any code exists, one test-writer for the whole plan, or one test for a review or CI finding. Use only when the ticket router, verify or land names it.
 user-invocable: false
 ---
 
@@ -16,7 +16,7 @@ Tests come before code, from the issue and the plan, so the code can't shape the
 A criterion about docs or the look of the app gets no test: docs go to the `docs` step, and the look is checked against `docs/design-guide.md`. When the plan lists no tests, skip this step.
 
 ## For a finding
-A finding is a reviewer, security or verifier finding, a red check, a CI failure or a PR comment.
+A finding is a reviewer, security or verifier finding, a red check or a CI failure.
 1. Run one fresh `test-writer` with the finding and the worktree path. It writes a test that catches the finding, or fixes or removes the tests the reviewer judged weak, with the reason.
 2. `checker` confirms each new test fails on its assertion.
 3. Commit as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Don't push: with a PR open, `land` pushes once after `verify`; before that, `implement` pushes. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.

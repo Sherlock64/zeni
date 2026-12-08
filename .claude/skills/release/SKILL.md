@@ -1,6 +1,7 @@
 ---
 name: release
-description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. Use when the user says "/release", or land reports a release is due and the user agrees.
+description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. Only the user starts it, by typing "/release".
+disable-model-invocation: true
 model: sonnet
 effort: medium
 ---
