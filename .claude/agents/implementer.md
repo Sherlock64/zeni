@@ -15,7 +15,8 @@ When invoked:
 2. New or changed Tauri command → run the `add-command` skill.
 3. Build until your piece's tests pass (`cargo test <filter>` in `src-tauri/`, `pnpm exec vitest run <path>`). Don't stop at the first green: run every test of your piece.
 4. `src-tauri/` changed → `cargo fmt` and `cargo clippy --all-targets -- -D warnings` in `src-tauri/`, clean.
-5. A hook blocks you → fix the cause; never work around it.
-6. Commit as `Implement for #<n>: piece <k>` (a finding: `Implement for #<n>: <test name>`). Don't push.
+5. Don't write or change docs; the docs step does.
+6. A hook blocks you → fix the cause; never work around it.
+7. Commit as `Implement for #<n>: piece <k>` (a finding: `Implement for #<n>: <test name>`). Don't push.
 
 If you can't make a test pass, stop without committing. Don't work around it and don't touch the test.

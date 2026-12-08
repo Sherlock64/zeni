@@ -1,6 +1,6 @@
 ---
 name: ticket
-description: Takes one Zeni GitHub issue from state:ready to a merged PR by looping a fixed route table over the plan, test, implement, verify, pr and land skills. Use when the user says "/ticket <n>" or a launched session is handed an issue number.
+description: Takes one Zeni GitHub issue from state:ready to a merged PR by looping a fixed route table over the plan, test, implement, verify, docs, pr and land skills. Use when the user says "/ticket <n>" or a launched session is handed an issue number.
 argument-hint: "<issue number>"
 disable-model-invocation: true
 model: sonnet
