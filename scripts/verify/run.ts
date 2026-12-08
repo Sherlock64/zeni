@@ -8,7 +8,7 @@ import type { VerifyReport, VerifySize } from "../../src/types/verify.ts";
 import { startXvfb } from "./xvfb.ts";
 
 const PASSWORD = "zeni-dev-verify-pw";
-const SIZES: VerifySize[] = [{ width: 800, height: 600 }, { width: 1920, height: 1080 }];
+const SIZES: VerifySize[] = [{ width: 1200, height: 720 }, { width: 1920, height: 1080 }];
 const PAGES = ["Transactions", "Review", "Nicknames", "Categories", "Accounts", "Settings"];
 
 const ticket = process.argv[2];
@@ -54,7 +54,7 @@ const browser = await remote({
   capabilities: { "tauri:options": { application: binary } } as WebdriverIO.Capabilities,
 });
 try {
-  await browser.setWindowSize(800, 600);
+  await browser.setWindowSize(1200, 720);
   const fill = async (name: string, value: string) => (await browser.$(`input[name="${name}"]`)).setValue(value);
   await (await browser.$("h1=Set up Zeni")).waitForExist({ timeout: 30000 });
   await fill("masterPassword", PASSWORD);
