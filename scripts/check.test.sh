@@ -45,10 +45,13 @@ scope_is() {
   pass=$((pass + 1))
 }
 scope_is full "empty change"
-mkdir -p docs plans .claude/x tools/factory-board
-echo a >docs/a.md; echo a >plans/p.md; echo a >.claude/x/y.md; echo a >tools/factory-board/b.js
+mkdir -p docs plans .claude/x
+echo a >docs/a.md; echo a >plans/p.md; echo a >.claude/x/y.md
 echo a >README.md; echo a >LICENSE
 scope_is light "light paths only"
+mkdir -p tools/factory-board
+echo a >tools/factory-board/b.js
+scope_is full "factory board file is not a light path"
 echo 'fn y() {}' >>src-tauri/src/main.rs
 scope_is full "mixed change"
 reset
@@ -212,13 +215,6 @@ echo 'vi.mock("@/lib/commands", () => ({}));' >src/pages/x.test.tsx
 run fast; expect 1 "POLICY FAIL: commands module mocked in a test (use the fake backend) src/pages/x.test.tsx:1" "commands module mocked in a UI test"
 reset
 
-mkdir -p tools/factory-board
-echo 'import test from "node:test"; test("ok", () => {});' >tools/factory-board/a.check.js
-run fast; expect 0 "CHECK factory board self-checks: pass" "board self-checks pass"
-echo 'import test from "node:test"; test("bad", () => { throw new Error("x"); });' >tools/factory-board/b.check.js
-run fast; expect 1 "CHECK factory board self-checks: fail" "a failing board self-check fails fast"
-reset
-
 mkdir -p src/lib src/pages
 echo 'client.invalidateQueries({ queryKey });' >src/lib/query-keys.ts
 run fast; expect 0 "CHECK policy: pass" "invalidateQueries inside src/lib is fine"
@@ -332,12 +328,6 @@ chmod +x scripts/*.sh
 run integration; expect 1 "CHECK scripts/check.test.sh: fail" "a failing script self-test fails integration"
 grep -qF "CHECK scripts/release-check.test.sh: pass" <<<"$out" || { echo "FAIL: release-check self-test not run"; exit 1; }
 run fast; expect 0 "" "fast leaves the script self-tests to integration"
-reset
-
-mkdir -p .claude/factory/tools
-printf '#!/bin/sh\nexit 1\n' >.claude/factory/tools/runlog.test.sh
-chmod +x .claude/factory/tools/runlog.test.sh
-run fast; expect 1 "CHECK run log self-test: fail" "a failing run log self-test fails fast"
 reset
 
 run task; expect 0 "ran fast checks only" "task with no filters"

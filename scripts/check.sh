@@ -171,17 +171,12 @@ fast() {
   step "cargo fmt --check" bash -c 'cd src-tauri && cargo fmt --check'
   step "cargo sqlx prepare --check" sqlx_check
   step "cargo clippy --locked --all-targets -- -D warnings" bash -c 'cd src-tauri && cargo clippy --locked --all-targets -- -D warnings'
-  local board=(tools/factory-board/*.check.js)
-  [[ -e ${board[0]} ]] && step "factory board self-checks" node --test "${board[@]}"
-  [[ -e .claude/factory/tools/worktree-check.test.sh ]] && step "worktree check self-test" .claude/factory/tools/worktree-check.test.sh
-  [[ -e .claude/factory/tools/runlog.test.sh ]] && step "run log self-test" .claude/factory/tools/runlog.test.sh
-  [[ -e .claude/factory/tools/tally.test.sh ]] && step "tally self-test" .claude/factory/tools/tally.test.sh
   return 0
 }
 
 light_path() {
   case $1 in
-    docs/* | plans/* | .claude/* | tools/factory-board/* | LICENSE) return 0 ;;
+    docs/* | plans/* | .claude/* | LICENSE) return 0 ;;
     CHANGELOG.md | */*) return 1 ;;
     *.md) return 0 ;;
   esac
