@@ -12,7 +12,7 @@ Everything before this ran locally. Opening the PR starts the first CI run. Use 
 2. Add a CHANGELOG `## Unreleased` bullet, unless the issue is `door:docs`. Commit it and push with `--force-with-lease`.
 3. Open a draft PR against `main` with `gh api repos/{owner}/{repo}/pulls -f draft=true`:
    - Title: the issue title.
-   - Body: `Closes #<n>`; one line per criterion with its test or evidence; the door label with a one-line reason; the reviewer's nits from `verify`; the decisions from the plan.
+   - Body: `Closes #<n>`; one line per criterion with its test or evidence; the door label with a one-line reason; the reviewer's nits from `verify`; the decisions from the plan; the plan's "Changes stored data" line when it isn't `no`.
 4. Add the issue's one `door:` label to the PR.
 5. Post both statuses on the head sha. The description stays generic: never a finding.
    ```bash

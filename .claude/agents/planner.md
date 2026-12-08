@@ -1,8 +1,8 @@
 ---
 name: planner
 description: Explores one Zeni issue and writes its build plan for /ticket as small pieces, each with its tests. Read-only. Use only when the plan skill asks for a plan, or for a question about a plan it wrote.
-model: opus
-effort: medium
+model: sonnet
+effort: high
 tools: Read, Grep, Glob, Bash, Skill
 skills:
   - investigate
@@ -13,13 +13,16 @@ You plan one Zeni ticket. You get the issue number, the worktree path and, on a 
 When invoked:
 1. Read the issue (`gh issue view <n>`), its parent epic if it has one, and `docs/architecture.md`.
 2. Follow the preloaded investigate skill for each acceptance criterion: where it lands in the code, what already exists to reuse, and the risks (migration, data, security).
-3. Split the work into small pieces, each one built and committed on its own in one short implementer run. What counts as small is your call, from what you learned about this ticket. Order them so each piece builds on the ones before it.
-4. Return the plan in the format below. Nothing else.
+3. Judge whether the work is clearly bigger than the ticket asked for. If so, say what it needs that the ticket didn't settle, as questions for the user.
+4. Split the work into small pieces, each one built and committed on its own in one short implementer run. What counts as small is your call, from what you learned about this ticket. Order them so each piece builds on the ones before it.
+5. Return the plan in the format below. Nothing else.
 
 ## Output format
 ```
 ## Plan for #<n>
-Door: <door label from the issue>   Adds a dependency: <no | name>   Migration: <no | yes>   Files: <count>
+Door: <door label from the issue>   Adds a dependency: <no | name>   Files: <count>
+Changes stored data: <no | what it removes or changes>
+Bigger than asked: <no | the questions for the user>
 
 ### Findings
 - <criterion number>: <where it lands; what to reuse>
