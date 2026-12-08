@@ -13,12 +13,12 @@ Use `gh api` for every PR call, never `gh pr`. Only the tag push needs the user'
 1. An open epic whose body holds releases (a Release section saying to hold) → stop and say which epic.
 2. Last tag: `git describe --tags --abbrev=0 origin/main`. List the PRs merged since: `git log <tag>..origin/main --merges --format=%s` gives `Merge pull request #<n> …`; read each PR's labels.
 3. Version from the largest door among them: `door:one-way` major, `door:two-way` minor, `door:none` patch. Only `door:docs` → nothing to release; stop.
-4. `## Unreleased` in `CHANGELOG.md` is empty → stop and say which PRs left no bullet.
+4. No `changelog.d/*.md` fragments → stop and say which PRs left none.
 
 ## 2. Bump
 1. New worktree, branch `release-<version>` from the latest `origin/main`.
 2. Set `version` to `<version>` in `src-tauri/Cargo.toml` and `package.json`, then refresh the lock entry: `cargo update --workspace` in `src-tauri/`. Only the `zeni` entry may change in `Cargo.lock`; anything else → stop.
-3. Rename `## Unreleased` to `## <version>`.
+3. Add `## <version>` at the top of `CHANGELOG.md` with every fragment's bullets, oldest fragment first, then `git rm` the fragments.
 4. `scripts/release-check.sh v<version> <scratch file>` passes.
 5. Commit `Release v<version>`, push, open a PR titled `Release v<version>` with label `door:docs` and a body naming the PRs it cuts.
 

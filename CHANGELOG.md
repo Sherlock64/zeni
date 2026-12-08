@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Window: Zeni opens at 1200x720 (was 1100x720), the smallest size in the new design guide; real-app checks take screenshots at 1200x720 and 1920x1080.
-
 ## 10.0.1
 
 - Internal: the verification gate and docs no longer name the removed factory board or `.claude/factory/`, so a change under `tools/factory-board/` runs the full checks.

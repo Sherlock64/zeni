@@ -67,6 +67,9 @@ reset
 echo a >CHANGELOG.md
 scope_is full "CHANGELOG.md alone"
 reset
+mkdir -p changelog.d && echo "- a" >changelog.d/12.md
+scope_is full "a changelog fragment alone"
+reset
 mkdir -p src && echo 'export {};' >src/new.ts
 scope_is full "untracked app file"
 reset

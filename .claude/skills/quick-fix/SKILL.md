@@ -32,7 +32,7 @@ No PR without an issue. If there isn't one:
 1. Branch `t<n>-<word>` from latest `origin/main`, in a new worktree.
 2. Write a test that fails, or for a speed or layout bug record the measurement. Commit the test alone.
 3. Fix. Then `scripts/check.sh task` with the test's filter.
-4. Add the CHANGELOG bullet (not for `door:docs`). Open a draft PR: `Closes #<n>`, cause, evidence. Add one `door:` label.
+4. Unless it's `door:docs`, write `changelog.d/<n>.md` (`<n>` = the issue number): one or more `- ` bullets that tell a person what changed for them in practice. Never edit `CHANGELOG.md`; the release gathers the fragments. Open a draft PR: `Closes #<n>`, cause, evidence. Add one `door:` label.
    - UI change: attach no image, but check a snapshot against `docs/design-guide.md` and say what it showed.
 5. Run `reviewer`, plus `security` when a Tauri command changed. Post each result on the head sha:
    ```bash
