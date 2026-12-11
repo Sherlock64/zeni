@@ -11,6 +11,6 @@ user-invocable: false
 1. Note the head sha. Run a fresh `implementer` with: the issue number, the worktree path, the link to the posted plan, its piece (or the finding's test, and for a docs-only finding the finding itself), and the names of the tests to turn green. Ignore its reply.
 2. Test code changed → `git reset --hard <noted sha>` and run a fresh implementer; never read why. Test code is: any test-only file in the `implementer` list (by name), and any hunk inside a `#[cfg(test)]` module of a `.rs` file (read `git diff <noted sha>..HEAD -- '*.rs'`). Filling in a `todo!()` stub is not test code.
 3. `checker` runs `.claude/skills/ticket/scripts/check.sh task`. Red, or no new commit → reset to the noted sha and run a fresh implementer with the checker's output.
-4. Push.
+4. Push. For a piece, tick it in the plan comment's Progress list.
 
-Next: `implement` for the next piece without an implement commit; when every piece and every finding test has one, `verify`.
+Next: `implement` for the next unticked piece; when every piece is ticked and every finding test passes, `verify`.

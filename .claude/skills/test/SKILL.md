@@ -11,9 +11,9 @@ Tests come before code, from the issue and the plan, so the code can't shape the
 ## For the plan
 1. Run one fresh `test-writer` for the whole plan. Give it the issue number, the worktree path and the link to the posted plan.
 2. `checker` runs `.claude/skills/ticket/scripts/check.sh task` with the tests' filters. Each new test must fail on its assertion or on a `todo!()` stub. A test that fails on setup, a typo or an import goes back to a fresh `test-writer` with the checker's output.
-3. Commit the tests and stubs alone as `Tests for #<n> (failing)` and push the branch. No PR exists yet, so no CI runs.
+3. Commit the tests and stubs alone as `Tests for #<n> (failing)` and push the branch. Tick `Tests` in the plan comment's Progress list.
 
-A criterion about docs or the look of the app gets no test: docs go to the `docs` step, and the look is checked against `docs/design-guide.md`. When the plan lists no tests, skip this step.
+A criterion about docs or the look of the app gets no test: docs go to the `docs` step, and the look is checked against `docs/design-guide.md`. When the plan lists no tests, tick `Tests` and skip this step.
 
 ## For a finding
 A finding is a reviewer, security or verifier finding, a red check or a CI failure.
