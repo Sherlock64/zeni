@@ -11,7 +11,7 @@ Docs never block on quality: the user reviews them whenever they like, even afte
 1. Note the head sha. Run a fresh `doc-writer` with the issue number, the worktree path, the plan link and `git diff origin/main`.
 2. No new commit → done.
 3. Otherwise run a fresh `security` agent on `git diff <noted sha>..HEAD` only, and ask one thing: does publishing this in a public repo expose a weakness, a secret or private data?
-   - No → done.
+   - No → push, done.
    - Yes → `git reset --hard <noted sha>` and run a fresh `doc-writer` with the finding. The finding stays in this session.
 
 Next: `pr`, or `land` if a PR is already open.

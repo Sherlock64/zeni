@@ -19,7 +19,7 @@ A criterion about docs or the look of the app gets no test: docs go to the `docs
 A finding is a reviewer, security or verifier finding, a red check or a CI failure.
 1. Run one fresh `test-writer` with the finding and the worktree path. It writes a test that catches the finding, or fixes or removes the tests the reviewer judged weak, with the reason.
 2. `checker` confirms each new test fails on its assertion.
-3. Commit as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Don't push: with a PR open, `land` pushes once after `verify`; before that, `implement` pushes. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.
+3. Commit as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Push. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.
 4. No test can catch it (a lint error, a build break) → no commit; hand the finding itself to `implement`.
 
 Next: `implement`.
