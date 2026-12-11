@@ -6,9 +6,9 @@ user-invocable: false
 
 # pr
 
-Everything before this ran locally. Opening the PR starts the first CI run. Use `gh api` for every PR call, never `gh pr`.
+Everything before this ran locally. Opening the PR starts the first CI run. Use `gh api` for every PR call, never `gh pr`: `gh pr` breaks on this repo's Projects (classic) (#304).
 
-1. Rebase on `origin/main`. A conflict → resolve it. Stop with `state:needs-human` and the files only when resolving means choosing which behaviour the app keeps. The rebase moved the branch → `checker` runs `check.sh integration` again (skip when scope is `light`). Red → `test`, with the checker's output as the finding; the loop comes back here through `docs`.
+1. Rebase on `origin/main`. A conflict → resolve it. Stop with `state:needs-human` and the files only when resolving means choosing which behaviour the app keeps. The rebase moved the branch → run `.claude/skills/go/scripts/check.sh integration` again in the background (skip when scope is `light`). Red → `test`, with its output as the finding; the loop comes back here through `docs`.
 2. Unless the issue is `door:docs`, write `changelog.d/<n>.md` (`<n>` = the issue number): one or more `- ` bullets that tell a person what changed for them in practice. Only the release PR edits `CHANGELOG.md`, when it gathers the fragments. Commit it and push with `--force-with-lease`.
 3. Unless a PR is already open for the branch, open a draft PR against `main` with `gh api repos/{owner}/{repo}/pulls -f draft=true`:
    - Title: the issue title.

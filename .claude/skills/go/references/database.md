@@ -29,4 +29,4 @@ COMMIT;
 PRAGMA foreign_keys = ON;
 ```
 
-Plan mode first: a migration is risky work.
+A migration is risky work: plan it before writing it (in `/go`, the posted plan does this).

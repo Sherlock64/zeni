@@ -10,7 +10,7 @@ PRICES = {
     "claude-opus-5-5": {"input": 4, "output": 20, "cache_read": 0.20, "write_5m": 5, "write_1h": 8},
     "claude-sonnet-5-5": {"input": 2, "output": 10, "cache_read": 0.10, "write_5m": 2.50, "write_1h": 4},
     "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "write_5m": 0.125, "write_1h": 0.20},
-    "claude-fable-5-2": {"input": 8, "output": 40, "cache_read": 0.40, "write_5m": 10, "write_1h": 16},
+    "claude-fable-5-2": {"input": 8, "output": 40, "cache_read": 0.20, "write_5m": 10, "write_1h": 16},
 }
 FIELDS = ("input", "output", "cache_read", "write_5m", "write_1h")
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>|^/([\w:-]+)", re.M)

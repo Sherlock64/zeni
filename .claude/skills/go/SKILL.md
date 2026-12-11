@@ -35,6 +35,9 @@ Set a skill's step label before you run it, whether the table picked it or the s
 
 **Resuming after `state:needs-human`:** the user answers in this session, or handles it and types `/go <n>` again. Either clears the stop: remove `state:needs-human` and run the table again. The step label was never removed.
 
+## Retries
+The same piece, finding or check fails three fresh agent runs in a row → stop: reset to the last good sha, add `state:needs-human` with a comment naming it and the first failing line of the last check output (for a security finding, only "a security finding"). A test that may be wrong is the user's call, never the implementer's. The count lives in this session; `/go <n>` again starts it over.
+
 ## Push
 Push right after every commit (`--force-with-lease` after a rebase), so any session on any machine can resume from GitHub. CI cancels a run when a newer push lands, so extra pushes cost little.
 
