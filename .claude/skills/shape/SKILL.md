@@ -1,6 +1,6 @@
 ---
 name: shape
-description: Shapes a raw idea, issue or epic into ready Zeni tickets with the user. Use when the user says "/shape", or asks to shape, scope or break down a feature or epic. Not for a small bug with a known cause (use quick-fix).
+description: Shapes a raw idea, issue or epic into ready Zeni tickets with the user. Use when the user says "/shape", or asks to shape, scope or break down a feature or epic.
 argument-hint: "[issue number or idea]"
 disable-model-invocation: true
 model: opus

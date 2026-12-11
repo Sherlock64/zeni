@@ -17,9 +17,10 @@ A criterion about docs or the look of the app gets no test: docs go to the `docs
 
 ## For a finding
 A finding is a reviewer, security or verifier finding, a red check or a CI failure.
+0. Unless it's a security finding, add it to the plan comment's Progress list as `- [ ] Finding: <one line>`, if it isn't there yet. That way a fresh session can pick it up.
 1. Run one fresh `test-writer` with the finding and the worktree path. It writes a test that catches the finding, or fixes or removes the tests the reviewer judged weak, with the reason.
-2. `checker` confirms each new test fails on its assertion.
+2. `checker` confirms each new test fails on its assertion. A strengthened test that passes is fine: the code was already right, and the test now proves it.
 3. Commit as `Test for #<n>: <test name>` (a fixed test: `Test for #<n>: fix <test name>`, with the reason in the body). Push. A security finding's test gets a neutral name (what it checks, not what leaks), and its commit message never describes the problem.
 4. No test can catch it (a lint error, a build break) → no commit; hand the finding itself to `implement`.
 
-Next: `implement`.
+Next: `implement`; when every new test already passes, tick the finding, and next is `verify`.

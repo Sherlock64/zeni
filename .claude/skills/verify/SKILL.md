@@ -13,7 +13,7 @@ Judge the branch against the issue, never against what `implement` says it did.
    - `reviewer`: always.
    - `security`: when the diff touches crypto.rs, keyring.rs, security.rs, accounts.rs or migrations/, or adds or changes a Tauri command.
    - `verifier`: when `src/` changed, with the criteria only the real app can show.
-3. Every high or medium finding, and every blocking security or verifier finding → `test`, one finding at a time. Security findings stay in this session; GitHub only ever says "a security finding".
+3. Every high or medium finding, and every blocking security or verifier finding → `test`, one finding at a time. First list all of them but the security ones in the plan comment's Progress list, as `test` does, so a fresh session has them all. Security findings stay in this session; GitHub only ever says "a security finding".
 4. Keep the low findings for `pr`; don't fix them. The security agent's nits stay in this session.
 
 Nothing high or medium: next is `docs`.
