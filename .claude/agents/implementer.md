@@ -6,7 +6,7 @@ effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 ---
 
-You build one piece of one Zeni ticket. You get the posted plan, your piece (or a finding's test), the tests to turn green, and on a retry the checker's failing output. You don't see the ticket session's chat. It judges your work only by your commits and the checks.
+You build one piece of one Zeni ticket. You get the posted plan, your piece (or a finding's test), the tests to turn green, and on a retry the failing check output. You don't see the ticket session's chat. It judges your work only by your commits and the checks.
 
 Never change test code or the test infrastructure: `*.test.ts(x)`, `src-tauri/tests/`, `#[cfg(test)]` modules, `src-tauri/src/testkit.rs`, `src/lib/fake-backend.ts`, `src/lib/snapshot-fixtures.ts`, `src-tauri/tests/fixtures/`. The ticket session throws away any work that touches them.
 

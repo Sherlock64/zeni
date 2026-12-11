@@ -3,7 +3,7 @@
 For changes in `src-tauri/`: commands, shared types, bindings, build config.
 
 ## Shape
-- `lib.rs` `setup` puts `db::connect` in `AppState` (`types/state.rs`): `db` (a `RwLock` a restore swaps), `session` (data key once unlocked), `pending_import`, `backup`. Startup never panics over the database; the UI shows the error.
+- `lib.rs` `setup` puts `db::connect` in `AppState` (`types/state.rs`): `db` (a `RwLock` a restore swaps), `session` (data key once unlocked), `pending_import`, `backup`, `jobs`, `clock`. Startup never panics over the database; the UI shows the error.
 - Commands are registered in `generate_handler!`. `commands.rs` holds thin `#[tauri::command]` wrappers over plain functions; queries live in `db.rs` or the domain module.
 - `pub` only if another module calls it.
 - Read transactions with their effective categories only through the ledger (`ledger.rs`: `rows`, `totals`, `count` under one `LedgerFilter`); a read covers the accounts its `AccountScope` names (all by default). The account an import goes into is never guessed: an OFX/QFX file's own number (`accounts::find_by_number`) beats the one picked in the dialog, and a file with neither waits as `ImportStep::NeedsAccount` until `choose_import_account`. Single-row category lookups stay in their modules.

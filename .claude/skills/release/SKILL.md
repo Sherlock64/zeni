@@ -8,7 +8,7 @@ effort: medium
 
 # /release
 
-Use `gh api` for every PR call, never `gh pr`. Only the tag push needs the user's yes; everything before it may run unattended.
+Use `gh api` for every PR call, never `gh pr`: `gh pr` breaks on this repo's Projects (classic) (#304). Only the tag push needs the user's yes; everything before it may run unattended.
 
 ## 1. Is one due?
 1. An open epic whose `## Release` says to hold releases → stop and say which epic.

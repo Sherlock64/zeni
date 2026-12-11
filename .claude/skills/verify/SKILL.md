@@ -8,12 +8,12 @@ user-invocable: false
 
 Judge the branch against the issue, never against what `implement` says it did.
 
-1. `checker` runs `.claude/skills/go/scripts/check.sh integration` (with `ZENI_DEPS_APPROVED=1` when the plan comment records the user's approval of a dependency). Red → `test`, with the checker's output as the finding. When `scripts/check.sh scope` prints `light`, skip this step: CI skips the build too.
+1. Run `.claude/skills/go/scripts/check.sh integration` in the background (with `ZENI_DEPS_APPROVED=1` when the plan comment records the user's approval of a dependency); it prints only the last 40 lines and the log path. Red → `test`, with its output as the finding. When `scripts/check.sh scope` prints `light`, skip this step: CI skips the build too.
 2. In parallel, each fresh, each given the issue number, the plan link and `git diff origin/main`:
    - `reviewer`: always.
    - `security`: when the diff touches crypto.rs, keyring.rs, security.rs, accounts.rs or migrations/, or adds or changes a Tauri command.
    - `verifier`: when `src/` changed, with the criteria only the real app can show.
-3. Every high or medium finding, and every blocking security or verifier finding → `test`, one finding at a time. First list all of them but the security ones in the plan comment's Progress list, as `test` does, so a fresh session has them all. Security findings stay in this session; GitHub only ever says "a security finding".
+3. Every high or medium finding, every blocking security finding and every failed verifier criterion → `test`, one finding at a time. First list all of them but the security ones in the plan comment's Progress list, as `test` does, so a fresh session has them all. Security findings stay in this session; GitHub only ever says "a security finding".
 4. Keep the low findings for `pr`; don't fix them. The security agent's nits stay in this session.
 
 Nothing high or medium: next is `docs`.
