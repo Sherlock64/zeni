@@ -25,6 +25,11 @@ Use `gh api` for every PR call, never `gh pr`. The user's own message in this se
    gh api graphql -f query='mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){clientMutationId}}' -f id=<node_id>
    ```
 2. Every `Blocked by: #n` in the issue is closed. Otherwise set `state:needs-human` naming the blocker, and stop.
+3. Wait for your turn in the merge queue, in the background, and do nothing else until it reports:
+   ```bash
+   .claude/skills/land/scripts/wait-turn.sh <n>
+   ```
+   Only the oldest ready PR updates and merges: lowest number, not a draft, its issue not waiting on the user. The others wait here, so they don't update and re-verify each time `main` moves. Self-test after changing the script: `.claude/skills/land/scripts/wait-turn.test.sh`.
 
 ## 3. Up to date
 Behind `main`? Note the head sha, then:
