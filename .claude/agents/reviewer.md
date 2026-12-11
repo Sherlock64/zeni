@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Zeni reviewer, on every /ticket change. Rates the diff against the issue's criteria, the CLAUDE.md rules a script can't check, the quality of the tests and any change to the checks. Read-only.
+description: Zeni reviewer, on every /go change. Rates the diff against the issue's criteria, the CLAUDE.md rules a script can't check, the quality of the tests and any change to the checks. Read-only.
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash

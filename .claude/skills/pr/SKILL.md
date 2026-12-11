@@ -1,6 +1,6 @@
 ---
 name: pr
-description: The /ticket step that rebases a verified branch, opens its draft PR and posts the Review and Security statuses, which starts CI for the first time. Use only when the ticket router or verify names it.
+description: The /go step that rebases a verified branch, opens its draft PR and posts the Review and Security statuses, which starts CI for the first time. Use only when the /go router or verify names it.
 user-invocable: false
 ---
 

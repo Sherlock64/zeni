@@ -1,6 +1,6 @@
 ---
 name: verify
-description: The /ticket step that runs the full local checks, then the reviewer, security and real-app checks in parallel, and sends every high or medium finding back to test. Use only when the ticket router names it.
+description: The /go step that runs the full local checks, then the reviewer, security and real-app checks in parallel, and sends every high or medium finding back to test. Use only when the /go router names it.
 user-invocable: false
 ---
 
@@ -8,7 +8,7 @@ user-invocable: false
 
 Judge the branch against the issue, never against what `implement` says it did.
 
-1. `checker` runs `.claude/skills/ticket/scripts/check.sh integration` (with `ZENI_DEPS_APPROVED=1` when the plan comment records the user's approval of a dependency). Red → `test`, with the checker's output as the finding. When `scripts/check.sh scope` prints `light`, skip this step: CI skips the build too.
+1. `checker` runs `.claude/skills/go/scripts/check.sh integration` (with `ZENI_DEPS_APPROVED=1` when the plan comment records the user's approval of a dependency). Red → `test`, with the checker's output as the finding. When `scripts/check.sh scope` prints `light`, skip this step: CI skips the build too.
 2. In parallel, each fresh, each given the issue number, the plan link and `git diff origin/main`:
    - `reviewer`: always.
    - `security`: when the diff touches crypto.rs, keyring.rs, security.rs, accounts.rs or migrations/, or adds or changes a Tauri command.

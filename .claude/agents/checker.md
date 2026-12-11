@@ -1,6 +1,6 @@
 ---
 name: checker
-description: Runs one Zeni check command (check.sh task or check.sh integration) for /ticket and returns only the result. Changes nothing. Use only when /ticket asks.
+description: Runs one Zeni check command (check.sh task or check.sh integration) for /go and returns only the result. Changes nothing. Use only when /go asks.
 model: haiku
 effort: low
 tools: Bash, Read

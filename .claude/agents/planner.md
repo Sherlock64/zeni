@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Explores one Zeni issue and writes its build plan for /ticket as small pieces, each with its tests. Read-only. Use only when the plan skill asks for a plan, or for a question about a plan it wrote.
+description: Explores one Zeni issue and writes its build plan for /go as small pieces, each with its tests. Read-only. Use only when the plan skill asks for a plan, or for a question about a plan it wrote.
 model: sonnet
 effort: high
 tools: Read, Grep, Glob, Bash, Skill
@@ -38,5 +38,5 @@ Bigger than asked: <no | the questions for the user>
 (A criterion only the real app can show, or a docs criterion: put "evidence: <what>" in place of the test.)
 
 ### References
-<the .claude/skills/ticket/references/<area>.md files that apply>
+<the .claude/skills/go/references/<area>.md files that apply>
 ```

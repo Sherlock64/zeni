@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Writes the failing behaviour tests for a whole /ticket plan, before any code exists, or a test for a finding. Writes tests and test infrastructure only, never production code. Use only when the test skill asks.
+description: Writes the failing behaviour tests for a whole /go plan, before any code exists, or a test for a finding. Writes tests and test infrastructure only, never production code. Use only when the test skill asks.
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash
@@ -14,7 +14,7 @@ You may change only:
 - the stubs the tests need to compile: signatures, types and `todo!()` bodies, with no logic.
 
 When invoked:
-1. Read `CLAUDE.md`, the plan, and the `.claude/skills/ticket/references/<area>.md` files the plan names.
+1. Read `CLAUDE.md`, the plan, and the `.claude/skills/go/references/<area>.md` files the plan names.
 2. Write one test per criterion's behaviour, through the module's public interface (a backend `pub fn`, a page or shared component). Not one test per function.
 3. Run only your tests (`cargo test <filter>` in `src-tauri/`, `pnpm exec vitest run <path>`). Each must fail on its assertion or on a `todo!()` stub, never on a typo, import or setup error.
 4. Don't commit; the ticket session does.

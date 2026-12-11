@@ -4,7 +4,7 @@ How Zeni's parts fit together, at a glance. Security details: [security.md](secu
 
 ## Code map
 
-Where each part lives. Rules for working in an area: `.claude/skills/ticket/references/`.
+Where each part lives. Rules for working in an area: `.claude/skills/go/references/`.
 
 ### Rust backend (`src-tauri/src/`)
 
@@ -15,8 +15,8 @@ Where each part lives. Rules for working in an area: `.claude/skills/ticket/refe
 - `keyring.rs` (Secret Service via oo7; `Keyring` trait, faked in tests)
 - `security.rs` (setup, unlock, recover, reset, session key)
 - `accounts.rs` (validation, encrypted insert, list, reveal, delete with its pre-delete backup)
-- `money.rs` (`parse_amount`, the one amount parser; `Cents` in `types/money.rs`; guide: `.claude/skills/ticket/references/backend.md`)
-- `ledger.rs` (every transaction read, one filter and account scope; guide: `.claude/skills/ticket/references/backend.md`)
+- `money.rs` (`parse_amount`, the one amount parser; `Cents` in `types/money.rs`; guide: `.claude/skills/go/references/backend.md`)
+- `ledger.rs` (every transaction read, one filter and account scope; guide: `.claude/skills/go/references/backend.md`)
 - `testkit.rs` (shared Rust test kit: database, keyring, raw rows)
 - `clock.rs` (`Clock` port, the only system date and time read)
 - `ofx.rs` (hand-written OFX 1.x SGML / 2.x XML parser)

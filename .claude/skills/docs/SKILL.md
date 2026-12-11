@@ -1,6 +1,6 @@
 ---
 name: docs
-description: The /ticket step after verify that updates the docs through a fresh doc-writer and has the security agent check them for anything unsafe to publish. Use only when the ticket router or verify names it.
+description: The /go step after verify that updates the docs through a fresh doc-writer and has the security agent check them for anything unsafe to publish. Use only when the /go router or verify names it.
 user-invocable: false
 ---
 

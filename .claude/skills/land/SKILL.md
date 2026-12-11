@@ -1,6 +1,6 @@
 ---
 name: land
-description: Takes an open Zeni ticket PR from draft to merged, fixing CI failures, keeping it up to date with main, and leaving one-way PRs for the user. Use when the ticket router names it, or when the user types "/land <PR>" (their yes for a one-way PR).
+description: Takes an open Zeni ticket PR from draft to merged, fixing CI failures, keeping it up to date with main, and leaving one-way PRs for the user. Use when the /go router names it, or when the user types "/land <PR>" (their yes for a one-way PR).
 argument-hint: "<PR number>"
 model: sonnet
 effort: medium

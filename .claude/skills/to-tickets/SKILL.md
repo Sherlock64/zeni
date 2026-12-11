@@ -8,7 +8,7 @@ effort: medium
 # to-tickets
 
 1. Read the settled answers (this conversation, or the wayfinder map on the epic) and the code they touch. Look for prefactoring: make the change easy, then make the easy change.
-2. **Slice vertically.** Each ticket carries its own model, command and screen, can be checked end to end, and fits one fresh `/ticket` session. Never "migration only" or "UI only". Split a slice that would pass ~15 files, or that is one-way and also changes the UI.
+2. **Slice vertically.** Each ticket carries its own model, command and screen, can be checked end to end, and fits one fresh `/go` session. Never "migration only" or "UI only". Split a slice that would pass ~15 files, or that is one-way and also changes the UI.
 3. **Edges.** Each ticket lists the tickets it is truly blocked by. One with no blockers can start now.
 4. **Draft** every ticket and show the list. Ask three things: is the size right, are the edges real, should any merge or split. Iterate until the user approves the list.
 5. **Publish** in dependency order, each with its labels on the create call itself, so the intake workflow doesn't add a second `state:` label:

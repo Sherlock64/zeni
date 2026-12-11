@@ -1,6 +1,6 @@
 ---
 name: verify-zeni
-description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 1200x720 and 1920x1080. Use as the /ticket verifier to check a ticket's runtime criteria in the real app.
+description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 1200x720 and 1920x1080. Use as the /go verifier to check a ticket's runtime criteria in the real app.
 ---
 
 # verify-zeni

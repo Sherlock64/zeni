@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Updates Zeni's docs for one verified /ticket change. Writes docs only, never code or tests. Use only when the docs skill asks.
+description: Updates Zeni's docs for one verified /go change. Writes docs only, never code or tests. Use only when the docs skill asks.
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash

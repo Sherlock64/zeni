@@ -1,6 +1,6 @@
 ---
 name: quick-fix
-description: Fixes a small Zeni bug with a known cause and opens a reviewed PR, without the planning and real-app phases of /ticket. Use when the user says "/quick-fix", or asks for a small fix that needs no migration, security code or new dependency.
+description: Fixes a small Zeni bug with a known cause and opens a reviewed PR, without the planning and real-app phases of /go. Use when the user says "/quick-fix", or asks for a small fix that needs no migration, security code or new dependency.
 argument-hint: "[issue number or bug]"
 model: sonnet
 effort: medium
@@ -11,7 +11,7 @@ effort: medium
 ## Does it qualify?
 All must be true: the cause is known; about 5 files or fewer; no migration, crypto, keyring, security or accounts code; no new dependency.
 
-If not, or it stops being true: write what you found on the issue, tell the user to run `/shape <n>`, and wait. Afterwards continue with what was settled. If the work now needs a migration, security code or a dependency, hand it to `/ticket <n>` instead.
+If not, or it stops being true: write what you found on the issue, tell the user to run `/shape <n>`, and wait. Afterwards continue with what was settled. If the work now needs a migration, security code or a dependency, hand it to `/go <n>` instead.
 
 ## Issue first
 No PR without an issue. If there isn't one:
@@ -29,7 +29,7 @@ No PR without an issue. If there isn't one:
 - [ ] 6 Landed
 ```
 
-1. Get onto `t<n>-<word>` as `/ticket` Start step 2 does.
+1. Get onto `t<n>-<word>` as `/go` Start step 2 does.
 2. Write a test that fails, or for a speed or layout bug record the measurement. Commit the test alone.
 3. Fix. Then `scripts/check.sh task` with the test's filter.
 4. Unless it's `door:docs`, write `changelog.d/<n>.md` (`<n>` = the issue number): one or more `- ` bullets that tell a person what changed for them in practice. Only the release PR edits `CHANGELOG.md`, when it gathers the fragments. Open a draft PR: `Closes #<n>`, cause, evidence. Add one `door:` label.

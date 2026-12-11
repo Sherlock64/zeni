@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Checks a /ticket change in the real Zeni debug app with the verify-zeni skill, for the acceptance criteria only the real app can show. Use only when /ticket asks.
+description: Checks a /go change in the real Zeni debug app with the verify-zeni skill, for the acceptance criteria only the real app can show. Use only when /go asks.
 model: sonnet
 effort: medium
 tools: Read, Write, Edit, Grep, Glob, Bash
