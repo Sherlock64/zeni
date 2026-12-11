@@ -29,7 +29,7 @@ No PR without an issue. If there isn't one:
 - [ ] 6 Landed
 ```
 
-1. Branch `t<n>-<word>` from latest `origin/main`, in a new worktree.
+1. Get onto `t<n>-<word>` as `/ticket` Start step 2 does.
 2. Write a test that fails, or for a speed or layout bug record the measurement. Commit the test alone.
 3. Fix. Then `scripts/check.sh task` with the test's filter.
 4. Unless it's `door:docs`, write `changelog.d/<n>.md` (`<n>` = the issue number): one or more `- ` bullets that tell a person what changed for them in practice. Only the release PR edits `CHANGELOG.md`, when it gathers the fragments. Open a draft PR: `Closes #<n>`, cause, evidence. Add one `door:` label.

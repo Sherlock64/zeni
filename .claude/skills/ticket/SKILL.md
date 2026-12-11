@@ -13,7 +13,9 @@ You are the router for issue #<n>. You look up where the ticket stands, run the 
 
 ## Start
 1. Read the issue. No acceptance criteria → comment "Needs acceptance criteria", set `state:needs-human` (see Labels), stop.
-2. Find the branch `t<n>-<word>`. A worktree already holds it (`git worktree list`) and no live session works there → work in that worktree, so its unpushed commits carry over. The branch exists without a worktree → check it out in a new worktree. No branch → branch it from the latest `origin/main` in a new worktree. Never work in the main checkout.
+2. Get this session's worktree onto `t<n>-<word>`. In the main checkout → move the session into a new worktree with `EnterWorktree`. Then `git fetch`, and:
+   - Another worktree has the branch checked out (`git worktree list`) → free it there: `git stash -u` if it has changes, then `git switch --detach`. Commits are shared, so nothing is lost.
+   - Switch to the branch (local, or tracking `origin/`), or make it from the latest `origin/main` if it doesn't exist. `git stash pop` if you stashed.
 
 ## Route table
 Read the evidence, top row first, and run the first row that matches.
@@ -38,7 +40,6 @@ Each skill ends by naming the next skill to run. Run it, then check the table ag
 One `state:` label at a time: replace every other `state:` label whenever you set one. `state:needs-human` always comes with a one-line issue comment saying what's needed. Never put a security finding in GitHub.
 
 ## Limits
-- The same loop three times (verify → test → implement, or a CI fix in `land`) → `state:needs-human`.
 - Context past ~200k tokens → push if no PR is open (with a PR open, leave the commits in the worktree; pushing would start CI on unfinished work), then stop with "Resume with /ticket <n> in a fresh session". The table picks up where you left off.
 - Report to the chat only when the ticket waits on the user or merges, in one line: `#<n> · <merged | waits on you: why> · PR: <link>`.
 
