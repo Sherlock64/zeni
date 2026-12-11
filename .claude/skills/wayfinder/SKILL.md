@@ -26,6 +26,9 @@ Plan, don't build: every step settles a question, never a slice of the work.
 
    ## Out of scope
    - <item and why>
+
+   ## Release
+   <hold releases until this epic completes: yes or no; cut a release when it completes: yes or no>
    ```
 3. **Work the open questions** one at a time with the user, in the order they unblock each other. Answering one may turn a "Not yet clear" item into an open question, or rule something out of scope.
 4. Update the epic body after each answer, so a fresh session can carry on from it.

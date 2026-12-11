@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. Only the user starts it, by typing "/release".
+description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. The user starts it by typing "/release"; `land` follows it when a finished epic asks for a release.
 disable-model-invocation: true
 model: sonnet
 effort: medium
@@ -11,7 +11,7 @@ effort: medium
 Use `gh api` for every PR call, never `gh pr`. Only the tag push needs the user's yes; everything before it may run unattended.
 
 ## 1. Is one due?
-1. An open epic whose body holds releases (a Release section saying to hold) → stop and say which epic.
+1. An open epic whose `## Release` says to hold releases → stop and say which epic.
 2. Last tag: `git describe --tags --abbrev=0 origin/main`. List the PRs merged since: `git log <tag>..origin/main --merges --format=%s` gives `Merge pull request #<n> …`; read each PR's labels.
 3. Version from the largest door among them: `door:one-way` major, `door:two-way` minor, `door:none` patch. Only `door:docs` → nothing to release; stop.
 4. No `changelog.d/*.md` fragments → stop and say which PRs left none.

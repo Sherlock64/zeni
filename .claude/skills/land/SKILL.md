@@ -56,5 +56,6 @@ With the yes, run 3 again first. If that update changed the PR's own change (a d
    ```
    Refused because `main` moved → back to 3, then 4.
 2. Set `state:merged` on the issue.
-3. Run `cleanup` as a sweep. It skips this session and its worktree.
-4. Report in one line. If the PR is not `door:docs`, say a release is due; only the user starts it, with `/release`.
+3. The issue says `Part of #<epic>` and no other open issue does (`gh issue list --state open --search '"Part of #<epic>" in:body'`, leaving out this one) → close the epic. Its `## Release` says to cut a release when it completes → follow `.claude/skills/release/SKILL.md` from its step 1; its tag push still waits for the user's yes.
+4. Run `cleanup` as a sweep. It skips this session and its worktree.
+5. Report in one line. If the PR is not `door:docs` and no release was started, say a release is due; the user starts it with `/release`.

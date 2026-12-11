@@ -16,6 +16,7 @@ effort: medium
    gh issue create --title "<title>" --body-file <file> --label door:<door> --label state:<ready|shaping>
    ```
    `state:ready` only when nothing blocks it and nothing is left to settle; otherwise `state:shaping`.
+   Shaped from one issue that became one ticket → rewrite that issue in place instead of creating one: `gh issue edit <n> --title "<title>" --body-file <file>`, replace its `state:` label the same way and add the door label.
 
 ## Ticket template
 ```
