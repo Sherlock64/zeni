@@ -16,54 +16,18 @@ Shape and slice bases its product recommendations on these; add one when an inte
 - The core app works fully offline before any optional external connection is added.
 - Planning tools are calculators that show their assumptions, never personalized financial, investing or tax advice.
 
-## Engineering foundations
-
-Pure refactor before the feature work, so the roadmap's features land on seams built for them. No user-facing behavior changes.
-
-### Foundations refactor
-
-Order inside the epic: types split, money, test kit, ledger, functional core, query keys, property tests.
-
-- Split `types.rs` into a `types/` folder by domain, re-exported from `types/mod.rs`; bindings unchanged.
-- Money: a `Cents(i64)` newtype with checked operations and one `parse_amount(text, style)`; OFX and CSV each keep the inputs they accept today.
-- Shared Rust test kit (`TestDb::unlocked()`, `.import(file)`, a row builder) replacing the per-module `Fixture` structs and hand-written `INSERT INTO raw_transactions`.
-- Ledger module: every read of `raw_transactions` and `effective_categories` (rows, totals, count, with one filter type) goes through it, and the account scope is decided in one place.
-- Functional core for import, nickname matching and categorize batching: a pure plan (new rows, duplicates, suspects, balance check) applied by a thin shell; table-driven tests with no database.
-- UI: hierarchical query keys and one `invalidate(change)` map; no component lists keys itself.
-- Property tests on amount parsing and ledger totals (`proptest` dev-dependency, needs approval).
-- Clock port (`today()`, `now()`) in place of `date('now')` in SQL.
-- Network ports: small traits for the update check and the Ollama client, like `Keyring` and `Categorizer`.
-- Compile-time checked SQL for the ledger (`query!`, a committed `.sqlx` cache, `cargo sqlx prepare --check` in `check.sh`); `sqlx-cli` needs approval.
-- One fake backend through Tauri `mockIPC`, shared by UI tests and snapshots, with the UI test cleanup.
-- UI page hooks (`useTransactions`, `useSetCategory`, ...).
-- Test cleanup: one owning test per behaviour.
-- Agent rules for each new seam (ledger only, `Cents` only, pure decisions, test kit only, `invalidate(change)` only), with `scripts/check.sh` policy greps once the code exists.
-
 ## Foundations
 
 These change what the data is, so they come before anything that reports on it.
 
-### Accounts
-
-Epic #291 (checking and savings only).
-
-- Account types: checking and savings.
-- Optional owner label per account (one app user; the label only groups accounts).
-- Choose the account on import; OFX/QFX files and saved CSV layouts pre-select it.
-- Delete an account with its imports, after a confirmation and a backup.
-- Every view reads all accounts by default, with an account filter on Transactions.
-- Transfers between your own accounts are linked and excluded from spending; unlink, link by hand, and possible transfers in Review.
-
-### Line items
+### Line items and attachments
 
 - Split a transaction into lines (name, amount, category) through a receipt form.
 - Lines are an overlay; the imported row is never changed.
 - Lines must add up exactly to the bank amount, or the save is refused.
 - Spending uses the lines' categories when a transaction has lines.
-
-### Attachments
-
-- Link one or more image or PDF files to a transaction, and view them. The app never reads their contents.
+- Link one or more picture or PDF files to a transaction, and view them. The files themselves are never changed.
+- Fill from receipt: the receipt form offers Picture and PDF; a local Ollama vision model reads the chosen file and prefills the lines as a draft the user corrects and saves. Nothing is stored until the save.
 - Backups become one archive holding the database and the attachment files; restore replaces both.
 - The safety copy and Undo restore cover the files; database-only backups from earlier versions still restore.
 - `docs/security.md`: attachments are plain files by design and may show card last-4 digits and addresses.
@@ -121,7 +85,7 @@ Epic #291 (checking and savings only).
 - Built once, after the data above exists.
 - One chart library.
 - Main page: headline numbers, spending by category, month-over-month trend, upcoming bills, goal progress, forecast warning.
-- Date range picker driving every view.
+- Date range picker driving every view (today only Transactions has a date range filter).
 - Secondary pages only when a feature needs one.
 - Design variants through the snapshot harness (`snapshot.html`), not a separate prototype setup. Checkpoint: the user picks one variant before the build continues.
 
@@ -143,7 +107,6 @@ Epic #291 (checking and savings only).
 - Data export: backups are the export.
 - Demo mode.
 - Manual transactions: they would undermine the accuracy of the data.
-- Reading or scanning attachments (OCR, vision): item codes aren't reliably readable; the user enters line items.
 
 ## Appendix: Budget details (Monthly budget)
 
