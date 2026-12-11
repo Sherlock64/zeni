@@ -20,6 +20,10 @@ if [[ $app != "$version" ]]; then
   exit 1
 fi
 
+if compgen -G "changelog.d/*.md" >/dev/null; then
+  echo "changelog.d still has fragments; gather them into CHANGELOG.md first" >&2
+  exit 1
+fi
 if ! grep -qxF "## $version" CHANGELOG.md; then
   echo "CHANGELOG.md has no ## $version section" >&2
   exit 1

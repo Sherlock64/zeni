@@ -1,0 +1,34 @@
+# Design guide
+
+How Zeni should look and behave on screen. The verifier and reviewer check a change against the items that apply to it.
+
+## Window and text size
+- Works at every window size from 1200x720 up to 1920x1080: nothing clipped, no sideways scrolling of the page.
+- Works at every text size (90% to 150%), including 150% at the smallest window.
+- Pages sit in `Page`, which centres content and caps its width.
+- Below the `lg` width, wide tables switch to a stacked list (see Transactions).
+
+## Colour and theme
+- Dark only.
+- Theme tokens only, never raw colours.
+- Meaning colours: `destructive` for errors and deleting, `warning` for caution, `success` for done. Secondary text uses `muted-foreground`.
+- Text and controls stay readable against their background.
+
+## Money and numbers
+- Money only through `formatCents`.
+- Amounts and other numbers line up: right-aligned in tables, `tabular-nums`.
+- Account and routing numbers show masked, in `font-mono`.
+
+## States
+- Every data view has a loading state (`Skeleton`), an empty state (`Empty`) and an error state (`CommandErrorAlert`).
+- A button that's working stays in place, shows it's busy and ignores repeat presses (`aria-disabled`, not `disabled`).
+
+## Controls and focus
+- Every input has a visible label (`TextField`).
+- Everything works from the keyboard; focus is always visible.
+- A dialog returns focus to what opened it.
+- Deleting or anything that can't be undone asks first, in an `AlertDialog`.
+- Decorative icons come from `lucide-react` and are hidden from screen readers.
+
+## Components
+- Build from `src/components/ui/` (shadcn) and the shared components before making new ones.

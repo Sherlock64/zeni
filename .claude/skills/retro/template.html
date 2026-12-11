@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeni Retro</title>
+<meta name="claude:search" content="A retrospective of Zeni build runs: what they cost by role, model and ticket, cost per merged PR against earlier runs, and what went well, what went wrong and what to change next.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#4d5d66,#9fb3bb);--bar:light-dark(#a8551b,#e0955c);--accent:light-dark(#d6127e,#ff5ab0);--rule:light-dark(#d9d4bd,#24404d);--land:light-dark(#f1eedc,#132a35)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(30px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-weight:800;font-size:24px;margin:0 0 12px}
+p{max-width:68ch;margin:0 0 10px}
+.mute{color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px 28px;margin:22px 0 4px}
+.kpis b{display:block;font-size:clamp(28px,3vw,38px);font-weight:800;line-height:1.1;white-space:nowrap}
+.kpis span{font-size:14px;color:var(--mute)}
+.kpis .d{font-size:14px;font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:24px 40px}
+.bars div{display:grid;grid-template-columns:9em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;padding:3px 0}
+.bars i{display:block;height:14px;background:var(--bar);border-radius:3px}
+.bars em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.bars span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notes ul{margin:0;padding-left:20px}
+.notes li{margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);border-bottom:2px solid var(--ink);padding:6px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:6px 10px 6px 0;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+section+section{border-top:1px solid var(--rule)}
+</style>
+</head>
+<body>
+<section class="band"><h1 id="title">Retro</h1><p class="mute" id="sub"></p><div class="kpis" id="kpis"></div><p id="finding"></p></section>
+<section class="band notes"><div class="cols" id="notes"></div></section>
+<section class="band"><div class="cols"><div><h2>By role</h2><div class="bars" id="role"></div></div><div><h2>By model</h2><div class="bars" id="model"></div></div><div><h2>By ticket</h2><div class="bars" id="ticket"></div></div></div></section>
+<section class="band" id="base-band"><h2>Against earlier runs</h2><div class="scroll"><table id="base"></table></div></section>
+<section class="band"><h2>Sessions</h2><div class="scroll"><table id="sessions"></table></div></section>
+<script>
+{
+const R=/*RETRO*/null||{data:{total:{by_role:{},by_model:{},by_ticket:{}},sessions:[]},notes:{}};
+const d=R.data,n=R.notes||{},t=d.total;
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const $=x=>'$'+Number(x||0).toFixed(2);
+const set=(id,h)=>{document.getElementById(id).innerHTML=h};
+set('title',esc(n.title||'Retro'));
+set('sub',esc(`${n.kind||'Run'} · ${(d.since||'').slice(0,16)} to ${(d.until||'').slice(0,16)} · ${t.sessions||0} sessions`));
+const merged=n.merged??null,rate=n.rate||0.34;
+const kpi=[[$(t.usd),'API-equivalent spend'],[merged??'—','merged PRs'],[merged?$(t.usd/merged):'—','per merged PR',n.delta],[merged?Math.round(t.usd/merged/rate)+'%':'—','of a 5-hour window per PR'],[Math.round((t.cache_read_share||0)*100)+'%','spent on cache reads']];
+set('kpis',kpi.map(([v,l,dl])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span>${dl?`<div class="d">${esc(dl)}</div>`:''}</div>`).join(''));
+set('finding',esc(n.finding||''));
+const groups=[['What worked',n.worked],['What went wrong',n.wrong],['Change next',n.actions]];
+set('notes',groups.map(([h,l])=>`<div><h2>${h}</h2><ul>${(l||['—']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join(''));
+const bars=(id,o,lab=k=>k)=>{const e=Object.entries(o||{}).slice(0,12),m=Math.max(...e.map(x=>x[1]),0.01);set(id,e.map(([k,v])=>`<div><span title="${esc(lab(k))}">${esc(lab(k))}</span><i style="width:${(v/m*100).toFixed(1)}%"></i><em>${$(v)}</em></div>`).join('')||'<p class="mute">none</p>')};
+bars('role',t.by_role);bars('model',t.by_model,k=>k.replace(/^claude-/,''));bars('ticket',t.by_ticket,k=>'#'+k);
+const b=n.baseline||[];
+if(!b.length)document.getElementById('base-band').remove();
+else set('base','<tr><th>Run</th><th class="n">Spend</th><th class="n">Merged</th><th class="n">$/PR</th></tr>'+b.map(r=>`<tr><td>${esc(r.run)}</td><td class="n">${$(r.usd)}</td><td class="n">${esc(r.merged)}</td><td class="n">${r.merged?$(r.usd/r.merged):'—'}</td></tr>`).join(''));
+set('sessions','<tr><th>Started</th><th>Role</th><th>Branch</th><th class="n">Spend</th><th>Models</th></tr>'+d.sessions.map(s=>`<tr><td>${esc((s.started||'').slice(0,16).replace('T',' '))}</td><td>${esc(s.role)}</td><td>${esc(s.branch)}</td><td class="n">${$(s.usd)}</td><td>${esc(Object.keys(s.by_model).map(m=>m.replace(/^claude-|-5-5$/g,'')).join(', '))}</td></tr>`).join(''));
+}
+</script>
+</body>
+</html>

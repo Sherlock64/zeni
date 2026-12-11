@@ -67,6 +67,9 @@ reset
 echo a >CHANGELOG.md
 scope_is full "CHANGELOG.md alone"
 reset
+mkdir -p changelog.d && echo "- a" >changelog.d/12.md
+scope_is full "a changelog fragment alone"
+reset
 mkdir -p src && echo 'export {};' >src/new.ts
 scope_is full "untracked app file"
 reset
@@ -333,40 +336,10 @@ reset
 run task; expect 0 "ran fast checks only" "task with no filters"
 STUB_FAIL=1 run task --rust foo; expect 1 "CHECK cargo test --locked foo: fail" "task reports failing filter"
 
-git switch -q -c t9-thing
-ev=snapshots/t9/evidence.yaml
 echo 'fn y() {}' >>src-tauri/src/main.rs
-run integration --evidence $ev; expect 0 "CHECK bindings freshness: pass" "integration passes"
-grep -qx 'version: t9' $ev && grep -qF "src-tauri/src/main.rs" $ev || { echo "FAIL: manifest keys"; cat $ev; exit 1; }
-printf 'review:\n  risk: routine\n' >>$ev
-run fresh $ev; expect 0 "FRESH" "fresh right after integration"
-run integration --evidence $ev; expect 0 "" "integration rewrite"
-grep -qx '  risk: routine' $ev || { echo "FAIL: review block not kept"; cat $ev; exit 1; }
-echo 'fn z() {}' >>src-tauri/src/main.rs
-run fresh $ev; expect 1 "STALE" "tracked edit makes it stale"
-run integration --evidence $ev; expect 0 "" "integration refresh"
-echo 'x' >untracked.txt
-run fresh $ev; expect 1 "STALE" "untracked file makes it stale"
-rm untracked.txt
-run fresh $ev; expect 0 "FRESH" "fresh again once the untracked file is gone"
-STUB_FAIL=1 run integration --evidence $ev; expect 1 "CHECK cargo test --locked: fail" "integration runs on after a failure"
+run integration; expect 0 "CHECK bindings freshness: pass" "integration passes"
+run integration --evidence x; expect 2 "Usage:" "integration takes no arguments"
+STUB_FAIL=1 run integration; expect 1 "CHECK cargo test --locked: fail" "integration runs on after a failure"
 grep -qF "CHECK pnpm test: fail" <<<"$out" || { echo "FAIL: later steps skipped"; exit 1; }
-run fresh $ev; expect 1 "FAILED" "failed outcomes are not fresh"
-run integration --evidence $ev; expect 0 "" "integration passes again"
-printf 'runtime:\n  - criterion: 2\n    outcome: pass\n  - criterion: 5\n    outcome: open\n' >>$ev
-run fresh $ev; expect 0 "OPEN runtime criterion 5" "an open runtime criterion is reported, still fresh"
-grep -qF "criterion 2" <<<"$out" && { echo "FAIL: a passed runtime criterion reported"; exit 1; }
-run integration --evidence $ev; expect 0 "" "integration rewrite keeps runtime"
-grep -qx '    outcome: open' $ev && grep -qx '  risk: routine' $ev || { echo "FAIL: runtime or review block not kept"; cat $ev; exit 1; }
-sed -i 's/outcome: open/outcome: fail/' $ev
-run fresh $ev; expect 1 "FAILED runtime criterion 5" "a failed runtime criterion is not fresh"
-sed -i 's/outcome: fail/outcome: pass/' $ev
-git update-ref refs/remotes/origin/t9-thing HEAD && git switch -q --detach
-run fresh $ev; expect 0 "FRESH" "detached at the ticket's pushed branch"
-git switch -q t9-thing
-run integration --evidence snapshots/t8/evidence.yaml; expect 0 "" "manifest for another ticket"
-run fresh snapshots/t8/evidence.yaml; expect 1 "FAILED (manifest is for t8, branch is t9)" "another ticket's manifest is not fresh"
-git switch -q main
-run fresh $ev; expect 1 "FAILED (manifest is for t9, branch is none)" "a branch without a ticket is not fresh"
 
 echo "check.test.sh: $pass checks passed"

@@ -1,6 +1,6 @@
 ---
 name: verify-zeni
-description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 800x600 and 1920x1080. Use as the /ticket verifier to check a ticket's runtime criteria in the real app.
+description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 1200x720 and 1920x1080. Use as the /go verifier to check a ticket's runtime criteria in the real app.
 ---
 
 # verify-zeni
@@ -12,7 +12,7 @@ node scripts/verify/run.ts <ticket>            # builds first: pnpm tauri build 
 node scripts/verify/run.ts <ticket> --no-build # reuse src-tauri/target/debug/zeni
 ```
 
-What it does, in order: build the debug app (embeds the frontend, so no dev server and no port 1420), run `scripts/verify/preflight.sh`, write the seed file with `scripts/seed-dev.sh` (1,200 fake OFX rows, same bytes every run), start a private `Xvfb` display, start `tauri-driver` on port 4444 with `DISPLAY` set to it, `XDG_DATA_HOME` pointing at a fresh temp folder and `GDK_BACKEND=x11`, complete setup with the dev password, click **Import file** and type the seed path into the native picker with `xdotool` (Ctrl+L, path, Enter), then visit every page at 800x600 and 1920x1080. Output in `snapshots/t<ticket>/`: `<page>-<size>.png`, `verify-report.json` (import summary and per-page timings), `failure.png` on a crash. It fails if the real database file's hash changed.
+What it does, in order: build the debug app (embeds the frontend, so no dev server and no port 1420), run `scripts/verify/preflight.sh`, write the seed file with `scripts/seed-dev.sh` (1,200 fake OFX rows, same bytes every run), start a private `Xvfb` display, start `tauri-driver` on port 4444 with `DISPLAY` set to it, `XDG_DATA_HOME` pointing at a fresh temp folder and `GDK_BACKEND=x11`, complete setup with the dev password, click **Import file** and type the seed path into the native picker with `xdotool` (Ctrl+L, path, Enter), then visit every page at 1200x720 and 1920x1080. Output in `snapshots/t<ticket>/`: `<page>-<size>.png`, `verify-report.json` (import summary and per-page timings), `failure.png` on a crash. It fails if the real database file's hash changed.
 
 ## Safety
 
