@@ -73,10 +73,6 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Update check**: the daily request to GitHub Releases for the latest Zeni version (`updates.rs`).
 - **Release notes**: a version's section of `CHANGELOG.md`, shown on its GitHub Release and in the app (`release_notes.rs`).
 
-## Workflow
-
-- **Evidence manifest**: `snapshots/V<n>/evidence.yaml`, written by `scripts/check.sh integration` with the changed files and check results.
-
 ## Code structure
 
 - **Cents**: the money type (`types/money.rs`): integer cents with checked arithmetic only, so an overflow is an error, never a wrap.

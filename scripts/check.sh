@@ -5,14 +5,12 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main" >&2; exit 2; }
 
 failed=0
-results=()
 
 step() {
   local label=$1 outcome=pass
   shift
   "$@" || { outcome=fail; failed=1; }
   echo "CHECK $label: $outcome"
-  results+=("$outcome"$'\t'"$label")
 }
 
 untracked() { git ls-files -z --others --exclude-standard -- "$@" | sort -z; }
@@ -192,49 +190,15 @@ scope() {
   ((n && !full)) && echo light || echo full
 }
 
-branch_ticket() {
-  local b
-  b=$(git symbolic-ref -q --short HEAD) ||
-    b=$(git for-each-ref --points-at HEAD --format='%(refname:lstrip=3)' 'refs/remotes/origin/t[0-9]*' | head -1)
-  [[ $b =~ (^|/)t([0-9]+)- ]] && echo "t${BASH_REMATCH[2]}"
-}
-
 usage() {
   cat >&2 <<'EOF'
 Usage: scripts/check.sh fast
        scripts/check.sh task [--rust <cargo test filter>]... [--ts <vitest path or pattern>]...
-       scripts/check.sh integration [--evidence snapshots/t<issue>/evidence.yaml]
-       scripts/check.sh fresh snapshots/t<issue>/evidence.yaml
+       scripts/check.sh integration
        scripts/check.sh scope [<commit>]
 Overrides: ZENI_DEPS_APPROVED=1, ZENI_SUPPRESSIONS_APPROVED=1 (only for what the user approved).
 EOF
   exit 2
-}
-
-q() { local s=${1//\'/\'\'}; printf "'%s'" "$s"; }
-
-write_evidence() {
-  local path=$1 tmp r f
-  mkdir -p "$(dirname "$path")"
-  tmp=$(mktemp "$path.XXXXXX")
-  {
-    echo "version: $(basename "$(dirname "$path")")"
-    echo "base_ref: $base"
-    echo "head_ref: $(git rev-parse HEAD)"
-    echo "diff_sha256: $(tree_sha)"
-    echo "generated_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "changed_files:"
-    { git diff -z --no-renames --name-only "$base"; untracked; } | sort -zu |
-      while IFS= read -r -d '' f; do echo "  - $(q "$f")"; done
-    echo "test_results:"
-    for r in "${results[@]}"; do
-      echo "  - command: $(q "${r#*$'\t'}")"
-      echo "    outcome: ${r%%$'\t'*}"
-    done
-    [[ -f $path ]] && sed -En '/^(runtime|review):/,$p' "$path"
-  } >"$tmp"
-  mv "$tmp" "$path"
-  echo "evidence written: $path"
 }
 
 mode=${1:-}
@@ -257,37 +221,13 @@ case $mode in
     ((${#rust[@]} + ${#ts[@]})) || echo "no --rust or --ts filters given: ran fast checks only"
     ;;
   integration)
-    evidence=
-    if (($#)); then
-      [[ $1 == --evidence && -n ${2:-} ]] || usage
-      evidence=$2
-    fi
+    (($#)) && usage
     fast
     before=$(tree_sha src/types/bindings)
     step "cargo test --locked" bash -c 'cd src-tauri && cargo test --locked'
     step "pnpm test" pnpm test
     step "bindings freshness" test "$(tree_sha src/types/bindings)" = "$before"
     for t in scripts/check.test.sh scripts/release-check.test.sh scripts/verify/preflight.test.sh; do [[ -e $t ]] && step "$t" "$t"; done
-    [[ -n $evidence ]] && write_evidence "$evidence"
-    ;;
-  fresh)
-    [[ -n ${1:-} ]] || usage
-    path=$1
-    [[ -f $path ]] || { echo "STALE (no manifest at $path)"; exit 1; }
-    ticket=$(sed -n 's/^version: *//p' "$path") mine=$(branch_ticket)
-    [[ $ticket == "$mine" ]] || { echo "FAILED (manifest is for $ticket, branch is ${mine:-none})"; exit 1; }
-    want=$(sed -n 's/^diff_sha256: *//p' "$path")
-    [[ $want == "$(tree_sha)" ]] || { echo STALE; exit 1; }
-    outcomes=$(sed -n '/^test_results:/,/^[^ ]/s/^ *outcome: *//p' "$path")
-    [[ -n $outcomes && -z $(grep -vx pass <<<"$outcomes") ]] || { echo FAILED; exit 1; }
-    while read -r c o; do
-      case $o in
-        pass) ;;
-        open) echo "OPEN runtime criterion $c" ;;
-        *) echo "FAILED runtime criterion $c ($o)"; exit 1 ;;
-      esac
-    done < <(awk '/^runtime:/ { r = 1; next } /^[^ ]/ { r = 0 } r && /criterion:/ { c = $NF } r && /outcome:/ { print c, $NF }' "$path")
-    echo FRESH
     ;;
   *) usage ;;
 esac
