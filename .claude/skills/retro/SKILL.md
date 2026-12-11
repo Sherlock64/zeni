@@ -23,7 +23,7 @@ python3 -I .claude/skills/retro/scripts/retro.py --since <ISO> --until <ISO> [--
 It reads every session transcript of this repo (worktrees included) in the window: dollars at API prices by session, role (the slash command that started it), model, ticket (from the `t<n>-` branch) and subagent type. A model without a price row is listed as unpriced: add its row to `PRICES` in the script.
 
 ## 3. Flow
-For each ticket, from GitHub: merged or not; time from `state:ready` to merge; each `state:needs-human` stop and why (the issue comments); review rounds (count `Test for #<n>` commits); implement stops after three tries; CI runs on the PR.
+For each ticket, from GitHub: merged or not; time from `state:ready` to merge; each `state:needs-human` stop and why (the issue comments); review rounds (count `Test for #<n>` commits); CI runs on the PR.
 
 ## 4. Notes
 Write `retros/<name>.notes.json`:

@@ -31,7 +31,7 @@ Behind `main`? Note the head sha, then:
 ```bash
 gh api -X PUT repos/{owner}/{repo}/pulls/<n>/update-branch -f expected_head_sha=<sha>
 ```
-A conflict → `state:needs-human` with the files, stop. Otherwise `git pull --ff-only` in the worktree, wait for CI on the new head (step 1.1), then compare the PR's own change before and after:
+A conflict → `git rebase origin/main` in the worktree and resolve it. Stop with `state:needs-human` and the files only when resolving means choosing which behaviour the app keeps. Push with `--force-with-lease`. Then `git pull --ff-only` in the worktree, wait for CI on the new head (step 1.1), then compare the PR's own change before and after:
 ```bash
 git fetch origin
 git diff origin/main...<old-sha> | git patch-id --verbatim
