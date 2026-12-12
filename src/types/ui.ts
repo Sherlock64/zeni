@@ -337,3 +337,5 @@ export type TransferActionsProps = {
 };
 
 export type TransactionLinesProps = { row: Transaction };
+
+export type LineDraft = { key: number; name: string; amount: string; categoryId: number | null };
