@@ -12,7 +12,7 @@ export function InfoHint({ label, id, children }: InfoHintProps) {
             type="button"
             aria-label={`About ${label}`}
             aria-describedby={id}
-            className="inline-flex rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex rounded-full text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <InfoIcon className="size-4" />
           </button>
