@@ -13,6 +13,7 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 - Theme tokens only, never raw colours.
 - Meaning colours: `destructive` for errors and deleting, `warning` for caution, `success` for done. Secondary text uses `muted-foreground`.
 - Text and controls stay readable against their background.
+- Tooltips use popover colours (`bg-popover text-popover-foreground` and a border, via `PopoverTooltipContent`), never the inverted default.
 
 ## Money and numbers
 - Money only through `formatCents`.
@@ -25,6 +26,7 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 
 ## Controls and focus
 - Every input has a visible label (`TextField`).
+- A hint you need to fill a field stays inline. An explanation of what something does or why goes in the info icon (`InfoHint`).
 - Everything works from the keyboard; focus is always visible.
 - A dialog returns focus to what opened it.
 - Deleting or anything that can't be undone asks first, in an `AlertDialog`.
