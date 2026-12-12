@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type MouseEvent, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { InfoHint } from "@/components/info-hint";
 import { TextField } from "@/components/text-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -14,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -161,14 +162,14 @@ export function BackupCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
           <h2 ref={heading} id="setting-backups" tabIndex={-1}>
             Backups
           </h2>
+          <InfoHint label="Backups" id="backups-explainer">
+            Copies of your Zeni data. Zeni backs up on the first start of each day, before every import revert or account delete, and before an update changes your data. Older daily, before-revert and before-account-delete backups are deleted; manual and before-update backups and safety copies are always kept.
+          </InfoHint>
         </CardTitle>
-        <CardDescription>
-          Copies of your Zeni data. Zeni backs up on the first start of each day, before every import revert or account delete, and before an update changes your data. Older daily, before-revert and before-account-delete backups are deleted; manual and before-update backups and safety copies are always kept.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <p role="status" className="sr-only">
