@@ -360,9 +360,9 @@ mod tests {
     fn a_fresh_database_lists_the_starter_categories_in_order() {
         run("categories-starter", async |state, _| {
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 23);
+            assert_eq!(categories.len(), 25);
             let orders: Vec<u32> = categories.iter().map(|c| c.sort_order).collect();
-            assert_eq!(orders, (1..=23).collect::<Vec<u32>>());
+            assert_eq!(orders, (1..=25).collect::<Vec<u32>>());
             assert_eq!(categories[0].name, "Housing");
             assert!(categories.iter().all(|c| !c.description.is_empty()));
             assert!(
@@ -374,6 +374,10 @@ mod tests {
             assert_eq!(kind("Paycheck"), CategoryKind::Income);
             assert_eq!(kind("Other income"), CategoryKind::Income);
             assert_eq!(kind("Savings transfer"), CategoryKind::Transfer);
+            let last: Vec<&str> = categories[22..].iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(last, ["Account transfer", "Sales tax", "Tip"]);
+            assert_eq!(kind("Sales tax"), CategoryKind::Spending);
+            assert_eq!(kind("Tip"), CategoryKind::Spending);
         });
     }
 
@@ -533,7 +537,7 @@ mod tests {
             assert_eq!(listed, ids);
             assert_eq!(reordered.iter().map(|c| c.id).collect::<Vec<_>>(), ids);
             assert_eq!(reordered[0].sort_order, 1);
-            assert_eq!(reordered[0].name, "Account transfer");
+            assert_eq!(reordered[0].name, "Tip");
         });
     }
 
@@ -784,7 +788,7 @@ mod tests {
     }
 
     #[test]
-    fn the_list_shows_the_built_in_category_and_only_that_one() {
+    fn the_list_shows_the_built_in_categories() {
         run("categories-built-in-list", async |state, _| {
             let built_in: Vec<String> = list(state)
                 .await
@@ -793,12 +797,12 @@ mod tests {
                 .filter(|c| c.built_in)
                 .map(|c| c.name)
                 .collect();
-            assert_eq!(built_in, ["Account transfer"]);
+            assert_eq!(built_in, ["Account transfer", "Sales tax", "Tip"]);
         });
     }
 
     #[test]
-    fn the_built_in_category_cannot_be_updated_or_deleted() {
+    fn the_account_transfer_cannot_be_updated_or_deleted() {
         run("categories-built-in-guard", async |state, pool| {
             let id = id_of(state, "Account transfer").await;
             let update = update(
@@ -829,7 +833,54 @@ mod tests {
     }
 
     #[test]
-    fn the_built_in_category_cannot_replace_a_deleted_one() {
+    fn tip_and_sales_tax_cannot_be_updated_or_deleted() {
+        run("categories-tax-tip-guard", async |state, pool| {
+            for name in ["Tip", "Sales tax"] {
+                let id = id_of(state, name).await;
+                let update = update(
+                    state,
+                    UpdateCategoryRequest {
+                        id,
+                        name: "Renamed".into(),
+                        description: "x".into(),
+                        kind: CategoryKind::Income,
+                    },
+                )
+                .await;
+                assert!(validation(update).contains(name), "the error names {name}");
+                for replacement_id in [None, Some(id_of(state, "Groceries").await)] {
+                    let delete = delete(state, DeleteCategoryRequest { id, replacement_id }).await;
+                    assert!(validation(delete).contains(name), "the error names {name}");
+                }
+                assert_eq!(
+                    count(
+                        pool,
+                        "SELECT COUNT(*) FROM categories WHERE built_in = 1 AND kind = 'spending'"
+                    )
+                    .await,
+                    2
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn tip_and_sales_tax_can_be_reordered() {
+        run("categories-tax-tip-reorder", async |state, _| {
+            let mut ids: Vec<i64> = list(state).await.unwrap().iter().map(|c| c.id).collect();
+            ids.reverse();
+            reorder(state, ReorderCategoriesRequest { ids: ids.clone() })
+                .await
+                .unwrap();
+            let listed = list(state).await.unwrap();
+            assert_eq!(listed.iter().map(|c| c.id).collect::<Vec<_>>(), ids);
+            assert_eq!(listed[0].name, "Tip");
+            assert_eq!(listed[1].name, "Sales tax");
+        });
+    }
+
+    #[test]
+    fn the_account_transfer_still_cannot_replace_a_deleted_one() {
         run("categories-built-in-replacement", async |state, pool| {
             let groceries = seed_rows(state, pool).await;
             let built_in = id_of(state, "Account transfer").await;
@@ -851,5 +902,41 @@ mod tests {
                 1
             );
         });
+    }
+
+    #[test]
+    fn tip_and_sales_tax_can_replace_a_deleted_category() {
+        for name in ["Tip", "Sales tax"] {
+            run("categories-tax-tip-replacement", async |state, pool| {
+                let groceries = seed_rows(state, pool).await;
+                let replacement_id = id_of(state, name).await;
+                delete(
+                    state,
+                    DeleteCategoryRequest {
+                        id: groceries,
+                        replacement_id: Some(replacement_id),
+                    },
+                )
+                .await
+                .unwrap();
+                assert_eq!(
+                    count(
+                        pool,
+                        "SELECT COUNT(*) FROM categories WHERE name = 'Groceries'"
+                    )
+                    .await,
+                    0
+                );
+                let moved: Vec<i64> = sqlx::query_scalar(
+                    "SELECT raw_transaction_id FROM effective_categories \
+                     WHERE category_id = ? ORDER BY raw_transaction_id",
+                )
+                .bind(replacement_id)
+                .fetch_all(pool)
+                .await
+                .unwrap();
+                assert_eq!(moved, [1, 2, 3, 4]);
+            });
+        }
     }
 }

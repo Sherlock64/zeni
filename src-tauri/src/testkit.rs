@@ -225,6 +225,15 @@ impl TestDb {
         .unwrap();
     }
 
+    pub fn category_id(&self, name: &str) -> i64 {
+        run(
+            sqlx::query_scalar("SELECT id FROM categories WHERE name = ?")
+                .bind(name)
+                .fetch_one(&self.pool()),
+        )
+        .unwrap()
+    }
+
     pub fn built_in_id(&self) -> i64 {
         run(
             sqlx::query_scalar("SELECT id FROM categories WHERE name = 'Account transfer'")

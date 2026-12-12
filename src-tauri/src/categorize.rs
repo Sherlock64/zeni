@@ -425,7 +425,10 @@ mod tests {
             row: &PromptRow,
             categories: &[PromptCategory],
         ) -> Result<String, AppError> {
-            assert_eq!(categories.len(), 22, "every category is sent");
+            assert_eq!(categories.len(), 24, "every category is sent");
+            let names: Vec<&str> = categories.iter().map(|c| c.name.as_str()).collect();
+            assert!(names.contains(&"Tip") && names.contains(&"Sales tax"));
+            assert!(!names.contains(&"Account transfer"));
             self.sent.lock().unwrap().push(row.id);
             if let Some((pool, id, sql)) = &self.hook
                 && *id == row.id

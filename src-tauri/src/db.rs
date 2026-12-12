@@ -410,7 +410,7 @@ mod tests {
                     .fetch_all(&pool)
                     .await
                     .unwrap();
-            assert_eq!(seeded.len(), 23);
+            assert_eq!(seeded.len(), 25);
             assert!(seeded.iter().zip(1..).all(|(row, order)| row.2 == order));
             assert_eq!(seeded[0], ("Housing".into(), "spending".into(), 1));
             assert_eq!(seeded[18], ("Paycheck".into(), "income".into(), 19));
@@ -638,6 +638,202 @@ mod tests {
                     .await
                     .unwrap();
             assert!(!mine_built_in);
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    async fn at_v9(dir: &std::path::Path) -> SqlitePool {
+        let mut v9 = sqlx::migrate!("./migrations");
+        v9.migrations = v9
+            .migrations
+            .iter()
+            .filter(|m| m.version <= 9)
+            .cloned()
+            .collect();
+        let options = SqliteConnectOptions::new()
+            .filename(dir.join("zeni.db"))
+            .create_if_missing(true);
+        let pool = SqlitePool::connect_with(options).await.unwrap();
+        v9.run(&pool).await.unwrap();
+        pool
+    }
+
+    #[test]
+    fn tax_tip_migration_adds_locked_spending_categories_at_the_end() {
+        let dir = temp_dir("migrate-0010-add");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            at_v9(&dir).await.close().await;
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let rows: Vec<(String, String, String, bool, i64)> = sqlx::query_as(
+                "SELECT name, description, kind, built_in, sort_order FROM categories \
+                 ORDER BY sort_order DESC LIMIT 3",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                rows,
+                [
+                    (
+                        "Tip".into(),
+                        "Tips and gratuities for restaurants, services and deliveries".into(),
+                        "spending".into(),
+                        true,
+                        25
+                    ),
+                    (
+                        "Sales tax".into(),
+                        "Sales tax charged on purchases".into(),
+                        "spending".into(),
+                        true,
+                        24
+                    ),
+                    (
+                        "Account transfer".into(),
+                        "Money moved between two of your own accounts".into(),
+                        "transfer".into(),
+                        true,
+                        23
+                    ),
+                ]
+            );
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn tax_tip_migration_marks_an_existing_build_out_of_date_and_leaves_it_active() {
+        let dir = temp_dir("migrate-0010-build");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let pool = at_v9(&dir).await;
+            sqlx::query(
+                "INSERT INTO model_builds (id, name, base_model, example_count, active, sent) \
+                 VALUES (1, 'zeni-1', 'phi4-mini', 3, 1, '{}')",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let build: (bool, bool) =
+                sqlx::query_as("SELECT active, out_of_date FROM model_builds WHERE id = 1")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(build, (true, true));
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn tax_tip_migration_renames_existing_categories_any_case_and_keeps_their_rows() {
+        let dir = temp_dir("migrate-0010-rename");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let pool = at_v9(&dir).await;
+            for sql in [
+                "INSERT INTO categories (id, name, description, kind, sort_order) \
+                 VALUES (30, 'tip', 'mine', 'income', 30), \
+                        (31, 'SALES TAX', 'also mine', 'spending', 31)",
+                "INSERT INTO accounts (id, name, owner, bank_name, account_number, routing_number) \
+                 VALUES (1, 'Checking', 'Sam', 'Bank', x'00', x'00')",
+                "INSERT INTO imports (id, account_id, file_name, format, balance_check) \
+                 VALUES (1, 1, 'a.ofx', 'ofx', 'baseline')",
+                "INSERT INTO raw_transactions (id, import_id, account_id, fitid, posted_date, \
+                 amount_cents, raw_description, original_row) VALUES \
+                 (1, 1, 1, 'A1', '2026-10-01', -100, 'x', 'o')",
+                "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
+                 VALUES (1, 31)",
+                "INSERT INTO nicknames (id, name, default_category_id) VALUES (1, 'Coffee', 30)",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            pool.close().await;
+
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let mine: Vec<(i64, String, String, String, bool)> = sqlx::query_as(
+                "SELECT id, name, description, kind, built_in FROM categories \
+                 WHERE id IN (30, 31) ORDER BY id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                mine,
+                [
+                    (30, "Tip (30)".into(), "mine".into(), "income".into(), false),
+                    (
+                        31,
+                        "Sales tax (31)".into(),
+                        "also mine".into(),
+                        "spending".into(),
+                        false
+                    ),
+                ]
+            );
+            let row: (i64, String) = sqlx::query_as(
+                "SELECT category_id, set_by FROM effective_categories WHERE raw_transaction_id = 1",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(row, (31, "user".into()));
+            let default: i64 =
+                sqlx::query_scalar("SELECT default_category_id FROM nicknames WHERE id = 1")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(default, 30);
+            let built_in: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM categories WHERE built_in = 1 ORDER BY sort_order",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(built_in, ["Account transfer", "Sales tax", "Tip"]);
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn tax_tip_migration_keeps_account_transfer_the_only_transfer_category() {
+        let dir = temp_dir("migrate-0010-transfer");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            at_v9(&dir).await.close().await;
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let transfers: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM categories WHERE built_in = 1 AND kind = 'transfer'",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(transfers, ["Account transfer"]);
+            let second = sqlx::query(
+                "INSERT INTO categories (name, kind, sort_order, built_in) \
+                 VALUES ('Another transfer', 'transfer', 99, 1)",
+            )
+            .execute(&pool)
+            .await;
+            assert!(second.is_err());
+            let extra = sqlx::query(
+                "INSERT INTO categories (name, kind, sort_order, built_in) \
+                 VALUES ('Another built in', 'spending', 99, 1)",
+            )
+            .execute(&pool)
+            .await;
+            assert!(extra.is_ok(), "{extra:?}");
             pool.close().await;
         });
         fs::remove_dir_all(&dir).unwrap();

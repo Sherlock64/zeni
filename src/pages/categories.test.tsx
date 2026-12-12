@@ -296,13 +296,17 @@ test("a download does not lock the categories", async () => {
   expect(screen.getByRole("button", { name: "Edit Housing" }).getAttribute("aria-disabled")).toBe("false");
 });
 
-test("the built-in Account transfer shows Built in and has no Edit or Delete button", async () => {
-  backend.set("list_categories", [groceries, category(9, "Account transfer", { kind: "transfer", builtIn: true })]);
+test("a built-in row shows Built in with no Edit or Delete and a grip", async () => {
+  const tip = category(10, "Tip", { builtIn: true });
+  backend.set("list_categories", [groceries, category(9, "Account transfer", { kind: "transfer", builtIn: true }), tip]);
   renderPage();
-  await screen.findByText("Account transfer");
-  expect(screen.getByText("Built in")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Edit Account transfer" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Delete Account transfer" })).toBeNull();
+  await screen.findByText("Tip");
+  expect(screen.getAllByText("Built in")).toHaveLength(2);
+  for (const name of ["Account transfer", "Tip"]) {
+    expect(screen.queryByRole("button", { name: `Edit ${name}` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `Delete ${name}` })).toBeNull();
+  }
+  expect(screen.getByRole("button", { name: "Move Tip, position 3 of 3" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Edit Groceries" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Delete Groceries" })).toBeTruthy();
 });
