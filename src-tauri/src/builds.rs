@@ -145,7 +145,7 @@ async fn build_plan<C: OllamaClient>(
         ));
     }
     let categories: Vec<PromptCategory> = sqlx::query_as(
-        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order, id",
+        "SELECT id, name, kind, description FROM categories WHERE NOT (built_in = 1 AND kind = 'transfer') ORDER BY sort_order, id",
     )
     .fetch_all(pool)
     .await?;
@@ -863,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn examples_drop_transfer_set_rows_and_the_category_list_omits_the_built_in_one() {
+    fn the_category_list_sent_to_the_model_includes_tip_and_sales_tax_and_omits_account_transfer() {
         let f = fixture("transfer-examples");
         f.account("Savings");
         f.reviewed(1, "2026-10-01", "Corner Shop", "Groceries");
@@ -889,5 +889,9 @@ mod tests {
             run(sqlx::query_scalar("SELECT sent FROM model_builds").fetch_one(&f.pool())).unwrap();
         assert!(!sent.contains("Account transfer"), "{sent}");
         assert!(sent.contains("Corner Shop") && sent.contains("Savings transfer"));
+        assert!(
+            sent.contains("- Tip (spending)") && sent.contains("- Sales tax (spending)"),
+            "{sent}"
+        );
     }
 }

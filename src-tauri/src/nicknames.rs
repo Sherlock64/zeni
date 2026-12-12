@@ -142,10 +142,12 @@ fn rule_not_found() -> AppError {
 
 async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<(), AppError> {
     let Some(id) = id else { return Ok(()) };
-    let found: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let found: Option<bool> = sqlx::query_scalar(
+        "SELECT built_in = 1 AND kind = 'transfer' FROM categories WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
     match found {
         None => Err(AppError::NotFound("That category no longer exists.".into())),
         Some(true) => Err(AppError::Validation(
@@ -1482,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn a_nickname_default_cannot_be_the_built_in_category() {
+    fn a_nickname_default_can_be_tip_but_not_account_transfer() {
         let f = fixture("default-built-in");
         let built_in = f.built_in_id();
         let saved = run(save_rule(
@@ -1520,5 +1522,28 @@ mod tests {
             "{updated:?}"
         );
         assert_eq!(f.by_name("Coffee").default_category_id, None);
+        let tip = f.category_id("Tip");
+        let n = f.by_name("Coffee");
+        run(update(
+            &f.state,
+            UpdateNicknameRequest {
+                id: n.id,
+                name: n.name.clone(),
+                enabled: true,
+                stale_exempt: false,
+                default_category_id: Some(tip),
+            },
+        ))
+        .unwrap();
+        assert_eq!(f.by_name("Coffee").default_category_id, Some(tip));
+        run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Tax".into(),
+                rule: input(Contains, Description, "tax"),
+                default_category_id: Some(f.category_id("Sales tax")),
+            },
+        ))
+        .unwrap();
     }
 }

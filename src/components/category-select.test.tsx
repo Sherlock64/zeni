@@ -102,7 +102,16 @@ test("shows the error when categories fail to load", async () => {
 
 const builtIn: Category = { ...category(9, "Account transfer"), kind: "transfer", builtIn: true };
 
-test("leaves built-in categories out of the picker", async () => {
+const tip: Category = { ...category(10, "Tip"), builtIn: true };
+
+test("built-in spending categories stay in the picker; Account transfer does not", async () => {
+  backend.set("list_categories", [...categories, builtIn, tip]);
+  renderSelect({ uncategorizedLabel: "Leave uncategorized" });
+  await screen.findByRole("combobox", { name: "Category" });
+  expect(openOptions().map((option) => option.textContent)).toEqual(["Leave uncategorized", "Housing", "Groceries", "Dining out", "Tip"]);
+});
+
+test("leaves the transfer category out of the picker", async () => {
   backend.set("list_categories", [...categories, builtIn]);
   renderSelect({ uncategorizedLabel: "Leave uncategorized" });
   await screen.findByRole("combobox", { name: "Category" });

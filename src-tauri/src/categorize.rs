@@ -289,7 +289,7 @@ async fn categorize_rows<C: Categorizer>(
     ctx: &JobCtx,
 ) -> Result<(Option<RunSummary>, Option<String>), AppError> {
     let categories: Vec<PromptCategory> = sqlx::query_as(
-        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order",
+        "SELECT id, name, kind, description FROM categories WHERE NOT (built_in = 1 AND kind = 'transfer') ORDER BY sort_order",
     )
     .fetch_all(pool)
     .await?;
@@ -425,7 +425,10 @@ mod tests {
             row: &PromptRow,
             categories: &[PromptCategory],
         ) -> Result<String, AppError> {
-            assert_eq!(categories.len(), 22, "every category is sent");
+            assert_eq!(categories.len(), 24, "every category is sent");
+            let names: Vec<&str> = categories.iter().map(|c| c.name.as_str()).collect();
+            assert!(names.contains(&"Tip") && names.contains(&"Sales tax"));
+            assert!(!names.contains(&"Account transfer"));
             self.sent.lock().unwrap().push(row.id);
             if let Some((pool, id, sql)) = &self.hook
                 && *id == row.id

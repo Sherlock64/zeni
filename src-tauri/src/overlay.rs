@@ -104,10 +104,12 @@ async fn check_category(
     let Some(category_id) = category_id else {
         return Ok(());
     };
-    let built_in: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
-        .bind(category_id)
-        .fetch_optional(conn)
-        .await?;
+    let built_in: Option<bool> = sqlx::query_scalar(
+        "SELECT built_in = 1 AND kind = 'transfer' FROM categories WHERE id = ?",
+    )
+    .bind(category_id)
+    .fetch_optional(conn)
+    .await?;
     match built_in {
         None => Err(AppError::NotFound("That category no longer exists.".into())),
         Some(true) => Err(AppError::Validation(
@@ -457,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn the_built_in_category_cannot_be_picked() {
+    fn tip_can_be_picked_for_a_transaction_but_account_transfer_cannot() {
         let f = fixture("built-in-pick");
         let built_in = f.built_in_id();
         let single = set(&f, 1, Some(built_in), None);
@@ -472,6 +474,20 @@ mod tests {
         assert!(matches!(many, Err(AppError::Validation(_))), "{many:?}");
         assert_eq!(overlay(&f, 1), None);
         assert_eq!(overlay(&f, 2), None);
+        for name in ["Tip", "Sales tax"] {
+            let id = f.category_id(name);
+            set(&f, 1, Some(id), None).unwrap();
+            assert_eq!(effective(&f, 1).0, Some(id));
+            let changed = run(set_many(
+                &f.state,
+                SetTransactionsCategoryRequest {
+                    transaction_ids: vec![2, 3],
+                    category_id: Some(id),
+                },
+            ))
+            .unwrap();
+            assert_eq!(changed, 2);
+        }
     }
 
     #[test]
