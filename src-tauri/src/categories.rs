@@ -224,6 +224,7 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
                 "UPDATE transaction_categories SET user_category_id = ?1 WHERE user_category_id = ?2",
                 "UPDATE transaction_categories SET model_category_id = ?1 WHERE model_category_id = ?2",
                 "UPDATE nicknames SET default_category_id = ?1 WHERE default_category_id = ?2",
+                "UPDATE transaction_lines SET category_id = ?1 WHERE category_id = ?2",
             ] {
                 sqlx::query(sql)
                     .bind(replacement)
