@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.2.0
+
+- Two new built-in spending categories, Sales tax and Tip, appear at the end of the category list. They are locked (no edit or delete) but you can pick them anywhere, and the model can use them.
+- A category you already named Sales tax or Tip is renamed to "Sales tax (<id>)" or "Tip (<id>)", with its rows and nicknames kept.
+- Existing model builds are marked out of date and stay active.
+
 ## 10.1.0
 
 - Hints: explanations under fields and card titles (Backups, Text size, Transfers, CSV layouts, Nicknames, Model builds, Ollama port, category description, nickname default category) moved into an info icon next to the label that shows them on hover or keyboard focus. Hints you need to fill a field stay visible.
