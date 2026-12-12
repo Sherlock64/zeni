@@ -142,10 +142,12 @@ fn rule_not_found() -> AppError {
 
 async fn check_category(conn: &mut SqliteConnection, id: Option<i64>) -> Result<(), AppError> {
     let Some(id) = id else { return Ok(()) };
-    let found: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let found: Option<bool> = sqlx::query_scalar(
+        "SELECT built_in = 1 AND kind = 'transfer' FROM categories WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
     match found {
         None => Err(AppError::NotFound("That category no longer exists.".into())),
         Some(true) => Err(AppError::Validation(

@@ -163,6 +163,21 @@ async fn refuse_built_in(conn: &mut SqliteConnection, id: i64) -> Result<(), App
     }
 }
 
+async fn refuse_transfer(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
+    let transfer: Option<String> = sqlx::query_scalar(
+        "SELECT name FROM categories WHERE id = ? AND built_in = 1 AND kind = 'transfer'",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    match transfer {
+        Some(name) => Err(AppError::Validation(format!(
+            "{name} is built in and cannot be changed."
+        ))),
+        None => Ok(()),
+    }
+}
+
 pub async fn reorder(
     state: &AppState,
     request: ReorderCategoriesRequest,
@@ -204,7 +219,7 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
     match request.replacement_id {
         Some(replacement) => {
             exists(&mut tx, replacement).await?;
-            refuse_built_in(&mut tx, replacement).await?;
+            refuse_transfer(&mut tx, replacement).await?;
             for sql in [
                 "UPDATE transaction_categories SET user_category_id = ?1 WHERE user_category_id = ?2",
                 "UPDATE transaction_categories SET model_category_id = ?1 WHERE model_category_id = ?2",

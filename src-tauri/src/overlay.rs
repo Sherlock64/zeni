@@ -104,10 +104,12 @@ async fn check_category(
     let Some(category_id) = category_id else {
         return Ok(());
     };
-    let built_in: Option<bool> = sqlx::query_scalar("SELECT built_in FROM categories WHERE id = ?")
-        .bind(category_id)
-        .fetch_optional(conn)
-        .await?;
+    let built_in: Option<bool> = sqlx::query_scalar(
+        "SELECT built_in = 1 AND kind = 'transfer' FROM categories WHERE id = ?",
+    )
+    .bind(category_id)
+    .fetch_optional(conn)
+    .await?;
     match built_in {
         None => Err(AppError::NotFound("That category no longer exists.".into())),
         Some(true) => Err(AppError::Validation(
