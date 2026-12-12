@@ -32,6 +32,13 @@ it("is a bare button with a focus-visible ring only", () => {
   expect(tokens(button).some((token) => token.startsWith("focus:ring"))).toBe(false);
 });
 
+it("is muted and darkens to the foreground colour on hover", () => {
+  renderHint();
+  const classes = tokens(screen.getByRole("button", { name: "About Port" }));
+  expect(classes).toContain("text-muted-foreground");
+  expect(classes).toContain("hover:text-foreground");
+});
+
 it("keeps exactly the hint text hidden under the given id", () => {
   renderHint();
   const target = document.getElementById("port-info")!;
