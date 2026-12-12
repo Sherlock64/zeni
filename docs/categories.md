@@ -4,7 +4,7 @@ Zeni groups transactions by category, such as "Groceries" or "Paycheck". You can
 
 ## Categories and kinds
 
-Open **Categories** in the sidebar. A new database starts with 22 categories, plus three built-in ones: **Account transfer**, **Sales tax** and **Tip**. Each has a name, a description and a kind.
+Open **Categories** in the sidebar. A new database starts with 22 categories, plus four built-in ones: **Account transfer**, **Sales tax**, **Tip** and **Discount**. Each has a name, a description and a kind.
 
 - **Name**: 1 to 40 characters, unique ignoring case.
 - **Description**: 0 to 200 characters. A good description helps the model choose.
@@ -12,11 +12,11 @@ Open **Categories** in the sidebar. A new database starts with 22 categories, pl
 
 To add a category, fill the form and save. To edit one, change it and save. To reorder, drag a handle, or focus it and press Space, then use the arrow keys. A kind change applies at once.
 
-### Sales tax and Tip
+### Sales tax, Tip and Discount
 
-**Sales tax** and **Tip** are built-in **Spending** categories, added at the end of the list. Like Account transfer they are marked **Built in** with a lock, with no edit or delete buttons, and you can still drag them to reorder. Unlike Account transfer, you can pick them anywhere: on a transaction, as a nickname's default, as a replacement when you delete a category, and the model can use them.
+**Sales tax**, **Tip** and **Discount** (coupons and discounts taken off a purchase) are built-in **Spending** categories, added at the end of the list. Like Account transfer they are marked **Built in** with a lock, with no edit or delete buttons, and you can still drag them to reorder. Unlike Account transfer, you can pick them anywhere: on a transaction, as a nickname's default, as a replacement when you delete a category, and the model can use them.
 
-If you already had a category named **Sales tax** or **Tip** (any case), the update renames yours to **Sales tax (<id>)** or **Tip (<id>)**, with its kind, description, rows and nicknames kept. Rename it or delete it as you like.
+If you already had a category named **Sales tax**, **Tip** or **Discount** (any case), the update renames yours to **Sales tax (<id>)**, **Tip (<id>)** or **Discount (<id>)**, with its kind, description, rows and nicknames kept. Rename it or delete it as you like.
 
 ### Account transfer
 

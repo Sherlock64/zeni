@@ -1545,5 +1545,14 @@ mod tests {
             },
         ))
         .unwrap();
+        run(save_rule(
+            &f.state,
+            SaveNicknameRuleRequest {
+                name: "Coupons".into(),
+                rule: input(Contains, Description, "coupon"),
+                default_category_id: Some(f.category_id("Discount")),
+            },
+        ))
+        .unwrap();
     }
 }

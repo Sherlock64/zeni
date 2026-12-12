@@ -374,9 +374,9 @@ mod tests {
     fn a_fresh_database_lists_the_starter_categories_in_order() {
         run("categories-starter", async |state, _| {
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 25);
+            assert_eq!(categories.len(), 26);
             let orders: Vec<u32> = categories.iter().map(|c| c.sort_order).collect();
-            assert_eq!(orders, (1..=25).collect::<Vec<u32>>());
+            assert_eq!(orders, (1..=26).collect::<Vec<u32>>());
             assert_eq!(categories[0].name, "Housing");
             assert!(categories.iter().all(|c| !c.description.is_empty()));
             assert!(
@@ -389,9 +389,10 @@ mod tests {
             assert_eq!(kind("Other income"), CategoryKind::Income);
             assert_eq!(kind("Savings transfer"), CategoryKind::Transfer);
             let last: Vec<&str> = categories[22..].iter().map(|c| c.name.as_str()).collect();
-            assert_eq!(last, ["Account transfer", "Sales tax", "Tip"]);
+            assert_eq!(last, ["Account transfer", "Sales tax", "Tip", "Discount"]);
             assert_eq!(kind("Sales tax"), CategoryKind::Spending);
             assert_eq!(kind("Tip"), CategoryKind::Spending);
+            assert_eq!(kind("Discount"), CategoryKind::Spending);
         });
     }
 
@@ -410,7 +411,7 @@ mod tests {
             assert_eq!(added.name, "Side gig");
             assert_eq!(added.description, "Freelance work");
             assert_eq!(added.kind, CategoryKind::Income);
-            assert_eq!(added.sort_order, 26);
+            assert_eq!(added.sort_order, 27);
             let last = list(state).await.unwrap().pop().unwrap();
             assert_eq!((last.id, last.name.as_str()), (added.id, "Side gig"));
         });
@@ -431,7 +432,7 @@ mod tests {
             for (request, message) in cases {
                 assert_eq!(validation(add(state, request).await), message);
             }
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 26);
             add(
                 state,
                 new(&format!(" {} ", "é".repeat(40)), &"d".repeat(200)),
@@ -551,7 +552,7 @@ mod tests {
             assert_eq!(listed, ids);
             assert_eq!(reordered.iter().map(|c| c.id).collect::<Vec<_>>(), ids);
             assert_eq!(reordered[0].sort_order, 1);
-            assert_eq!(reordered[0].name, "Tip");
+            assert_eq!(reordered[0].name, "Discount");
         });
     }
 
@@ -609,7 +610,7 @@ mod tests {
                 ]
             );
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 24);
+            assert_eq!(categories.len(), 25);
             assert!(categories.iter().all(|c| c.id != groceries));
             let moved = categories.iter().find(|c| c.id == dining).unwrap();
             assert_eq!((moved.row_count, moved.nickname_count), (4, 1));
@@ -653,7 +654,7 @@ mod tests {
                 count(pool, "SELECT COUNT(*) FROM raw_transactions").await,
                 5
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 24);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
         });
     }
 
@@ -691,7 +692,7 @@ mod tests {
                 );
             }
             assert_eq!(effective(pool).await, before);
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 26);
         });
     }
 
@@ -762,7 +763,7 @@ mod tests {
                 .await,
                 1
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 26);
         });
     }
 
@@ -811,7 +812,10 @@ mod tests {
                 .filter(|c| c.built_in)
                 .map(|c| c.name)
                 .collect();
-            assert_eq!(built_in, ["Account transfer", "Sales tax", "Tip"]);
+            assert_eq!(
+                built_in,
+                ["Account transfer", "Sales tax", "Tip", "Discount"]
+            );
         });
     }
 
@@ -849,7 +853,7 @@ mod tests {
     #[test]
     fn tip_and_sales_tax_cannot_be_updated_or_deleted() {
         run("categories-tax-tip-guard", async |state, pool| {
-            for name in ["Tip", "Sales tax"] {
+            for name in ["Tip", "Sales tax", "Discount"] {
                 let id = id_of(state, name).await;
                 let update = update(
                     state,
@@ -872,7 +876,7 @@ mod tests {
                         "SELECT COUNT(*) FROM categories WHERE built_in = 1 AND kind = 'spending'"
                     )
                     .await,
-                    2
+                    3
                 );
             }
         });
@@ -888,8 +892,9 @@ mod tests {
                 .unwrap();
             let listed = list(state).await.unwrap();
             assert_eq!(listed.iter().map(|c| c.id).collect::<Vec<_>>(), ids);
-            assert_eq!(listed[0].name, "Tip");
-            assert_eq!(listed[1].name, "Sales tax");
+            assert_eq!(listed[0].name, "Discount");
+            assert_eq!(listed[1].name, "Tip");
+            assert_eq!(listed[2].name, "Sales tax");
         });
     }
 
@@ -920,7 +925,7 @@ mod tests {
 
     #[test]
     fn tip_and_sales_tax_can_replace_a_deleted_category() {
-        for name in ["Tip", "Sales tax"] {
+        for name in ["Tip", "Sales tax", "Discount"] {
             run("categories-tax-tip-replacement", async |state, pool| {
                 let groceries = seed_rows(state, pool).await;
                 let replacement_id = id_of(state, name).await;

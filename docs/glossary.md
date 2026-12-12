@@ -40,7 +40,7 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Kind**: `spending`, `income` or `transfer`; decides how a category counts in the spending query (`CategoryKind`).
 - **Effective category**: the category a row shows: Account transfer for a linked transfer, else set by user, else the enabled nickname's default, else the model's, else uncategorized (`effective_categories` view).
 - **Set by**: who set a row's category: `transfer`, `model`, `nickname` or `user` (`SetBy`).
-- **Built in**: a category the user can't edit or delete (`categories.built_in`): Account transfer (hidden from pickers and the model), Sales tax and Tip (spending, pickable).
+- **Built in**: a category the user can't edit or delete (`categories.built_in`): Account transfer (hidden from pickers and the model), Sales tax, Tip and Discount (spending, pickable).
 - **Account transfer**: the built-in transfer category, kind `transfer`, that every row in a transfer link shows; the user can't rename, edit, delete or pick it (`categories.built_in`, [categories.md](categories.md#account-transfer)).
 - **Reviewed**: a model answer the user confirmed; user- and nickname-set rows count as reviewed.
 - **Categorizer**: the backend that picks a category for a row; the Ollama one is `OllamaCategorizer` (`categorize.rs`).
