@@ -28,6 +28,27 @@ pub async fn save(state: &AppState, request: SaveTransactionLinesRequest) -> Res
             "A transaction of $0.00 can't be split.".into(),
         ));
     }
+    if !request.lines.is_empty() {
+        let linked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM transfer_links WHERE status = 'linked' \
+             AND ?1 IN (outflow_id, inflow_id))",
+        )
+        .bind(request.transaction_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if linked {
+            return Err(AppError::Validation(
+                "This transaction is part of a linked transfer; unlink it first.".into(),
+            ));
+        }
+        sqlx::query(
+            "UPDATE transfer_links SET status = 'dismissed', updated_at = CURRENT_TIMESTAMP \
+             WHERE status = 'suggested' AND ?1 IN (outflow_id, inflow_id)",
+        )
+        .bind(request.transaction_id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let mut parsed = Vec::with_capacity(request.lines.len());
     for (index, line) in request.lines.iter().enumerate() {
         let number = index + 1;

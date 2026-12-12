@@ -303,6 +303,7 @@ pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), 
         return Err(AppError::Validation("That pair can't be linked.".into()));
     }
     refuse_if_taken(&mut tx, pair).await?;
+    refuse_if_split(&mut tx, pair).await?;
     link_pair(&mut tx, pair).await?;
     tx.commit().await?;
     Ok(())
@@ -320,6 +321,23 @@ async fn refuse_if_taken(conn: &mut SqliteConnection, pair: TransferPair) -> Res
     if taken {
         return Err(AppError::Validation(
             "One of these rows is already linked.".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn refuse_if_split(conn: &mut SqliteConnection, pair: TransferPair) -> Result<(), AppError> {
+    let split = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM transaction_lines
+             WHERE raw_transaction_id IN (?1, ?2)) AS "split!: bool""#,
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .fetch_one(conn)
+    .await?;
+    if split {
+        return Err(AppError::Validation(
+            "A transaction split into lines can't be linked as a transfer.".into(),
         ));
     }
     Ok(())
@@ -349,6 +367,7 @@ pub async fn link_rows(state: &AppState, request: LinkTransferRowsRequest) -> Re
         ));
     }
     refuse_if_taken(&mut tx, pair).await?;
+    refuse_if_split(&mut tx, pair).await?;
     link_pair(&mut tx, pair).await?;
     tx.commit().await?;
     Ok(())
@@ -371,7 +390,9 @@ pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<()
         "UPDATE transfer_links SET status = 'suggested', updated_at = CURRENT_TIMESTAMP \
          WHERE status = 'dismissed' AND (outflow_id = ?1 OR inflow_id = ?2) \
          AND NOT EXISTS (SELECT 1 FROM transfer_links l WHERE l.status = 'linked' \
-         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id))",
+         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id)) \
+         AND NOT EXISTS (SELECT 1 FROM transaction_lines t WHERE t.raw_transaction_id \
+         IN (transfer_links.outflow_id, transfer_links.inflow_id))",
         pair.outflow_id,
         pair.inflow_id,
     )

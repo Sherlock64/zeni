@@ -245,6 +245,8 @@ pub async fn transfer_pool(
            JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
              AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
            WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0
+             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = n.id)
+             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id)
            ORDER BY r.id"#,
         first_id,
         last_id,
