@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.1.0
+
+- Hints: explanations under fields and card titles (Backups, Text size, Transfers, CSV layouts, Nicknames, Model builds, Ollama port, category description, nickname default category) moved into an info icon next to the label that shows them on hover or keyboard focus. Hints you need to fill a field stay visible.
+- Tooltips: every tooltip is now dark, in the same colours as menus, instead of a white box.
+- Window: Zeni now opens at 1200x720 (was 1100x720), the smallest window size the app is designed for.
+
 ## 10.0.1
 
 - Internal: the verification gate and docs no longer name the removed factory board or `.claude/factory/`, so a change under `tools/factory-board/` runs the full checks.
