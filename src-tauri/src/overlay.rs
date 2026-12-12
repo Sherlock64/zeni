@@ -97,7 +97,7 @@ pub async fn set_many(
     Ok(changed as u32)
 }
 
-async fn check_category(
+pub(crate) async fn check_category(
     conn: &mut SqliteConnection,
     category_id: Option<i64>,
 ) -> Result<(), AppError> {

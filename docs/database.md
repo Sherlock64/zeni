@@ -77,3 +77,11 @@ Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#trans
 - `app_meta.transfer_auto_link`: `0` off, `1` on; absent means on. When off, the import saves every candidate as suggested and links nothing.
 - `app_meta.transfer_scan_done`: `1` once the Transfers page scan has checked every row; absent means not yet. Written after the last batch only, so a cancelled scan runs again.
 - Raw rows are never changed; a restore brings the links back with the database.
+
+## Transaction lines
+
+Added in `0011_transaction_lines.sql`.
+
+- `transaction_lines`: `raw_transaction_id` (`ON DELETE CASCADE`, so a revert or an account delete removes the lines), `position` (the order shown; `UNIQUE (raw_transaction_id, position)`), `name` (1 to 100 characters), `amount_cents` (in the transaction's direction, so 499 for 4.99 on a purchase; negative is a discount) and `category_id` (`ON DELETE SET NULL`; indexed). A row with no lines is unsplit.
+- Saving replaces the whole set of a row's lines. The raw row and its category overlay are never changed.
+- The Discrepancy (bank amount's size minus the lines' sum) is computed on read, never stored.

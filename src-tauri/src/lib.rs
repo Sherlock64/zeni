@@ -126,6 +126,8 @@ pub fn run() {
             commands::reorder_categories,
             commands::delete_category,
             commands::set_transaction_category,
+            commands::list_transaction_lines,
+            commands::save_transaction_lines,
             commands::set_transactions_category,
             commands::ollama_settings,
             commands::set_ollama_port,

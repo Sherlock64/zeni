@@ -5,8 +5,8 @@ use sqlx::SqliteConnection;
 use crate::types::{
     AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
     LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, LinkStatus, PromptRow, SetBy,
-    SetByFilter, SortDirection, Transaction, TransactionFlow, TransactionSort, TransferLinkRow,
-    TransferRow, TransferSide,
+    SetByFilter, SortDirection, Transaction, TransactionFlow, TransactionLine, TransactionSort,
+    TransferLinkRow, TransferRow, TransferSide,
 };
 
 struct Binds {
@@ -108,7 +108,10 @@ pub async fn rows(
              e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
              c.name AS "category?: String", e.set_by AS "set_by?: SetBy",
              e.reviewed AS "reviewed!: bool", e.note AS "note?: String",
-             la.name AS "linked_account?: String"
+             la.name AS "linked_account?: String",
+             (SELECT COUNT(*) FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "line_count!: u32",
+             (SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE abs(r.amount_cents) - SUM(l.amount_cents) END
+              FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "discrepancy_cents!: Cents"
            FROM raw_transactions r
            JOIN accounts a ON a.id = r.account_id
            JOIN effective_categories e ON e.raw_transaction_id = r.id
@@ -193,12 +196,26 @@ pub async fn rows(
                 reviewed: row.reviewed,
                 note: row.note,
                 linked_account: row.linked_account,
-                line_count: 0,
-                discrepancy_cents: Cents::new(0),
+                line_count: row.line_count,
+                discrepancy_cents: row.discrepancy_cents,
             },
             bank_category: row.bank_category,
         })
         .collect())
+}
+
+pub async fn lines(
+    conn: &mut SqliteConnection,
+    transaction_id: i64,
+) -> Result<Vec<TransactionLine>, AppError> {
+    Ok(sqlx::query_as!(
+        TransactionLine,
+        r#"SELECT name, amount_cents AS "amount_cents: Cents", category_id
+           FROM transaction_lines WHERE raw_transaction_id = ? ORDER BY position"#,
+        transaction_id,
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 pub async fn transfer_row(

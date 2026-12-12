@@ -1,21 +1,83 @@
+use crate::money::parse_amount;
 use crate::types::{
-    AppError, AppState, ListTransactionLinesRequest, SaveTransactionLinesRequest, TransactionLine,
+    AmountError, AmountStyle, AppError, AppState, Cents, ListTransactionLinesRequest,
+    SaveTransactionLinesRequest, TransactionLine,
 };
+use crate::{ledger, overlay, security};
 
-pub async fn save(
-    _state: &AppState,
-    _request: SaveTransactionLinesRequest,
-) -> Result<(), AppError> {
-    todo!()
+const MAX_LINES: usize = 200;
+
+async fn amount_of(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<Cents, AppError> {
+    sqlx::query_scalar("SELECT amount_cents FROM raw_transactions WHERE id = ?")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| AppError::NotFound("That transaction no longer exists.".into()))
+}
+
+pub async fn save(state: &AppState, request: SaveTransactionLinesRequest) -> Result<(), AppError> {
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let amount = amount_of(&mut tx, request.transaction_id).await?;
+    if request.lines.len() > MAX_LINES {
+        return Err(AppError::Validation(format!(
+            "A transaction can have at most {MAX_LINES} lines."
+        )));
+    }
+    if !request.lines.is_empty() && amount.get() == 0 {
+        return Err(AppError::Validation(
+            "A transaction of $0.00 can't be split.".into(),
+        ));
+    }
+    let mut parsed = Vec::with_capacity(request.lines.len());
+    for (index, line) in request.lines.iter().enumerate() {
+        let number = index + 1;
+        let name = line.name.trim();
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err(AppError::Validation(format!(
+                "Line {number}: the name must be 1 to 100 characters."
+            )));
+        }
+        let cents = parse_amount(line.amount.trim(), AmountStyle::Csv).map_err(|e| {
+            AppError::Validation(match e {
+                AmountError::NotAnAmount => format!("Line {number}: that isn't an amount."),
+                AmountError::NotWholeCents => {
+                    format!("Line {number}: the amount must be in whole cents.")
+                }
+            })
+        })?;
+        overlay::check_category(&mut tx, line.category_id).await?;
+        parsed.push((name, cents, line.category_id));
+    }
+    sqlx::query("DELETE FROM transaction_lines WHERE raw_transaction_id = ?")
+        .bind(request.transaction_id)
+        .execute(&mut *tx)
+        .await?;
+    for (position, (name, cents, category_id)) in parsed.into_iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO transaction_lines \
+             (raw_transaction_id, position, name, amount_cents, category_id) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(request.transaction_id)
+        .bind(position as i64)
+        .bind(name)
+        .bind(cents.get())
+        .bind(category_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn list(
-    _state: &AppState,
-    _request: ListTransactionLinesRequest,
+    state: &AppState,
+    request: ListTransactionLinesRequest,
 ) -> Result<Vec<TransactionLine>, AppError> {
-    todo!()
+    let mut conn = security::pool(state)?.acquire().await?;
+    amount_of(&mut conn, request.transaction_id).await?;
+    ledger::lines(&mut conn, request.transaction_id).await
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
