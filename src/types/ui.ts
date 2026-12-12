@@ -336,6 +336,6 @@ export type TransferActionsProps = {
   onAction: (verb: TransferVerb) => void;
 };
 
-export type TransactionLinesProps = { row: Transaction };
+export type TransactionLinesProps = { row: Transaction; startSplit?: boolean };
 
 export type LineDraft = { key: number; name: string; amount: string; categoryId: number | null };

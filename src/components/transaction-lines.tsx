@@ -25,11 +25,11 @@ const plain = (cents: number) => `${cents < 0 ? "-" : ""}${Math.trunc(Math.abs(c
 
 const nameError = (name: string) => (!name.trim() ? "Enter a name." : [...name.trim()].length > 100 ? "Use at most 100 characters." : undefined);
 
-export function TransactionLines({ row }: TransactionLinesProps) {
+export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
   const queryClient = useQueryClient();
   const base = useId();
   const nextKey = useRef(0);
-  const [draft, setDraft] = useState<LineDraft[] | null>(null);
+  const [draft, setDraft] = useState<LineDraft[] | null>(() => (startSplit ? [{ key: nextKey.current++, name: "", amount: "", categoryId: row.categoryId }] : null));
   const [submitted, setSubmitted] = useState(false);
   const stored = useQuery({
     queryKey: [...LEDGER_KEY, "list_transaction_lines", row.id],

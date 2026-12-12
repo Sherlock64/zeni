@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
-import { useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CategorizeActions } from "@/components/categorize-actions";
 import { CategorizeDialog } from "@/components/categorize-dialog";
@@ -8,6 +9,7 @@ import { ImportControls } from "@/components/import-controls";
 import { Page } from "@/components/page";
 import { RenameDialog } from "@/components/rename-dialog";
 import { TransactionFilters } from "@/components/transaction-filters";
+import { TransactionLines } from "@/components/transaction-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -19,6 +21,7 @@ import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTransactions } from "@/hooks/use-transactions";
 import { formatDate } from "@/lib/dates";
+import { LEDGER_KEY } from "@/lib/query-keys";
 import { formatCents } from "@/lib/money";
 import type { SetBy } from "@/types/bindings/SetBy";
 import type { Transaction } from "@/types/bindings/Transaction";
@@ -49,6 +52,16 @@ export function TransactionsPage() {
   const filterProps = { query, range, backwards, searchText, setSearchText, changeRange, filter, sortBy, clearFilters };
   const [tooltipRow, setTooltipRow] = useState<number | null>(null);
   const rowHintId = useId();
+  const [open, setOpen] = useState<{ id: number; split: boolean } | null>(null);
+
+  useEffect(() => setOpen(null), [query]);
+
+  const queryClient = useQueryClient();
+
+  function toggle(row: Transaction, split = false) {
+    if (row.lineCount === 0) queryClient.setQueryData([...LEDGER_KEY, "list_transaction_lines", row.id], (old: unknown) => old ?? []);
+    setOpen((current) => (current?.id === row.id && !split ? null : { id: row.id, split }));
+  }
 
   function startRename(row: Transaction) {
     setRenaming(row);
@@ -149,11 +162,15 @@ export function TransactionsPage() {
               </TableHeader>
               <TableBody>
                 {data.rows.map((row) => (
-                  <ContextMenu key={row.id}>
+                  <Fragment key={row.id}>
+                  <ContextMenu>
                     <ContextMenuTrigger asChild>
                       <TableRow
                         tabIndex={0}
                         aria-describedby={rowHintId}
+                        aria-expanded={open?.id === row.id}
+                        onClick={(event) => !(event.target as HTMLElement).closest("button, [data-note]") && toggle(row)}
+                        onKeyDown={(event) => event.key === "Enter" && event.target === event.currentTarget && toggle(row)}
                         className="select-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         onContextMenu={(event) => (opener.current = event.currentTarget)}
                         onFocus={(event) => event.target === event.currentTarget && setTooltipRow(row.id)}
@@ -161,9 +178,10 @@ export function TransactionsPage() {
                       >
                         <TableCell className="tabular-nums">{formatDate(row.postedDate)}</TableCell>
                         <TableCell className="w-full max-w-0">
+                          <div className="flex items-center gap-2">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
-                              <div className="w-fit max-w-full">
+                              <div className="w-fit max-w-full min-w-0 shrink">
                                 {row.nickname ? (
                                   <p className="flex items-center gap-1.5 font-medium">
                                     <TagIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
@@ -200,6 +218,15 @@ export function TransactionsPage() {
                               {row.transactionType && <p className="2xl:hidden">Type: {row.transactionType}</p>}
                             </PopoverTooltipContent>
                           </Tooltip>
+                          {row.lineCount > 0 && (
+                            <Badge variant="outline" className="shrink-0 text-muted-foreground">
+                              {row.lineCount} {row.lineCount === 1 ? "item" : "items"}
+                            </Badge>
+                          )}
+                          {row.discrepancyCents !== 0 && (
+                            <span className="shrink-0 text-sm text-warning tabular-nums">{`⚠ ${formatCents(row.discrepancyCents)}`}</span>
+                          )}
+                          </div>
                         </TableCell>
                         <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
                           {row.accountName}
@@ -248,7 +275,7 @@ export function TransactionsPage() {
                             {row.note && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className="shrink-0 text-muted-foreground">
+                                  <span data-note className="shrink-0 text-muted-foreground">
                                     <NotebookPenIcon aria-hidden="true" className="size-4" />
                                     <span className="sr-only">Note: {row.note}</span>
                                   </span>
@@ -273,8 +300,23 @@ export function TransactionsPage() {
                     <ContextMenuContent>
                       <ContextMenuItem onSelect={() => startRename(row)}>Rename it</ContextMenuItem>
                       <ContextMenuItem onSelect={() => startCategorize(row)}>Categorize…</ContextMenuItem>
+                      {row.lineCount === 0 ? (
+                        <ContextMenuItem onSelect={() => toggle(row, true)}>Split…</ContextMenuItem>
+                      ) : open?.id === row.id ? (
+                        <ContextMenuItem onSelect={() => setOpen(null)}>Hide lines</ContextMenuItem>
+                      ) : (
+                        <ContextMenuItem onSelect={() => toggle(row)}>Show lines</ContextMenuItem>
+                      )}
                     </ContextMenuContent>
                   </ContextMenu>
+                  {open?.id === row.id && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={7} className="whitespace-normal">
+                        <TransactionLines row={row} startSplit={open.split} />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
