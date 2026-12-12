@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -133,7 +134,12 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
           </Collapsible>
           {!expanded && <RuleMatchCount rule={rule} />}
           <div className="flex flex-col gap-2">
-            <Label htmlFor={selectId}>Default category</Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor={selectId}>Default category</Label>
+              <InfoHint label="Default category" id={hintId}>
+                Rows this nickname matches get this category without asking the model.
+              </InfoHint>
+            </div>
             <CategorySelect
               id={selectId}
               aria-describedby={hintId}
@@ -144,9 +150,6 @@ export function RenameDialog({ transaction, open, onOpenChange, onCloseAutoFocus
               }}
               uncategorizedLabel="No default"
             />
-            <p id={hintId} className="text-sm text-muted-foreground">
-              Rows this nickname matches get this category without asking the model.
-            </p>
           </div>
           <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
             {current && !renaming && `This row is shown as “${current}”. Its rule may still win over this one.`}
