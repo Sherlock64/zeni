@@ -102,7 +102,7 @@ pub async fn rows(
         )
     });
     let rows = sqlx::query!(
-        r#"SELECT r.id, r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
+        r#"SELECT r.id AS "id!: i64", r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
              r.raw_description, r.memo, r.transaction_type,
              r.running_balance_cents AS "running_balance_cents: Cents", r.bank_category,
              e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
@@ -121,13 +121,16 @@ pub async fn rows(
            WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
-             AND (?4 IS NULL OR e.category_id = ?4)
-             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+             AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
              AND (?10 IS NULL OR a.kind = ?10)
              AND (?11 IS NULL OR a.owner = ?11)
              AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
@@ -314,13 +317,16 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
            WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
-             AND (?4 IS NULL OR e.category_id = ?4)
-             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+             AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
              AND (?10 IS NULL OR a.kind = ?10)
              AND (?11 IS NULL OR a.owner = ?11)
              AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
@@ -364,13 +370,16 @@ pub async fn totals(
                WHERE (?1 IS NULL OR r.account_id = ?1)
                  AND (?2 IS NULL OR r.posted_date >= ?2)
                  AND (?3 IS NULL OR r.posted_date <= ?3)
-                 AND (?4 IS NULL OR e.category_id = ?4)
-                 AND (NOT ?5 OR e.category_id IS NULL)
+                 AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+                 AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
                  AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
                  AND (?7 IS NULL OR e.reviewed = ?7)
                  AND (?8 IS NULL OR r.import_id = ?8)
                  AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
                  AND (?10 IS NULL OR a.kind = ?10)
                  AND (?11 IS NULL OR a.owner = ?11)
                  AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
