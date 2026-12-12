@@ -639,3 +639,14 @@ test("the category filter still offers Account transfer", async () => {
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Category" }), { key: "ArrowDown" });
   expect(within(screen.getByRole("listbox")).getByRole("option", { name: "Account transfer" })).toBeTruthy();
 });
+
+test("the description tooltip uses popover colours", async () => {
+  backend.set("list_transactions", { rows: [{ ...row, nickname: "Coffee" }], total: 1 });
+  renderPage();
+  const tableRow = (await screen.findByText("Coffee")).closest("tr")!;
+  fireEvent.focus(tableRow);
+  await screen.findByRole("tooltip");
+  const classes = document.querySelector('[data-slot="tooltip-content"]')!.className.split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(["bg-popover", "text-popover-foreground", "border"]));
+  expect(classes).not.toContain("bg-foreground");
+});

@@ -104,7 +104,7 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
             maxLength={DESCRIPTION_MAX}
             value={description}
             readOnly={locked}
-            hint="A clear description helps the model pick this category."
+            info="A clear description helps the model pick this category."
             error={field === "description" ? save.error?.message : undefined}
             onChange={(event) => {
               change();

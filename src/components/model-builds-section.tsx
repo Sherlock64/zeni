@@ -3,6 +3,7 @@ import { BoxesIcon } from "lucide-react";
 import { type FormEvent, type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { BuildIssuesDialog, buildIssues } from "@/components/build-issues-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { InfoHint } from "@/components/info-hint";
 import { TextField } from "@/components/text-field";
 import {
   AlertDialog,
@@ -161,9 +162,15 @@ export function ModelBuildsSection() {
   return (
     <section aria-labelledby="setting-model-builds" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 ref={heading} id="setting-model-builds" tabIndex={-1} className="text-sm font-medium">
-          Model builds
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 ref={heading} id="setting-model-builds" tabIndex={-1} className="text-sm font-medium">
+            Model builds
+          </h3>
+          <InfoHint label="Model builds" id={`${id}-explainer`}>
+            A build is your base model plus examples from rows you reviewed, so it learns your choices. Examples per
+            category sets how many reviewed rows of each category it learns from.
+          </InfoHint>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           {settings.isSuccess && (
             <form noValidate onSubmit={submitExamples} className="flex flex-wrap items-center gap-3 [&>div]:flex-row [&>div]:flex-wrap [&>div]:items-center">
@@ -205,10 +212,6 @@ export function ModelBuildsSection() {
       {saveExamples.isError && saveExamples.error.kind !== "Validation" && (
         <CommandErrorAlert title="Couldn't save the examples per category" error={saveExamples.error} />
       )}
-      <p className="text-sm text-muted-foreground">
-        A build is your base model plus examples from rows you reviewed, so it learns your choices. Examples per category
-        sets how many reviewed rows of each category it learns from.
-      </p>
 
       {baseModel &&
         (previewError ? (
@@ -247,10 +250,10 @@ export function ModelBuildsSection() {
               }}
             />
             <Label htmlFor={`${id}-over-window`}>Use every example, even past Ollama's window</Label>
+            <InfoHint label="Use every example, even past Ollama's window" id={`${id}-over-window-hint`}>
+              For Ollama set up with a larger context and enough VRAM.
+            </InfoHint>
           </div>
-          <p id={`${id}-over-window-hint`} className="pl-6 text-sm text-muted-foreground">
-            For Ollama set up with a larger context and enough VRAM.
-          </p>
           {overWindow.isError && (
             <CommandErrorAlert title="Couldn't save the window setting" error={overWindow.error} />
           )}

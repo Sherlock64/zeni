@@ -183,7 +183,8 @@ export function OllamaCard() {
                   max={65535}
                   className="w-32"
                   value={portValue}
-                  hint="Zeni only talks to Ollama on this computer. Its default port is 11434."
+                  info="Zeni only talks to Ollama on this computer."
+                  hint="Default port: 11434."
                   error={portError}
                   announce
                   onChange={(event) => {

@@ -445,3 +445,9 @@ function sharedAncestor(a: Element, b: Element) {
   while (node && !node.contains(b)) node = node.parentElement;
   return node;
 }
+
+test("the title has an info icon and keeps its heading name", async () => {
+  renderCard();
+  expect(await screen.findByRole("button", { name: "About Backups" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Backups", level: 2 })).toBeTruthy();
+});

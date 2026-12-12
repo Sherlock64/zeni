@@ -52,10 +52,13 @@ export type FieldErrors = Partial<Record<string, string>>;
 export type TextFieldProps = ComponentProps<"input"> & {
   label: string;
   hint?: string;
+  info?: string;
   error?: string;
   announce?: boolean;
   action?: ReactNode;
 };
+
+export type InfoHintProps = { label: string; id: string; children: ReactNode };
 
 export type RecoveryCodesProps = { codes: string[]; onContinue: () => void };
 

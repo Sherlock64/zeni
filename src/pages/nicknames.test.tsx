@@ -543,3 +543,13 @@ test("Delete nickname is busy while deleting and ignores repeat presses", async 
   fireEvent.click(busy);
   expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBe(busy);
 });
+
+test("the Default category column header has an info icon and the pickers stay described by it", async () => {
+  renderPage();
+  const picker = await screen.findByRole("combobox", { name: "Gym default category" });
+  const icon = screen.getByRole("button", { name: "About Default category" });
+  expect(icon.closest("th")).toBeTruthy();
+  expect(document.getElementById(picker.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Default category: rows this nickname matches get this category without asking the model.",
+  );
+});

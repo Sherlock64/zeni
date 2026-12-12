@@ -117,9 +117,21 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: "Add category" }));
   const input = screen.getByLabelText(label);
   await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
-  expect(screen.getByText(message).id).toBe(input.getAttribute("aria-describedby"));
+  expect((input.getAttribute("aria-describedby") ?? "").split(" ")).toContain(screen.getByText(message).id);
   expect(document.activeElement).toBe(input);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the Description info hint stays and describes the field while its save error shows", async () => {
+  backend.fail("add_category", { kind: "Validation", message: "Use at most 200 characters." });
+  renderPage();
+  await screen.findByText("Housing");
+  fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+  const input = screen.getByLabelText("Description");
+  await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
+  expect(screen.getByRole("button", { name: "About Description" })).toBeTruthy();
+  const hint = screen.getByText("A clear description helps the model pick this category.");
+  expect((input.getAttribute("aria-describedby") ?? "").split(" ")).toContain(hint.id);
 });
 
 test("other save errors show in an alert", async () => {
@@ -293,4 +305,13 @@ test("the built-in Account transfer shows Built in and has no Edit or Delete but
   expect(screen.queryByRole("button", { name: "Delete Account transfer" })).toBeNull();
   expect(screen.getByRole("button", { name: "Edit Groceries" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Delete Groceries" })).toBeTruthy();
+});
+
+test("the category description keeps its help as the field's description, with an info icon", async () => {
+  renderPage();
+  await screen.findByText("Housing");
+  const field = screen.getByRole("textbox", { name: "Description" });
+  const described = field.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+  expect(described).toContain("A clear description helps the model pick this category.");
+  expect(screen.getByRole("button", { name: "About Description" })).toBeTruthy();
 });

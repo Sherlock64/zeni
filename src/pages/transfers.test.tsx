@@ -445,3 +445,15 @@ test("a nicknamed row shows its nickname in the search table and the picked half
   expect(half("Sent").textContent).toContain("Rent share");
   expect(half("Sent").textContent).not.toContain("SENT 1");
 });
+
+test("the pair tooltip uses popover colours", async () => {
+  const suggestion = pair(1, "suggested");
+  seed(suggestion);
+  renderPage();
+  const control = await screen.findByRole("button", { name: names("Link", suggestion) });
+  act(() => control.focus());
+  await screen.findByRole("tooltip");
+  const classes = document.querySelector('[data-slot="tooltip-content"]')!.className.split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(["bg-popover", "text-popover-foreground", "border"]));
+  expect(classes).not.toContain("bg-foreground");
+});

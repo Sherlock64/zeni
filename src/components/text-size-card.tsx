@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "@/components/info-hint";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { setTextSize, TEXT_SIZES, useTextSize } from "@/hooks/use-text-size";
@@ -12,15 +13,15 @@ export function TextSizeCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
           <h2 id="setting-text-size" tabIndex={-1}>
             Text size
           </h2>
+          <InfoHint label="Text size" id={`${id}-description`}>
+            Saved on this computer. Shortcuts: Ctrl+= or Ctrl++ makes text bigger, Ctrl+- smaller, Ctrl+0 resets it to
+            100%.
+          </InfoHint>
         </CardTitle>
-        <CardDescription id={`${id}-description`}>
-          Saved on this computer. Shortcuts: Ctrl+= or Ctrl++ makes text bigger, Ctrl+- smaller, Ctrl+0 resets it to
-          100%.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <RadioGroup

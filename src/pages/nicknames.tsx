@@ -1,3 +1,4 @@
+import { InfoHint } from "@/components/info-hint";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { EllipsisIcon, PlusIcon, TagIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -215,9 +216,6 @@ export function NicknamesPage() {
           </Empty>
         ) : (
           <>
-            <p id={hintId} className="text-sm text-muted-foreground">
-              Default category: rows this nickname matches get this category without asking the model.
-            </p>
             <div ref={table} className="rounded-xl border" aria-busy={nicknames.isFetching}>
               <Table aria-label="Nicknames" className="min-w-[42rem] table-fixed">
                 <TableHeader>
@@ -233,7 +231,12 @@ export function NicknamesPage() {
                       Don't flag as stale
                     </TableHead>
                     <TableHead scope="col" className="w-40">
-                      Default category
+                      <span className="inline-flex items-center gap-1">
+                        Default category
+                        <InfoHint label="Default category" id={hintId}>
+                          Default category: rows this nickname matches get this category without asking the model.
+                        </InfoHint>
+                      </span>
                     </TableHead>
                     <TableHead scope="col" className="w-11">
                       <span className="sr-only">Actions</span>

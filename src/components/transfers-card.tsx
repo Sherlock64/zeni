@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "@/components/info-hint";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { setTransferSettings } from "@/lib/commands";
@@ -22,14 +23,10 @@ export function TransfersCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          <h2 id="setting-transfers" tabIndex={-1}>
-            Transfers
-          </h2>
-        </CardTitle>
-        <CardDescription>
-          Money moved between your own accounts shows up on both sides. Zeni links the two rows so neither counts as spending.
-        </CardDescription>
+        <CardTitle className="flex items-center gap-2">
+<h2 id="setting-transfers" tabIndex={-1}>Transfers</h2>
+<InfoHint label="Transfers" id="transfers-explainer">Money moved between your own accounts shows up on both sides. Zeni links the two rows so neither counts as spending.</InfoHint>
+</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
         {settings.data && (

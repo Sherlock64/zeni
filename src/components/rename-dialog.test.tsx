@@ -455,3 +455,12 @@ describe("default category", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
+
+test("the default category has an info icon and its picker stays described by the hint", async () => {
+  const { dialog } = renderDialog();
+  const picker = await screen.findByRole("combobox", { name: "Default category" });
+  expect(within(dialog).getByRole("button", { name: "About Default category" })).toBeTruthy();
+  expect(document.getElementById(picker.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Rows this nickname matches get this category without asking the model.",
+  );
+});

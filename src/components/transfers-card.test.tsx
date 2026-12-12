@@ -25,3 +25,9 @@ test("shows the error and the old value when saving fails", async () => {
   expect(await screen.findByText("Couldn't save the setting")).toBeTruthy();
   expect(toggle().getAttribute("aria-checked")).toBe("true");
 });
+
+test("the title has an info icon and keeps its heading name", async () => {
+  renderWithClient(<TransfersCard />);
+  expect(await screen.findByRole("button", { name: "About Transfers" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Transfers", level: 2 })).toBeTruthy();
+});

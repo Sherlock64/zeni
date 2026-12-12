@@ -13,6 +13,7 @@ import {
   draftFromMapping,
   mappingFromDraft,
 } from "@/components/csv-mapping-form";
+import { InfoHint } from "@/components/info-hint";
 import { TextField } from "@/components/text-field";
 import {
   AlertDialog,
@@ -27,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -171,15 +171,10 @@ export function CsvLayoutsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          <h2 ref={heading} id="setting-csv-layouts" tabIndex={-1}>
-            CSV layouts
-          </h2>
-        </CardTitle>
-        <CardDescription>
-          Column mappings Zeni saved for your CSV files. Editing or deleting a
-          layout never changes transactions you already imported.
-        </CardDescription>
+        <CardTitle className="flex items-center gap-2">
+<h2 ref={heading} id="setting-csv-layouts" tabIndex={-1}>CSV layouts</h2>
+<InfoHint label="CSV layouts" id="csv-layouts-explainer">Column mappings Zeni saved for your CSV files. Editing or deleting a layout never changes transactions you already imported.</InfoHint>
+</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p role="status" className="sr-only">
