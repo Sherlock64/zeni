@@ -890,7 +890,9 @@ mod tests {
         assert!(!sent.contains("Account transfer"), "{sent}");
         assert!(sent.contains("Corner Shop") && sent.contains("Savings transfer"));
         assert!(
-            sent.contains("- Tip (spending)") && sent.contains("- Sales tax (spending)"),
+            sent.contains("- Tip (spending)")
+                && sent.contains("- Sales tax (spending)")
+                && sent.contains("- Discount (spending)"),
             "{sent}"
         );
     }

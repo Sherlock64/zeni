@@ -474,7 +474,7 @@ mod tests {
         assert!(matches!(many, Err(AppError::Validation(_))), "{many:?}");
         assert_eq!(overlay(&f, 1), None);
         assert_eq!(overlay(&f, 2), None);
-        for name in ["Tip", "Sales tax"] {
+        for name in ["Tip", "Sales tax", "Discount"] {
             let id = f.category_id(name);
             set(&f, 1, Some(id), None).unwrap();
             assert_eq!(effective(&f, 1).0, Some(id));

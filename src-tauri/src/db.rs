@@ -410,7 +410,7 @@ mod tests {
                     .fetch_all(&pool)
                     .await
                     .unwrap();
-            assert_eq!(seeded.len(), 25);
+            assert_eq!(seeded.len(), 26);
             assert!(seeded.iter().zip(1..).all(|(row, order)| row.2 == order));
             assert_eq!(seeded[0], ("Housing".into(), "spending".into(), 1));
             assert_eq!(seeded[18], ("Paycheck".into(), "income".into(), 19));
@@ -644,11 +644,19 @@ mod tests {
     }
 
     async fn at_v9(dir: &std::path::Path) -> SqlitePool {
+        at_version(dir, 9).await
+    }
+
+    async fn at_v10(dir: &std::path::Path) -> SqlitePool {
+        at_version(dir, 10).await
+    }
+
+    async fn at_version(dir: &std::path::Path, version: i64) -> SqlitePool {
         let mut v9 = sqlx::migrate!("./migrations");
         v9.migrations = v9
             .migrations
             .iter()
-            .filter(|m| m.version <= 9)
+            .filter(|m| m.version <= version)
             .cloned()
             .collect();
         let options = SqliteConnectOptions::new()
@@ -669,7 +677,7 @@ mod tests {
             let pool = open(&dir.join("zeni.db")).await.unwrap();
             let rows: Vec<(String, String, String, bool, i64)> = sqlx::query_as(
                 "SELECT name, description, kind, built_in, sort_order FROM categories \
-                 ORDER BY sort_order DESC LIMIT 3",
+                 ORDER BY sort_order DESC LIMIT 3 OFFSET 1",
             )
             .fetch_all(&pool)
             .await
@@ -799,7 +807,10 @@ mod tests {
             .fetch_all(&pool)
             .await
             .unwrap();
-            assert_eq!(built_in, ["Account transfer", "Sales tax", "Tip"]);
+            assert_eq!(
+                built_in,
+                ["Account transfer", "Sales tax", "Tip", "Discount"]
+            );
             pool.close().await;
         });
         fs::remove_dir_all(&dir).unwrap();
@@ -834,6 +845,175 @@ mod tests {
             .execute(&pool)
             .await;
             assert!(extra.is_ok(), "{extra:?}");
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discount_migration_adds_a_locked_spending_category_at_the_end() {
+        let dir = temp_dir("migrate-0011-add");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            at_v10(&dir).await.close().await;
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let row: (String, String, String, bool, i64) = sqlx::query_as(
+                "SELECT name, description, kind, built_in, sort_order FROM categories \
+                 ORDER BY sort_order DESC LIMIT 1",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                row,
+                (
+                    "Discount".into(),
+                    "Coupons and discounts taken off a purchase".into(),
+                    "spending".into(),
+                    true,
+                    26
+                )
+            );
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discount_migration_marks_an_existing_build_out_of_date_and_leaves_it_active() {
+        let dir = temp_dir("migrate-0011-build");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let pool = at_v10(&dir).await;
+            sqlx::query(
+                "INSERT INTO model_builds (id, name, base_model, example_count, active, sent) \
+                 VALUES (1, 'zeni-1', 'phi4-mini', 3, 1, '{}')",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let build: (bool, bool) =
+                sqlx::query_as("SELECT active, out_of_date FROM model_builds WHERE id = 1")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(build, (true, true));
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discount_migration_renames_an_existing_category_any_case_and_keeps_its_rows() {
+        let dir = temp_dir("migrate-0011-rename");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let pool = at_v10(&dir).await;
+            for sql in [
+                "INSERT INTO categories (id, name, description, kind, sort_order) \
+                 VALUES (30, 'DISCOUNT', 'mine', 'income', 30)",
+                "INSERT INTO accounts (id, name, owner, bank_name, account_number, routing_number) \
+                 VALUES (1, 'Checking', 'Sam', 'Bank', x'00', x'00')",
+                "INSERT INTO imports (id, account_id, file_name, format, balance_check) \
+                 VALUES (1, 1, 'a.ofx', 'ofx', 'baseline')",
+                "INSERT INTO raw_transactions (id, import_id, account_id, fitid, posted_date, \
+                 amount_cents, raw_description, original_row) VALUES \
+                 (1, 1, 1, 'A1', '2026-10-01', -100, 'x', 'o')",
+                "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) \
+                 VALUES (1, 30)",
+                "INSERT INTO nicknames (id, name, default_category_id) VALUES (1, 'Coupons', 30)",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            pool.close().await;
+
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let mine: (String, String, String, bool) = sqlx::query_as(
+                "SELECT name, description, kind, built_in FROM categories WHERE id = 30",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                mine,
+                (
+                    "Discount (30)".into(),
+                    "mine".into(),
+                    "income".into(),
+                    false
+                )
+            );
+            let row: (i64, String) = sqlx::query_as(
+                "SELECT category_id, set_by FROM effective_categories WHERE raw_transaction_id = 1",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(row, (30, "user".into()));
+            let default: i64 =
+                sqlx::query_scalar("SELECT default_category_id FROM nicknames WHERE id = 1")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(default, 30);
+            let built_in: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM categories WHERE built_in = 1 AND name = 'Discount'",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(built_in, ["Discount"]);
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discount_migration_keeps_account_transfer_the_only_transfer_category() {
+        let dir = temp_dir("migrate-0011-transfer");
+        let _ = fs::remove_dir_all(&dir);
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let pool = at_v10(&dir).await;
+            for sql in [
+                "INSERT INTO accounts (id, name, owner, bank_name, account_number, routing_number) \
+                 VALUES (1, 'Checking', 'Sam', 'Bank', x'00', x'00'), \
+                        (2, 'Savings', 'Sam', 'Bank', x'01', x'01')",
+                "INSERT INTO imports (id, account_id, file_name, format, balance_check) \
+                 VALUES (1, 1, 'a.ofx', 'ofx', 'baseline'), (2, 2, 'b.ofx', 'ofx', 'baseline')",
+                "INSERT INTO raw_transactions (id, import_id, account_id, fitid, posted_date, \
+                 amount_cents, raw_description, original_row) VALUES \
+                 (1, 1, 1, 'A1', '2026-10-01', -100, 'x', 'o'), \
+                 (2, 2, 2, 'B1', '2026-10-01', 100, 'y', 'o')",
+                "INSERT INTO transfer_links (outflow_id, inflow_id, status) \
+                 VALUES (1, 2, 'linked')",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            pool.close().await;
+
+            let pool = open(&dir.join("zeni.db")).await.unwrap();
+            let transfers: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM categories WHERE built_in = 1 AND kind = 'transfer'",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(transfers, ["Account transfer"]);
+            let names: Vec<String> = sqlx::query_scalar(
+                "SELECT c.name FROM effective_categories e \
+                 JOIN categories c ON c.id = e.category_id ORDER BY e.raw_transaction_id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(names, ["Account transfer", "Account transfer"]);
             pool.close().await;
         });
         fs::remove_dir_all(&dir).unwrap();
