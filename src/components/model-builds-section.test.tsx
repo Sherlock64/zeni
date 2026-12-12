@@ -491,3 +491,12 @@ test("puts the examples field, Save and Rebuild on the Model builds heading row"
   expect(row.contains(field)).toBe(true);
   expect(row.contains(screen.getByRole("button", { name: "Save" }))).toBe(true);
 });
+
+test("the heading and the over-window checkbox each have an info icon, and the checkbox stays described", async () => {
+  renderSection();
+  const box = await screen.findByRole("checkbox", { name: "Use every example, even past Ollama's window" });
+  expect(screen.getByRole("heading", { name: "Model builds" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "About Model builds" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "About Use every example, even past Ollama's window" })).toBeTruthy();
+  expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe("For Ollama set up with a larger context and enough VRAM.");
+});

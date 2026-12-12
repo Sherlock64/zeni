@@ -37,3 +37,11 @@ it("follows a size changed by a shortcut", () => {
   });
   expect(screen.getByRole("radio", { name: "90%" }).getAttribute("aria-checked")).toBe("true");
 });
+
+it("has an info icon on the title and the radio group stays described by the shortcuts", () => {
+  render(<TextSizeCard />);
+  screen.getByRole("heading", { name: "Text size" });
+  screen.getByRole("button", { name: "About Text size" });
+  const group = screen.getByRole("radiogroup", { name: "Text size" });
+  expect(document.getElementById(group.getAttribute("aria-describedby")!)?.textContent).toMatch(/Ctrl\+= or Ctrl\+\+ makes text bigger/);
+});

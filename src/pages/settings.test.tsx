@@ -426,3 +426,9 @@ test("remounts the nickname settings alert when a retry fails again", async () =
   expect(retry.textContent).toBe("Try again");
   expect(document.activeElement).toBe(retry);
 });
+
+test("the Nicknames card title has an info icon and keeps its heading name", async () => {
+  renderPage("?tab=data&setting=nicknames");
+  expect(await screen.findByRole("button", { name: "About Nicknames" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Nicknames", level: 2 })).toBeTruthy();
+});

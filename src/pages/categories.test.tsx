@@ -294,3 +294,12 @@ test("the built-in Account transfer shows Built in and has no Edit or Delete but
   expect(screen.getByRole("button", { name: "Edit Groceries" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Delete Groceries" })).toBeTruthy();
 });
+
+test("the category description keeps its help as the field's description, with an info icon", async () => {
+  renderPage();
+  await screen.findByText("Housing");
+  const field = screen.getByRole("textbox", { name: "Description" });
+  const described = field.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+  expect(described).toContain("A clear description helps the model pick this category.");
+  expect(screen.getByRole("button", { name: "About Description" })).toBeTruthy();
+});

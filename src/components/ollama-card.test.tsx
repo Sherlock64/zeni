@@ -357,3 +357,13 @@ test("groups the port and status apart from the base model and switch, both abov
   expect(left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(right.compareDocumentPosition(recommendedModels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+test("the port has an info icon for the local-only note and keeps the default port inline", async () => {
+  renderCard();
+  const field = await screen.findByLabelText("Port");
+  const icon = screen.getByRole("button", { name: "About Port" });
+  const infoId = field.getAttribute("aria-describedby")!.split(" ").find((id) => id.endsWith("-info"))!;
+  expect(document.getElementById(infoId)?.textContent).toBe("Zeni only talks to Ollama on this computer.");
+  expect(icon.closest("[hidden]")).toBeNull();
+  expect(screen.getByText("Default port: 11434.").closest("[hidden]")).toBeNull();
+});

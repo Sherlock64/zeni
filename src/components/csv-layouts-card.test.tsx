@@ -205,3 +205,9 @@ test("cancelling delete keeps the layout", async () => {
   expect(backend.get("list_csv_layouts")).toEqual([bank, card]);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Example Bank" })));
 });
+
+test("the title has an info icon and keeps its heading name", async () => {
+  renderCard();
+  expect(await screen.findByRole("button", { name: "About CSV layouts" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "CSV layouts", level: 2 })).toBeTruthy();
+});
