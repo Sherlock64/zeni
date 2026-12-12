@@ -15,7 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
+import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTransactions } from "@/hooks/use-transactions";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -188,7 +189,7 @@ export function TransactionsPage() {
                                 )}
                               </div>
                             </TooltipTrigger>
-                            <TooltipContent side="bottom" align="start" className="max-w-sm flex-col items-start wrap-anywhere">
+                            <PopoverTooltipContent side="bottom" align="start" className="max-w-sm flex-col items-start wrap-anywhere">
                               <p>Description: {row.description}</p>
                               {row.memo && <p>Memo: {row.memo}</p>}
                               <p className="lg:hidden">Account: {row.accountName}</p>
@@ -197,7 +198,7 @@ export function TransactionsPage() {
                                 <p className="lg:hidden">Balance: {formatCents(row.runningBalanceCents)}</p>
                               )}
                               {row.transactionType && <p className="2xl:hidden">Type: {row.transactionType}</p>}
-                            </TooltipContent>
+                            </PopoverTooltipContent>
                           </Tooltip>
                         </TableCell>
                         <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
@@ -240,7 +241,7 @@ export function TransactionsPage() {
                                   <TooltipTrigger asChild>
                                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
                                   </TooltipTrigger>
-                                  <TooltipContent aria-hidden="true">Not reviewed</TooltipContent>
+                                  <PopoverTooltipContent aria-hidden="true">Not reviewed</PopoverTooltipContent>
                                 </Tooltip>
                               )}
                             </Button>
@@ -252,9 +253,9 @@ export function TransactionsPage() {
                                     <span className="sr-only">Note: {row.note}</span>
                                   </span>
                                 </TooltipTrigger>
-                                <TooltipContent aria-hidden="true" className="max-w-xs wrap-anywhere">
+                                <PopoverTooltipContent aria-hidden="true" className="max-w-xs wrap-anywhere">
                                   {row.note}
-                                </TooltipContent>
+                                </PopoverTooltipContent>
                               </Tooltip>
                             )}
                           </div>

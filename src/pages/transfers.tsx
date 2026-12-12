@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
+import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { jobStatus, linkTransfer, listTransferLinks, startTransferScan, unlinkTransfer } from "@/lib/commands";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -360,7 +361,7 @@ function TransferActions({ row, verbs, busy, onAction }: TransferActionsProps) {
               {verb === "Link" ? <LinkIcon aria-hidden="true" /> : <UnlinkIcon aria-hidden="true" />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{`${verb} ${pair}`}</TooltipContent>
+          <PopoverTooltipContent>{`${verb} ${pair}`}</PopoverTooltipContent>
         </Tooltip>
       ))}
     </div>
