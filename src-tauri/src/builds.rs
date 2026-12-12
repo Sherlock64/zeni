@@ -145,7 +145,7 @@ async fn build_plan<C: OllamaClient>(
         ));
     }
     let categories: Vec<PromptCategory> = sqlx::query_as(
-        "SELECT id, name, kind, description FROM categories WHERE built_in = 0 ORDER BY sort_order, id",
+        "SELECT id, name, kind, description FROM categories WHERE NOT (built_in = 1 AND kind = 'transfer') ORDER BY sort_order, id",
     )
     .fetch_all(pool)
     .await?;

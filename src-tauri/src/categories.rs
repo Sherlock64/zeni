@@ -150,18 +150,17 @@ pub async fn update(
 }
 
 async fn refuse_built_in(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
-    let built_in: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ? AND built_in = 1)",
-    )
-    .bind(id)
-    .fetch_one(conn)
-    .await?;
-    if built_in {
-        return Err(AppError::Validation(
-            "Account transfer is built in and cannot be changed.".into(),
-        ));
+    let built_in: Option<String> =
+        sqlx::query_scalar("SELECT name FROM categories WHERE id = ? AND built_in = 1")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    match built_in {
+        Some(name) => Err(AppError::Validation(format!(
+            "{name} is built in and cannot be changed."
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 pub async fn reorder(
