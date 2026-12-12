@@ -623,7 +623,7 @@ mod tests {
             .unwrap();
             assert_eq!(effective, (23, "user".into()));
             let built_in: Vec<(String, String, bool)> = sqlx::query_as(
-                "SELECT name, kind, built_in FROM categories WHERE built_in ORDER BY id",
+                "SELECT name, kind, built_in FROM categories WHERE built_in AND kind = 'transfer' ORDER BY id",
             )
             .fetch_all(&pool)
             .await

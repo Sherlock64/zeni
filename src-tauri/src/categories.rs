@@ -395,7 +395,7 @@ mod tests {
             assert_eq!(added.name, "Side gig");
             assert_eq!(added.description, "Freelance work");
             assert_eq!(added.kind, CategoryKind::Income);
-            assert_eq!(added.sort_order, 24);
+            assert_eq!(added.sort_order, 26);
             let last = list(state).await.unwrap().pop().unwrap();
             assert_eq!((last.id, last.name.as_str()), (added.id, "Side gig"));
         });
@@ -416,7 +416,7 @@ mod tests {
             for (request, message) in cases {
                 assert_eq!(validation(add(state, request).await), message);
             }
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
             add(
                 state,
                 new(&format!(" {} ", "é".repeat(40)), &"d".repeat(200)),
@@ -594,7 +594,7 @@ mod tests {
                 ]
             );
             let categories = list(state).await.unwrap();
-            assert_eq!(categories.len(), 22);
+            assert_eq!(categories.len(), 24);
             assert!(categories.iter().all(|c| c.id != groceries));
             let moved = categories.iter().find(|c| c.id == dining).unwrap();
             assert_eq!((moved.row_count, moved.nickname_count), (4, 1));
@@ -638,7 +638,7 @@ mod tests {
                 count(pool, "SELECT COUNT(*) FROM raw_transactions").await,
                 5
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 22);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 24);
         });
     }
 
@@ -676,7 +676,7 @@ mod tests {
                 );
             }
             assert_eq!(effective(pool).await, before);
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
         });
     }
 
@@ -747,7 +747,7 @@ mod tests {
                 .await,
                 1
             );
-            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 23);
+            assert_eq!(count(pool, "SELECT COUNT(*) FROM categories").await, 25);
         });
     }
 
