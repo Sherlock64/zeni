@@ -361,12 +361,28 @@ pub async fn totals(
         LedgerGroup::Category => Ok(sqlx::query_as!(
             LedgerTotal,
             r#"SELECT c.id AS "category_id?: i64", c.name AS "name?: String",
-                 c.kind AS "kind?: CategoryKind", COUNT(*) AS "count!: u32",
-                 SUM(r.amount_cents) AS "total!: Cents"
+                 c.kind AS "kind?: CategoryKind", COUNT(DISTINCT r.id) AS "count!: u32",
+                 SUM(x.amount_cents) AS "total!: Cents"
                FROM raw_transactions r
                JOIN accounts a ON a.id = r.account_id
                JOIN effective_categories e ON e.raw_transaction_id = r.id
-               LEFT JOIN categories c ON c.id = e.category_id
+               JOIN (
+                 SELECT r2.id AS rid, r2.amount_cents AS amount_cents, e2.category_id AS category_id
+                 FROM raw_transactions r2
+                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+                 WHERE NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r2.id)
+                 UNION ALL
+                 SELECT l.raw_transaction_id, l.amount_cents * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), l.category_id
+                 FROM transaction_lines l JOIN raw_transactions r2 ON r2.id = l.raw_transaction_id
+                 UNION ALL
+                 SELECT r2.id, r2.amount_cents - SUM(l.amount_cents) * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), e2.category_id
+                 FROM raw_transactions r2
+                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+                 JOIN transaction_lines l ON l.raw_transaction_id = r2.id
+                 GROUP BY r2.id
+                 HAVING abs(r2.amount_cents) <> SUM(l.amount_cents)
+               ) x ON x.rid = r.id
+               LEFT JOIN categories c ON c.id = x.category_id
                WHERE (?1 IS NULL OR r.account_id = ?1)
                  AND (?2 IS NULL OR r.posted_date >= ?2)
                  AND (?3 IS NULL OR r.posted_date <= ?3)

@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"category_id?: i64\", c.name AS \"name?: String\",\n                 c.kind AS \"kind?: CategoryKind\", COUNT(DISTINCT r.id) AS \"count!: u32\",\n                 SUM(x.amount_cents) AS \"total!: Cents\"\n               FROM raw_transactions r\n               JOIN accounts a ON a.id = r.account_id\n               JOIN effective_categories e ON e.raw_transaction_id = r.id\n               JOIN (\n                 SELECT r2.id AS rid, r2.amount_cents AS amount_cents, e2.category_id AS category_id\n                 FROM raw_transactions r2\n                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id\n                 WHERE NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r2.id)\n                 UNION ALL\n                 SELECT l.raw_transaction_id, l.amount_cents * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), l.category_id\n                 FROM transaction_lines l JOIN raw_transactions r2 ON r2.id = l.raw_transaction_id\n                 UNION ALL\n                 SELECT r2.id, r2.amount_cents - SUM(l.amount_cents) * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), e2.category_id\n                 FROM raw_transactions r2\n                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id\n                 JOIN transaction_lines l ON l.raw_transaction_id = r2.id\n                 GROUP BY r2.id\n                 HAVING abs(r2.amount_cents) <> SUM(l.amount_cents)\n               ) x ON x.rid = r.id\n               LEFT JOIN categories c ON c.id = x.category_id\n               WHERE (?1 IS NULL OR r.account_id = ?1)\n                 AND (?2 IS NULL OR r.posted_date >= ?2)\n                 AND (?3 IS NULL OR r.posted_date <= ?3)\n                 AND (?4 IS NULL OR e.category_id = ?4\n                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))\n                 AND (NOT ?5 OR e.category_id IS NULL\n                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))\n                 AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))\n                 AND (?7 IS NULL OR e.reviewed = ?7)\n                 AND (?8 IS NULL OR r.import_id = ?8)\n                 AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\\' OR r.raw_description LIKE ?9 ESCAPE '\\'\n                      OR r.memo LIKE ?9 ESCAPE '\\' OR e.note LIKE ?9 ESCAPE '\\'\n                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\\'))\n                 AND (?10 IS NULL OR a.kind = ?10)\n                 AND (?11 IS NULL OR a.owner = ?11)\n                 AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))\n                 AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)\n                 AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\\' OR r.raw_description LIKE ?14 ESCAPE '\\')\n               GROUP BY c.id\n               ORDER BY c.sort_order",
+  "describe": {
+    "columns": [
+      {
+        "name": "category_id?: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name?: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "kind?: CategoryKind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "count!: u32",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "total!: Cents",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a5319bae29ce15e9800ddc2519dd9c591ca4e5bfcdb902a1d7e7fb22d87e9390"
+}
