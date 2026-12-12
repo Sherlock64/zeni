@@ -8,6 +8,7 @@ import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
 import { TransfersCard } from "@/components/transfers-card";
 import { OllamaCard } from "@/components/ollama-card";
+import { InfoHint } from "@/components/info-hint";
 import { Page } from "@/components/page";
 import { RecoveryCodes } from "@/components/recovery-codes";
 import { TextField } from "@/components/text-field";
@@ -189,14 +190,10 @@ function NicknamesCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          <h2 ref={heading} id="setting-nicknames" tabIndex={-1}>
-            Nicknames
-          </h2>
-        </CardTitle>
-        <CardDescription>
-          A nickname is flagged as stale when it hasn't matched for this many days before your newest transaction.
-        </CardDescription>
+        <CardTitle className="flex items-center gap-2">
+<h2 ref={heading} id="setting-nicknames" tabIndex={-1}>Nicknames</h2>
+<InfoHint label="Nicknames" id="nicknames-explainer">A nickname is flagged as stale when it hasn't matched for this many days before your newest transaction.</InfoHint>
+</CardTitle>
       </CardHeader>
       <CardContent>
         <p role="status" className="sr-only">
