@@ -485,3 +485,253 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use crate::testkit::{TestDb, run};
+    use crate::types::{
+        Cents, LineInput, SaveTransactionLinesRequest, SetTransactionCategoryRequest,
+        SortDirection, Transaction, TransactionSort,
+    };
+    use crate::{lines, overlay};
+
+    struct Fixture(TestDb);
+
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
+        }
+    }
+
+    fn query() -> TransactionQuery {
+        TransactionQuery {
+            from: None,
+            to: None,
+            search: None,
+            sort: TransactionSort::Date,
+            direction: SortDirection::Asc,
+            page: 0,
+            page_size: 200,
+            category_id: None,
+            uncategorized: None,
+            account_id: None,
+            account_kind: None,
+            owner: None,
+            flow: None,
+            amount: None,
+            description: None,
+        }
+    }
+
+    impl Fixture {
+        fn row_of(&self, cents: i64) -> i64 {
+            self.row().amount(Cents::new(cents)).insert()
+        }
+        fn categorize(&self, id: i64, category: &str) {
+            run(overlay::set_category(
+                &self.state,
+                SetTransactionCategoryRequest {
+                    transaction_id: id,
+                    category_id: Some(self.category_id(category)),
+                    note: None,
+                },
+            ))
+            .unwrap();
+        }
+        fn split(&self, id: i64, parts: &[(&str, &str, Option<&str>)]) {
+            let lines = parts
+                .iter()
+                .map(|&(name, amount, category)| LineInput {
+                    name: name.into(),
+                    amount: amount.into(),
+                    category_id: category.map(|c| self.category_id(c)),
+                })
+                .collect();
+            run(lines::save(
+                &self.state,
+                SaveTransactionLinesRequest {
+                    transaction_id: id,
+                    lines,
+                },
+            ))
+            .unwrap();
+        }
+        fn page(&self, change: impl FnOnce(&mut TransactionQuery)) -> (Vec<Transaction>, u32) {
+            let mut q = query();
+            change(&mut q);
+            let page = run(list(&self.state, q)).unwrap();
+            (page.rows, page.total)
+        }
+        fn ids(&self, change: impl FnOnce(&mut TransactionQuery)) -> Vec<i64> {
+            let (rows, total) = self.page(change);
+            assert_eq!(total as usize, rows.len(), "count disagrees with rows");
+            rows.iter().map(|row| row.id).collect()
+        }
+    }
+
+    fn fixture(name: &str) -> Fixture {
+        Fixture(TestDb::new(name))
+    }
+
+    #[test]
+    fn a_split_row_reports_line_count_and_signed_discrepancy_short_and_over() {
+        let f = fixture("tx-lines-discrepancy");
+        let short = f.row_of(-10_000);
+        let over = f.row_of(-1000);
+        let plain = f.row_of(-500);
+        let income = f.row_of(5000);
+        f.split(short, &[("Milk", "6.48", None)]);
+        f.split(over, &[("Big", "25.00", None)]);
+        f.split(income, &[("Base", "30.00", None), ("Extra", "0.00", None)]);
+
+        let (rows, _) = f.page(|_| {});
+        let shown = |id: i64| {
+            let row = rows.iter().find(|row| row.id == id).unwrap();
+            (
+                row.line_count,
+                row.discrepancy_cents.get(),
+                row.amount_cents.get(),
+            )
+        };
+        assert_eq!(shown(short), (1, 9352, -10_000));
+        assert_eq!(shown(over), (1, -1500, -1000));
+        assert_eq!(shown(plain), (0, 0, -500));
+        assert_eq!(shown(income), (2, 2000, 5000));
+    }
+
+    #[test]
+    fn discrepancy_follows_the_transactions_category() {
+        let f = fixture("tx-lines-follows");
+        let id = f.row_of(-1000);
+        f.categorize(id, "Groceries");
+        f.split(id, &[("Soap", "3.00", Some("Shopping"))]);
+        let groceries = f.category_id("Groceries");
+        let dining = f.category_id("Dining out");
+        let shopping = f.category_id("Shopping");
+
+        let (rows, _) = f.page(|q| q.category_id = Some(groceries));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].category_id, rows[0].discrepancy_cents.get()),
+            (Some(groceries), 700)
+        );
+
+        f.categorize(id, "Dining out");
+        assert_eq!(
+            f.ids(|q| q.category_id = Some(groceries)),
+            Vec::<i64>::new()
+        );
+        let (rows, _) = f.page(|q| q.category_id = Some(dining));
+        assert_eq!(
+            (rows[0].category_id, rows[0].discrepancy_cents.get()),
+            (Some(dining), 700)
+        );
+        assert_eq!(f.ids(|q| q.category_id = Some(shopping)), [id]);
+    }
+
+    #[test]
+    fn category_filter_matches_row_category_or_any_line_category() {
+        let f = fixture("tx-lines-category");
+        let plain = f.row_of(-100);
+        let by_line = f.row_of(-200);
+        let other = f.row_of(-300);
+        let neither = f.row_of(-400);
+        f.categorize(plain, "Groceries");
+        f.categorize(by_line, "Shopping");
+        f.categorize(other, "Shopping");
+        f.split(
+            by_line,
+            &[
+                ("A", "1.00", Some("Dining out")),
+                ("B", "1.00", Some("Groceries")),
+            ],
+        );
+        f.split(other, &[("C", "1.00", Some("Dining out"))]);
+        let groceries = f.category_id("Groceries");
+
+        assert_eq!(f.ids(|q| q.category_id = Some(groceries)), [plain, by_line]);
+        let dining = f.category_id("Dining out");
+        assert_eq!(f.ids(|q| q.category_id = Some(dining)), [by_line, other]);
+        let shopping = f.category_id("Shopping");
+        assert_eq!(f.ids(|q| q.category_id = Some(shopping)), [by_line, other]);
+        let _ = neither;
+    }
+
+    #[test]
+    fn uncategorized_matches_an_uncategorized_row_or_line() {
+        let f = fixture("tx-lines-uncategorized");
+        let plain = f.row_of(-100);
+        let line_missing = f.row_of(-200);
+        let all_set = f.row_of(-300);
+        let row_missing = f.row_of(-400);
+        let categorized = f.row_of(-500);
+        f.categorize(line_missing, "Shopping");
+        f.categorize(all_set, "Shopping");
+        f.categorize(categorized, "Groceries");
+        f.split(
+            line_missing,
+            &[("A", "1.00", Some("Groceries")), ("B", "1.00", None)],
+        );
+        f.split(all_set, &[("A", "1.00", Some("Groceries"))]);
+        f.split(row_missing, &[("A", "1.00", Some("Groceries"))]);
+
+        assert_eq!(
+            f.ids(|q| q.uncategorized = Some(true)),
+            [plain, line_missing, row_missing]
+        );
+    }
+
+    #[test]
+    fn search_matches_line_names_and_treats_like_wildcards_literally() {
+        let f = fixture("tx-lines-search");
+        let juice = f.row_of(-100);
+        let plain_juice = f.row_of(-200);
+        let gin = f.row_of(-300);
+        let under = f.row_of(-400);
+        let letter = f.row_of(-500);
+        f.split(juice, &[("Organic 100% juice", "1.00", None)]);
+        f.split(plain_juice, &[("Organic 1000 juice", "1.00", None)]);
+        f.split(gin, &[("gin", "1.00", None)]);
+        f.split(under, &[("a_b", "1.00", None)]);
+        f.split(letter, &[("axb", "1.00", None)]);
+
+        assert_eq!(
+            f.ids(|q| q.search = Some("ORGANIC".into())),
+            [juice, plain_juice]
+        );
+        assert_eq!(f.ids(|q| q.search = Some("100%".into())), [juice]);
+        assert_eq!(f.ids(|q| q.search = Some("g_n".into())), Vec::<i64>::new());
+        assert_eq!(f.ids(|q| q.search = Some("a_b".into())), [under]);
+        assert_eq!(f.ids(|q| q.search = Some("zzz".into())), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn count_equals_rows_under_line_filters() {
+        let f = fixture("tx-lines-count");
+        let many = f.row_of(-1000);
+        let other = f.row_of(-2000);
+        f.categorize(many, "Shopping");
+        f.split(
+            many,
+            &[
+                ("Milk", "1.00", Some("Groceries")),
+                ("Milk", "2.00", Some("Groceries")),
+                ("Milk", "3.00", None),
+            ],
+        );
+        f.split(other, &[("Milk", "1.00", Some("Groceries"))]);
+        let groceries = f.category_id("Groceries");
+
+        assert_eq!(f.ids(|q| q.category_id = Some(groceries)), [many, other]);
+        assert_eq!(f.ids(|q| q.uncategorized = Some(true)), [many, other]);
+        assert_eq!(f.ids(|q| q.search = Some("milk".into())), [many, other]);
+        let (rows, total) = f.page(|q| {
+            q.search = Some("milk".into());
+            q.page_size = 1;
+        });
+        assert_eq!((rows.len(), total), (1, 2));
+        assert_eq!(rows[0].amount_cents.get(), -1000);
+    }
+}

@@ -782,3 +782,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use crate::lines;
+    use crate::testkit::{TestDb, run};
+    use crate::types::{Cents, LineInput, SaveTransactionLinesRequest};
+
+    #[test]
+    fn deleting_an_account_removes_its_lines() {
+        let db = TestDb::new("accounts-delete-lines");
+        db.account("Savings");
+        let kept = db.row().amount(Cents::new(-1000)).insert();
+        let gone = db.row().account(2).amount(Cents::new(-2000)).insert();
+        for id in [kept, gone] {
+            let line = LineInput {
+                name: "Part".into(),
+                amount: "1.00".into(),
+                category_id: None,
+            };
+            run(lines::save(
+                &db.state,
+                SaveTransactionLinesRequest {
+                    transaction_id: id,
+                    lines: vec![line],
+                },
+            ))
+            .unwrap();
+        }
+
+        run(delete(&db.state, DeleteAccountRequest { account_id: 2 })).unwrap();
+
+        let left: Vec<i64> = run(sqlx::query_scalar(
+            "SELECT raw_transaction_id FROM transaction_lines",
+        )
+        .fetch_all(&db.pool()))
+        .unwrap();
+        assert_eq!(left, [kept]);
+    }
+}

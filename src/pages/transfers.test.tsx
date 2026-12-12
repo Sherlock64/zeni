@@ -274,6 +274,8 @@ const row = (id: number, amountCents: number, extra: Partial<Transaction> = {}):
   reviewed: false,
   note: null,
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
   ...extra,
 });
 const seedRows = (...rows: Transaction[]) => {

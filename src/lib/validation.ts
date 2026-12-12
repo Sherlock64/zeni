@@ -29,3 +29,7 @@ export const routingNumberError = (value: string) =>
   routingNumberValid(value) ? undefined : "Enter a valid 9-digit routing number.";
 
 export const ownerError = (value: string) => (value.trim() ? textError(value, "the account owner") : undefined);
+
+export const lineAmountError = (_value: string): string | undefined => {
+  throw new Error("not implemented");
+};

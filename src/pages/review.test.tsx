@@ -37,6 +37,8 @@ const row = (id: number, description: string, categoryId: number, extra: Partial
   reviewed: false,
   note: null,
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
   ...extra,
 });
 const greenleaf = row(99, "GREENLEAF MARKET #42", 4, { note: "Weekly shop" });

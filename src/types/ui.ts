@@ -335,3 +335,5 @@ export type TransferActionsProps = {
   busy: boolean;
   onAction: (verb: TransferVerb) => void;
 };
+
+export type TransactionLinesProps = { row: Transaction };

@@ -37,6 +37,8 @@ const row: Transaction = {
   reviewed: false,
   note: null,
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
 };
 const coffee: Nickname = {
   id: 3,

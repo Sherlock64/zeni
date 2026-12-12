@@ -15,6 +15,7 @@ mod imports;
 mod jobs;
 mod keyring;
 mod ledger;
+mod lines;
 mod money;
 mod nicknames;
 mod ofx;

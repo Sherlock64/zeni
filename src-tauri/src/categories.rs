@@ -959,3 +959,116 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use crate::lines;
+    use crate::testkit::{TestDb, run};
+    use crate::types::{
+        Cents, LineInput, ListTransactionLinesRequest, SaveTransactionLinesRequest,
+    };
+
+    struct Fixture {
+        db: TestDb,
+        row: i64,
+        groceries: i64,
+        shopping: i64,
+        dining: i64,
+    }
+
+    fn fixture(name: &str, row_category: Option<&str>) -> Fixture {
+        let db = TestDb::new(name);
+        let row = db.row().amount(Cents::new(-1000)).insert();
+        let (groceries, shopping, dining) = (
+            db.category_id("Groceries"),
+            db.category_id("Shopping"),
+            db.category_id("Dining out"),
+        );
+        if let Some(category) = row_category {
+            run(sqlx::query(
+                "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) VALUES (?, ?)",
+            )
+            .bind(row)
+            .bind(db.category_id(category))
+            .execute(&db.pool()))
+            .unwrap();
+        }
+        let part = |name: &str, category_id| LineInput {
+            name: name.into(),
+            amount: "1.00".into(),
+            category_id: Some(category_id),
+        };
+        run(lines::save(
+            &db.state,
+            SaveTransactionLinesRequest {
+                transaction_id: row,
+                lines: vec![part("A", groceries), part("B", shopping)],
+            },
+        ))
+        .unwrap();
+        Fixture {
+            db,
+            row,
+            groceries,
+            shopping,
+            dining,
+        }
+    }
+
+    impl Fixture {
+        fn delete(&self, replacement_id: Option<i64>) {
+            run(delete(
+                &self.db.state,
+                DeleteCategoryRequest {
+                    id: self.groceries,
+                    replacement_id,
+                },
+            ))
+            .unwrap();
+        }
+        fn line_categories(&self) -> Vec<Option<i64>> {
+            run(lines::list(
+                &self.db.state,
+                ListTransactionLinesRequest {
+                    transaction_id: self.row,
+                },
+            ))
+            .unwrap()
+            .into_iter()
+            .map(|line| line.category_id)
+            .collect()
+        }
+        fn row_category(&self) -> Option<i64> {
+            run(sqlx::query_scalar(
+                "SELECT category_id FROM effective_categories WHERE raw_transaction_id = ?",
+            )
+            .bind(self.row)
+            .fetch_one(&self.db.pool()))
+            .unwrap()
+        }
+    }
+
+    #[test]
+    fn deleting_a_category_without_replacement_leaves_its_lines_uncategorized() {
+        let f = fixture("categories-lines-none", None);
+        f.delete(None);
+        assert_eq!(f.line_categories(), [None, Some(f.shopping)]);
+    }
+
+    #[test]
+    fn deleting_a_category_with_replacement_moves_its_lines() {
+        let f = fixture("categories-lines-move", None);
+        f.delete(Some(f.dining));
+        assert_eq!(f.line_categories(), [Some(f.dining), Some(f.shopping)]);
+    }
+
+    #[test]
+    fn deleting_a_category_moves_line_and_row_together() {
+        let f = fixture("categories-lines-both", Some("Groceries"));
+        assert_eq!(f.row_category(), Some(f.groceries));
+        f.delete(Some(f.dining));
+        assert_eq!(f.row_category(), Some(f.dining));
+        assert_eq!(f.line_categories(), [Some(f.dining), Some(f.shopping)]);
+    }
+}

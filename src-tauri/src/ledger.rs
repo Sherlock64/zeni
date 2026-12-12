@@ -193,6 +193,8 @@ pub async fn rows(
                 reviewed: row.reviewed,
                 note: row.note,
                 linked_account: row.linked_account,
+                line_count: 0,
+                discrepancy_cents: Cents::new(0),
             },
             bank_category: row.bank_category,
         })

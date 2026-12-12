@@ -21,6 +21,8 @@ const row: Transaction = {
   reviewed: false,
   note: null,
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
 };
 
 beforeEach(() => backend.set("list_transactions", { rows: [row], total: 1 }));

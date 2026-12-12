@@ -210,3 +210,211 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use crate::testkit::{TestDb, proptest_config, run};
+    use crate::types::{LineInput, NewCategory, SaveTransactionLinesRequest};
+    use crate::{categories, lines};
+    use proptest::prelude::*;
+
+    fn split(db: &TestDb, id: i64, parts: &[(&str, &str, Option<i64>)]) {
+        let lines = parts
+            .iter()
+            .map(|&(name, amount, category_id)| LineInput {
+                name: name.into(),
+                amount: amount.into(),
+                category_id,
+            })
+            .collect();
+        run(lines::save(
+            &db.state,
+            SaveTransactionLinesRequest {
+                transaction_id: id,
+                lines,
+            },
+        ))
+        .unwrap();
+    }
+
+    fn categorize(db: &TestDb, id: i64, category_id: i64) {
+        run(sqlx::query(
+            "INSERT INTO transaction_categories (raw_transaction_id, user_category_id) VALUES (?, ?)",
+        )
+        .bind(id)
+        .bind(category_id)
+        .execute(&db.pool()))
+        .unwrap();
+    }
+
+    fn october(db: &TestDb) -> SpendingSummary {
+        let query = SpendingQuery {
+            from: "2026-10-01".into(),
+            to: "2026-10-31".into(),
+        };
+        run(summary(&db.state, query)).unwrap()
+    }
+
+    fn values(summary: &SpendingSummary, name: &str) -> (CategoryKind, u32, i64, i64) {
+        let found = summary
+            .categories
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("{name} missing from {summary:?}"));
+        (
+            found.kind,
+            found.count,
+            found.spending_cents.get(),
+            found.income_cents.get(),
+        )
+    }
+
+    fn spend(db: &TestDb, cents: i64, category: &str) -> i64 {
+        let id = db
+            .row()
+            .date("2026-10-10")
+            .amount(Cents::new(cents))
+            .insert();
+        categorize(db, id, db.category_id(category));
+        id
+    }
+
+    #[test]
+    fn spending_counts_lines_in_their_categories_plus_discrepancy() {
+        let db = TestDb::new("spend-lines");
+        spend(&db, -5000, "Groceries");
+        let id = spend(&db, -10_000, "Groceries");
+        let (groceries, shopping) = (db.category_id("Groceries"), db.category_id("Shopping"));
+        split(
+            &db,
+            id,
+            &[
+                ("Soap", "30.00", Some(shopping)),
+                ("Milk", "20.00", Some(groceries)),
+            ],
+        );
+
+        let summary = october(&db);
+        assert_eq!(
+            values(&summary, "Groceries"),
+            (CategoryKind::Spending, 2, 7000 + 5000, 0)
+        );
+        assert_eq!(
+            values(&summary, "Shopping"),
+            (CategoryKind::Spending, 1, 3000, 0)
+        );
+        assert_eq!(summary.uncategorized_count, 0);
+    }
+
+    #[test]
+    fn a_line_without_a_category_counts_as_uncategorized() {
+        let db = TestDb::new("spend-lines-uncategorized");
+        let id = spend(&db, -10_000, "Groceries");
+        split(&db, id, &[("Mystery", "40.00", None)]);
+
+        let summary = october(&db);
+        assert_eq!(
+            values(&summary, "Groceries"),
+            (CategoryKind::Spending, 1, 6000, 0)
+        );
+        assert_eq!(
+            (summary.uncategorized_count, summary.uncategorized_cents),
+            (1, Cents::new(-4000))
+        );
+    }
+
+    #[test]
+    fn an_unsplit_row_counts_as_before() {
+        let db = TestDb::new("spend-unsplit");
+        spend(&db, -5000, "Groceries");
+        let paycheck = spend(&db, 300_000, "Paycheck");
+        let id = spend(&db, -7000, "Shopping");
+        let before = format!("{:?}", october(&db));
+
+        split(&db, id, &[("Part", "10.00", None)]);
+        assert_ne!(format!("{:?}", october(&db)), before);
+        split(&db, id, &[]);
+        assert_eq!(format!("{:?}", october(&db)), before);
+
+        let summary = october(&db);
+        assert_eq!(
+            values(&summary, "Groceries"),
+            (CategoryKind::Spending, 1, 5000, 0)
+        );
+        assert_eq!(
+            values(&summary, "Paycheck"),
+            (CategoryKind::Income, 1, 0, 300_000)
+        );
+        let _ = paycheck;
+    }
+
+    #[test]
+    fn a_discount_line_reduces_spending_in_its_category() {
+        let db = TestDb::new("spend-discount");
+        let id = spend(&db, -10_000, "Groceries");
+        let discount = run(categories::add(
+            &db.state,
+            NewCategory {
+                name: "Discount".into(),
+                description: String::new(),
+                kind: CategoryKind::Spending,
+            },
+        ))
+        .unwrap()
+        .id;
+        let groceries = db.category_id("Groceries");
+        split(
+            &db,
+            id,
+            &[
+                ("Food", "110.00", Some(groceries)),
+                ("Coupon", "-10.00", Some(discount)),
+            ],
+        );
+
+        let summary = october(&db);
+        assert_eq!(
+            values(&summary, "Groceries"),
+            (CategoryKind::Spending, 1, 11_000, 0)
+        );
+        assert_eq!(
+            values(&summary, "Discount"),
+            (CategoryKind::Spending, 1, -1000, 0)
+        );
+    }
+
+    proptest! {
+        #![proptest_config(proptest_config(24))]
+
+        #[test]
+        fn split_rows_always_total_their_bank_amount(
+            bank in prop_oneof![-1_000_000i64..=-1, 1i64..=1_000_000],
+            row_category in 0usize..3,
+            parts in prop::collection::vec((-2_000_000i64..=2_000_000, 0usize..3), 1..6),
+        ) {
+            let db = TestDb::new("spend-property");
+            let choices = [
+                None,
+                Some(db.category_id("Groceries")),
+                Some(db.category_id("Paycheck")),
+            ];
+            let id = db.row().date("2026-10-10").amount(Cents::new(bank)).insert();
+            if let Some(category) = choices[row_category] {
+                categorize(&db, id, category);
+            }
+            let texts: Vec<String> = parts.iter().map(|(cents, _)| Cents::new(*cents).to_string()).collect();
+            let inputs: Vec<(&str, &str, Option<i64>)> = texts
+                .iter()
+                .zip(&parts)
+                .map(|(text, (_, choice))| ("Part", text.as_str(), choices[*choice]))
+                .collect();
+            split(&db, id, &inputs);
+
+            let summary = october(&db);
+            let total: i64 = summary.categories.iter().map(|c| c.income_cents.get() - c.spending_cents.get()).sum::<i64>()
+                + summary.uncategorized_cents.get();
+            prop_assert_eq!(total, bank);
+        }
+    }
+}
