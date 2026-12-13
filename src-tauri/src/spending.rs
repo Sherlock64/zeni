@@ -214,9 +214,9 @@ mod tests {
 #[cfg(test)]
 mod line_tests {
     use super::*;
+    use crate::lines;
     use crate::testkit::{TestDb, proptest_config, run};
-    use crate::types::{LineInput, NewCategory, SaveTransactionLinesRequest};
-    use crate::{categories, lines};
+    use crate::types::{LineInput, SaveTransactionLinesRequest};
     use proptest::prelude::*;
 
     fn split(db: &TestDb, id: i64, parts: &[(&str, &str, Option<i64>)]) {
@@ -353,16 +353,7 @@ mod line_tests {
     fn a_discount_line_reduces_spending_in_its_category() {
         let db = TestDb::new("spend-discount");
         let id = spend(&db, -10_000, "Groceries");
-        let discount = run(categories::add(
-            &db.state,
-            NewCategory {
-                name: "Discount".into(),
-                description: String::new(),
-                kind: CategoryKind::Spending,
-            },
-        ))
-        .unwrap()
-        .id;
+        let discount = db.category_id("Discount");
         let groceries = db.category_id("Groceries");
         split(
             &db,

@@ -104,10 +104,10 @@ mod tests {
     use super::*;
     use crate::testkit::{TestDb, missing_db, proptest_config, run};
     use crate::types::{
-        CategoryKind, Cents, LedgerFilter, LedgerOrder, LineInput, LinkStatus, NewCategory,
-        SetTransactionCategoryRequest, Transaction, TransferPair,
+        Cents, LedgerFilter, LedgerOrder, LineInput, LinkStatus, SetTransactionCategoryRequest,
+        Transaction, TransferPair,
     };
-    use crate::{categories, ledger, overlay, transfers};
+    use crate::{ledger, overlay, transfers};
     use proptest::prelude::*;
 
     struct Fixture(TestDb);
@@ -306,16 +306,7 @@ mod tests {
     fn a_line_cannot_use_account_transfer_but_can_use_discount_tip_and_sales_tax() {
         let f = fixture("lines-categories");
         let id = f.purchase(-1000);
-        let discount = run(categories::add(
-            &f.state,
-            NewCategory {
-                name: "Discount".into(),
-                description: String::new(),
-                kind: CategoryKind::Spending,
-            },
-        ))
-        .unwrap()
-        .id;
+        let discount = f.category_id("Discount");
         let (tip, tax) = (f.category_id("Tip"), f.category_id("Sales tax"));
         f.save(
             id,
