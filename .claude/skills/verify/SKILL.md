@@ -17,3 +17,5 @@ Judge the branch against the issue, never against what `implement` says it did.
 4. Keep the low findings for `pr`; don't fix them. The security agent's nits stay in this session.
 
 Nothing high or medium: next is `docs`.
+
+`door:docs` ticket: skip the `verifier`; `reviewer` and `security` both run on the diff (security asks only whether publishing it exposes a weakness, a secret or private data), and any finding goes to `docs` (the doc-writer) instead of `test`. Nothing high or medium: next is `pr`.

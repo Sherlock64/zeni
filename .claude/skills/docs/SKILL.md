@@ -14,4 +14,4 @@ Docs never block on quality: the user reviews them whenever they like, even afte
    - No → commit as `Docs for #<n>`, push, done.
    - Yes → resume the same `doc-writer` with the finding, to fix forward; check again. The finding stays in this session.
 
-Next: `pr`, or `land` if a PR is already open.
+Next: `pr`, or `land` if a PR is already open. A `door:docs` ticket goes to `verify` first (its docs are the whole change), and `docs` handles its findings.

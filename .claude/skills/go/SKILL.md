@@ -29,10 +29,12 @@ The issue's step label says where the ticket stands. Run the first row that matc
 | `state:testing` | `test`: for the plan while `Tests` is unticked, else for the first unticked finding; none left → `verify` (a security finding is never listed, so verify finds it again) |
 | `state:implementing` | `implement`: the whole plan while no implementer commit exists, else the first unticked finding; none left → `verify` |
 | `state:verifying` | `verify` |
-| `state:documenting` | `docs` |
+| `state:documenting` | `docs`; for a `door:docs` ticket, `verify` once the docs are committed (see below) |
 | `state:landing` | `pr` if no PR is open, else `land` |
 
 Set a skill's step label before you run it, whether the table picked it or the skill before named it. Each skill ends by naming the next one, and only after its work is pushed, so a fresh session that runs the table picks up where the last one stopped.
+
+**`door:docs` tickets** skip `test` and `implement`: `plan` (no Tests), then `docs` (the doc-writer makes all of the ticket's changes), then `verify` (reviewer and security on the result, no real-app verifier; a finding goes back to `docs`, not `test`), then `pr`. Set `state:documenting` after `plan` and `state:verifying` after `docs`.
 
 **Resuming after `state:needs-human`:** the user answers in this session, or handles it and types `/go <n>` again. Either clears the stop: remove `state:needs-human` and run the table again. The step label was never removed.
 
