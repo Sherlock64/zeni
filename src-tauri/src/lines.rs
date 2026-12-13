@@ -303,6 +303,55 @@ mod tests {
     }
 
     #[test]
+    fn line_amounts_have_a_size_limit_on_both_sides() {
+        let f = fixture("lines-size-limit");
+        let id = f.purchase(-500);
+        let groceries = f.category_id("Groceries");
+        for sign in ["", "-"] {
+            let ok = format!("{sign}10000000000000.00");
+            let over = format!("{sign}10000000000000.01");
+            f.save(id, vec![input("Edge", &ok, None)]).unwrap();
+            let before = f.lines(id);
+            let message = validation(f.save(
+                id,
+                vec![input("A", "1.00", None), input("Big", &over, None)],
+            ));
+            assert!(message.starts_with("Line 2:"), "{message}");
+            assert_eq!(f.lines(id), before);
+        }
+        let full: Vec<LineInput> = (0..200)
+            .map(|i| {
+                input(
+                    "Max",
+                    if i % 2 == 0 {
+                        "10000000000000.00"
+                    } else {
+                        "-10000000000000.00"
+                    },
+                    Some(groceries),
+                )
+            })
+            .collect();
+        f.save(id, full).unwrap();
+        let all: Vec<LineInput> = (0..200)
+            .map(|_| input("Max", "10000000000000.00", Some(groceries)))
+            .collect();
+        f.save(id, all).unwrap();
+        assert_eq!(f.shown(id).id, id);
+        let pool = f.pool();
+        run(async {
+            let mut conn = pool.acquire().await?;
+            ledger::totals(
+                &mut conn,
+                &LedgerFilter::default(),
+                crate::types::LedgerGroup::Category,
+            )
+            .await
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn a_line_cannot_use_account_transfer_but_can_use_discount_tip_and_sales_tax() {
         let f = fixture("lines-categories");
         let id = f.purchase(-1000);
