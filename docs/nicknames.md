@@ -1,6 +1,6 @@
 # Nicknames
 
-A nickname is a short name you give to a transaction, such as "Coffee" for "STARBUCKS #1234 SEATTLE WA". Zeni shows the nickname in the Transactions list in place of the bank's text. Your imported data never changes; remove a nickname and the bank's text shows again.
+A nickname is a short name you give to a transaction, such as "Coffee" for "STARBUCKS #1234 SEATTLE WA". Zeni shows the nickname in the Transactions list in place of the bank's text. Your imported data never changes. If you remove a nickname, the bank's text shows again.
 
 A nickname has one or more rules. A rule says which transactions get the nickname.
 
@@ -25,7 +25,7 @@ A rule has three parts.
 - **Match**
   - **Exact**: the whole text equals the pattern, ignoring case and spaces at the ends.
   - **Contains**: the text includes the pattern anywhere, ignoring case.
-  - **Regex**: the text matches a regular expression, ignoring case. Start the pattern with `(?-i)` to match case. Zeni shows the error, with its position, when the expression is not valid.
+  - **Regex**: the text matches a regular expression, ignoring case. Start the pattern with `(?-i)` to match case. If the expression is not valid, Zeni shows the error with its position.
 - **Field**: **Description** or **Memo**. A transaction with no memo never matches a memo rule.
 - **Pattern**: 1 to 500 characters.
 
@@ -50,7 +50,7 @@ Open **Nicknames** in the sidebar. For each nickname the table shows its rules, 
 - **Add nickname**, rename a nickname, add, edit or delete a rule.
 - **Delete nickname**: deletes its rules. Its transactions show their bank text again.
 
-A nickname always keeps at least one rule; delete the nickname instead.
+A nickname always keeps at least one rule. To remove the last rule, delete the nickname.
 
 Zeni updates the list at once after every change. It also applies your rules to new transactions when you import a file. Reverting an import removes its transactions from the counts.
 

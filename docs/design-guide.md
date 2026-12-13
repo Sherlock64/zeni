@@ -3,7 +3,9 @@
 How Zeni should look and behave on screen. The verifier and reviewer check a change against the items that apply to it.
 
 ## Window and text size
-- Works at every window size from 1200x720 up to 1920x1080: nothing clipped, no sideways scrolling of the page.
+- Works at every window size from 1200x720 up to 1920x1080.
+  - Nothing is clipped.
+  - The page never scrolls sideways.
 - Works at every text size (90% to 150%), including 150% at the smallest window.
 - Pages sit in `Page`, which centres content and caps its width.
 - Below the `lg` width, wide tables switch to a stacked list (see Transactions).
@@ -27,7 +29,8 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 ## Controls and focus
 - Every input has a visible label (`TextField`).
 - A hint you need to fill a field stays inline. An explanation of what something does or why goes in the info icon (`InfoHint`).
-- Everything works from the keyboard; focus is always visible.
+- Everything works from the keyboard.
+- Focus is always visible.
 - A dialog returns focus to what opened it.
 - Deleting or anything that can't be undone asks first, in an `AlertDialog`.
 - Decorative icons come from `lucide-react` and are hidden from screen readers.

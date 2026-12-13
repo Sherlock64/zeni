@@ -1,10 +1,10 @@
 # Transactions
 
-**Transactions** lists every payment in and out of your accounts, newest first. Each row shows its date, description, account, category and amount, and the balance when the bank gave one. Your imported data never changes; filters and sorting only change what you see.
+**Transactions** lists every payment in and out of your accounts, newest first. Each row shows its date, description, account, category and amount, and the balance when the bank gave one. Your imported data never changes. Filters and sorting only change what you see.
 
 ## Filters
 
-The filters narrow the list. They are:
+The filters narrow the list:
 
 - **From** and **To**: show rows posted on or between two dates. A **To** date before **From** is an error.
 - **Search**: matches the nickname, description, memo or note of a row, up to 200 characters.
@@ -15,21 +15,21 @@ The filters narrow the list. They are:
 
 Account name, type and owner each pick one value. Set several at once to narrow further: a checking account with type Checking and owner "Sam" shows only its rows.
 
-The page shows "No transactions match" when the filters leave no rows. **Clear filters** resets it.
+When the filters leave no rows, the page shows "No transactions match". **Clear filters** resets the filters.
 
 ## Sort by
 
-**Sort by** orders the list by **Date**, **Amount**, **Account name**, **Account type** or **Owner**. The list starts newest first by date. Sorting by **Description** comes from its column header only, so the menu shows "Description" as its label when that is the sort.
+**Sort by** orders the list by **Date**, **Amount**, **Account name**, **Account type** or **Owner**. The list starts newest first by date. You sort by **Description** only from its column header. The menu then shows "Description" as its label.
 
 Account name and Owner sort A to Z, ignoring case. Ties are ordered by date, newest first.
 
-You can also click a column header to sort by it. The **Date**, **Description** and **Amount** headers toggle between ascending and descending, and the header shows which way the list is sorted. **Account** and **Category** have no header sort; use **Sort by** for the account fields.
+You can also click a column header to sort by it. The **Date**, **Description** and **Amount** headers toggle between ascending and descending, and the header shows which way the list is sorted. **Account** and **Category** have no header sort. Use **Sort by** for the account fields.
 
 ## Where the filters are
 
 How the filters appear depends on the width of the Zeni window.
 
-- **Wide windows (1280 pixels and wider)**: the filters sit in a sidebar on the right of the list. **Hide filters** closes the sidebar to give the list the full width, and **Show filters** opens it again. The sidebar's open or closed state is not kept when you leave the page or restart Zeni.
+- **Wide windows (1280 pixels and wider)**: the filters sit in a sidebar on the right of the list. **Hide filters** closes the sidebar to give the list the full width, and **Show filters** opens it again. Zeni does not keep the sidebar's open or closed state when you leave the page or restart.
 - **Narrower windows**: the sidebar is hidden and a **Filters** button sits above the list. It opens the same filters in a dialog. Close the dialog to see the list with your filters applied.
 
 Both places hold the same filters and the same **Sort by** menu, and changing one changes the other.
@@ -38,9 +38,9 @@ Both places hold the same filters and the same **Sort by** menu, and changing on
 
 ## Account column
 
-On **Transactions**, the **Account** column shows each row's account name. It appears from 1024 pixels wide up. A long account or category name is cut short; hover it to read it in full. The bank's **Type** column appears from 1536 pixels wide up; on narrower windows the type is in the row's tooltip.
+On **Transactions**, the **Account** column shows each row's account name. It appears from 1024 pixels wide up. A long account or category name is cut short. Hover it to read it in full. The bank's **Type** column appears from 1536 pixels wide up. On narrower windows the type is in the row's tooltip.
 
-On narrower windows the column is hidden to give the description room. The account name then appears in the row's tooltip: hover the description, or focus the row, to see it with the description, memo, category, balance and type.
+On narrower windows Zeni hides the column to give the description room. The account name then appears in the row's tooltip. Hover the description, or focus the row, to see it with the description, memo, category, balance and type.
 
 On **Review**, the account name also shows in each row. From 1024 pixels up it is a column beside the description. Below that, it sits under the description.
 
@@ -50,11 +50,16 @@ A purchase can cover several things, such as groceries and a household item. To 
 
 Enter amounts as positive numbers in the direction of the transaction: 4.99 on a purchase. Amounts must be whole cents.
 
-A split row shows an items badge, such as "3 items". Click the row to show or hide its lines; the right-click menu says **Show lines** or **Hide lines**. To remove the split, save it with every line removed.
+A split row shows an items badge, such as "3 items". Click the row to show or hide its lines. The right-click menu says **Show lines** or **Hide lines**. To remove the split, save it with every line removed.
 
 If the lines don't add up to the bank amount, the row shows a warning with the **Discrepancy**: the bank amount minus the lines. You can still save. The Discrepancy counts in the row's own category, so the row always totals its bank amount in [spending](categories.md#spending-rules).
 
-A transaction of $0.00 and a row in a linked transfer can't be split; unlink the transfer first. Splitting a row dismisses a suggested transfer match for it. The imported row and its category never change. A category used only by a line counts as used when you delete it. Deleting a category moves its lines to the replacement, or leaves them uncategorized. Reverting an import or deleting an account removes the lines.
+- You can't split a transaction of $0.00 or a row in a linked transfer. Unlink the transfer first.
+- Splitting a row dismisses a suggested transfer match for it.
+- The imported row and its category never change.
+- A category used only by a line counts as used when you delete it.
+- Deleting a category moves its lines to the replacement, or leaves them uncategorized.
+- Reverting an import or deleting an account removes the lines.
 
 ## Keyboard and screen readers
 

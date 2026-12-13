@@ -14,7 +14,9 @@ Scope: worktrees, local branches, sessions. Nothing else. Never touch the main c
 - **A ticket number or session:** only that one.
 - **None (a sweep):** everything finished.
 
-Run by `land` (no user watching): remove only *Finished, clean* items; put every other item in the report and leave it.
+When `land` runs this (no user watching):
+- Remove only *Finished, clean* items.
+- Put every other item in the report and leave it.
 
 A ticket's worktrees and branches carry `t<n>`.
 
@@ -33,10 +35,14 @@ and list sessions (the session tools: list, then archive). For each item:
 | Finished, unsaved | as above, with unsaved work | list it, remove only on the user's yes |
 | Untraceable | no `t<n>`, no PR (detached worktree, discussion session) | list it, remove only on the user's yes |
 
-**Unsaved work** is any of: `git -C <worktree> status --porcelain` prints something; `git -C <worktree> log origin/main..HEAD` prints something. Ignore gitignored files and directories.
+**Unsaved work** is any of:
+- `git -C <worktree> status --porcelain` prints something.
+- `git -C <worktree> log origin/main..HEAD` prints something.
+
+Ignore gitignored files and directories.
 
 **Active:**
-- You were pointed at it: stop the whole run, change nothing, and report that an agent used cleanup wrongly (name the target and why it is active).
+- You were pointed at it: stop the whole run and change nothing. Report that an agent used cleanup wrongly, naming the target and why it is active.
 - Found during a sweep: skip it.
 
 A session the user already confirmed as done needs no second question, unless it has unsaved work.
