@@ -9,10 +9,9 @@ const MAX_LINES: usize = 200;
 const MAX_LINE_CENTS: u64 = 1_000_000_000_000_000;
 
 async fn amount_of(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<Cents, AppError> {
-    sqlx::query_scalar("SELECT amount_cents FROM raw_transactions WHERE id = ?")
-        .bind(id)
-        .fetch_optional(conn)
+    ledger::transfer_row(conn, id)
         .await?
+        .map(|row| row.amount)
         .ok_or_else(|| AppError::NotFound("That transaction no longer exists.".into()))
 }
 
