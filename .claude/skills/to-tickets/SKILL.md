@@ -8,7 +8,7 @@ effort: medium
 # to-tickets
 
 1. Read the settled answers (this conversation, or the wayfinder map on the epic) and the code they touch. Look for prefactoring: make the change easy, then make the easy change.
-2. **Slice vertically.** Each ticket carries its own model, command and screen, can be checked end to end, and fits one fresh `/go` session. Never "migration only" or "UI only". Split a slice that would pass ~15 files, or that is one-way and also changes the UI.
+2. **Slice vertically.** Each ticket carries its own model, command and screen, can be checked end to end, and fits one fresh `/go` session. Never "migration only" or "UI only". Use your best judgement on whether a slice is too big or too small for one build; no size thresholds apply until the retro shows data on what is big or small. Split a slice that is one-way and also changes the UI.
 3. **Edges.** Each ticket lists the tickets it is truly blocked by. One with no blockers can start now.
 4. **Draft** every ticket and show the list. Ask three things: is the size right, are the edges real, should any merge or split. Iterate until the user approves the list.
 5. **Publish** in dependency order, each with its labels on the create call itself, so the intake workflow doesn't add a second `state:` label:
@@ -19,7 +19,7 @@ effort: medium
    Shaped from one issue that became one ticket → rewrite that issue in place instead of creating one: `gh issue edit <n> --title "<title>" --body-file <file>`, replace its `state:` label the same way, add the door label, and for a small ticket `--add-label size:small`.
 
 ## Size
-Judge each ticket's size yourself; there is no definition. A small one (a few files, one clear approach, no risk) gets the label `size:small` on the create call and a `## Plan` section after Decisions: the approach and the tests (criterion, test name, file). `/go` posts it as the plan without running the planner. Anything else gets no size label and no plan.
+Judge each ticket's size with your best judgement; there is no definition. A small one has one clear approach and low risk, and gets the label `size:small` on the create call and a `## Plan` section after Decisions: the approach and the tests (criterion, test name, file). `/go` posts it as the plan without running the planner. Anything else gets no size label and no plan.
 
 ## Ticket template
 ```
