@@ -312,7 +312,7 @@ export function TransactionsPage() {
                   {open?.id === row.id && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={7} className="whitespace-normal">
-                        <TransactionLines row={row} startSplit={open.split} />
+                        <TransactionLines key={String(open.split)} row={row} startSplit={open.split} />
                       </TableCell>
                     </TableRow>
                   )}

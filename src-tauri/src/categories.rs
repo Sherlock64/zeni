@@ -17,7 +17,7 @@ macro_rules! select {
              COALESCE(r.n, 0) AS row_count, \
              (SELECT COUNT(*) FROM nicknames WHERE default_category_id = c.id) AS nickname_count \
              FROM categories c LEFT JOIN (SELECT category_id, COUNT(*) AS n \
-             FROM effective_categories GROUP BY category_id) r ON r.category_id = c.id ",
+             FROM (SELECT raw_transaction_id, category_id FROM effective_categories UNION SELECT raw_transaction_id, category_id FROM transaction_lines) GROUP BY category_id) r ON r.category_id = c.id ",
             $clause
         )
     };
