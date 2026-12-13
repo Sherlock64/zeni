@@ -10,7 +10,7 @@ Schema detail for backend work. The rules (location, permissions, migrations, im
 
 ## Accounts
 
-- `accounts.kind` is `checking` or `savings` (a `CHECK`); accounts made before 0007 are `checking`.
+- `accounts.kind` is `checking` or `savings` (a `CHECK`). Accounts made before 0007 are `checking`.
 - `accounts.owner` stays `NOT NULL`: no owner is stored as `''`.
 - Deleting an account (`accounts::delete`) is a hard delete in one transaction.
   - It deletes `raw_transactions` and `imports` for the account first (`raw_transactions.account_id` has no cascade), then the `accounts` row.
@@ -61,7 +61,7 @@ All in `app_meta`, plain text:
 - `nicknames::rebuild` rebuilds `nickname_matches` in full, in one SQL transaction, after any nickname or rule create, update or delete.
 - `commit_import` fills `nickname_matches` for the new rows only (`nicknames::match_import`).
 - A restore brings it back with the database.
-- `app_meta.nickname_stale_days`: days before a nickname is stale; absent means 90.
+- `app_meta.nickname_stale_days`: days before a nickname is stale. Absent means 90.
 - Matching and precedence: [nicknames.md](nicknames.md#when-several-rules-match).
 
 ## Categories
@@ -103,8 +103,8 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
   - `ollama_port` (absent means 11434)
   - `ollama_base_model` (absent means none)
   - `auto_categorize` (absent means on, `0` off)
-  - `build_examples` (examples per category, 1-20; absent means 5)
-  - `build_over_window` (`1` builds use every example past Ollama's window, `0` trims to it; absent means off)
+  - `build_examples` (examples per category, 1-20). Absent means 5.
+  - `build_over_window` (`1` builds use every example past Ollama's window, `0` trims to it). Absent means off.
 
 ## Transfer links
 

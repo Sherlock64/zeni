@@ -1,6 +1,6 @@
 # Test audit (Foundations, #222)
 
-Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md) (`9a255b2`, 2026-11-27). Measured on `t222-audit` (`main` at `372fc68` plus this ticket's tests) at `d67333e`, 2026-12-05, with the baseline's methods; mutation runs as noted in their section.
+Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md) (`9a255b2`, 2026-11-27). Measured on `t222-audit` (`main` at `372fc68` plus this ticket's tests) at `d67333e`, 2026-12-05, with the baseline's methods. Mutation runs are noted in their section.
 
 ## Suites
 
@@ -17,7 +17,7 @@ Both suites ran 3 times in a row on the final head: 0 failed runs of 6. The run 
 
 ## Rust, per module
 
-Test lines are the `#[cfg(test)]` block to end of file; for `import_acceptance_tests` and `testkit` (whole file under `#[cfg(test)]`), the whole file. `types` counts only real tests. The baseline counted the test blocks of six `types` files. The final count uses all of them.
+Test lines are the `#[cfg(test)]` block to end of file. For `import_acceptance_tests` and `testkit` (whole file under `#[cfg(test)]`), they are the whole file. `types` counts only real tests. The baseline counted the test blocks of six `types` files. The final count uses all of them.
 
 | Module | Tests before | Tests after | Lines before | Lines after |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ Test lines are the `#[cfg(test)]` block to end of file; for `import_acceptance_t
 | `types` | 8 | 10 | 458 | 500 |
 | **Total (compared)** | **317** | **308** | **12,584** | **12,086** |
 
-New since the baseline, not compared: `ledger` (10 tests, 775 lines: owns what `transactions`, `spending` and `review` tested before), `money` (5, 129), `testkit` (3, 544, the shared kit itself), `clock` (no tests of its own; its fake `FixedClock` lives in `testkit`).
+New since the baseline, not compared: `ledger` (10 tests, 775 lines; it owns what `transactions`, `spending` and `review` tested before), `money` (5, 129), `testkit` (3, 544, the shared kit itself), `clock` (no tests of its own; its fake `FixedClock` lives in `testkit`).
 
 ## UI, per test file
 

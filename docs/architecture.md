@@ -12,11 +12,15 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `db.rs` (also the shared `app_meta` read/write helpers)
 - `types/` (one file per domain, re-exported from `types/mod.rs`)
 - `crypto.rs` (AES-256-GCM, Argon2id, recovery codes)
-- `keyring.rs` (Secret Service via oo7; `Keyring` trait, faked in tests)
+- `keyring.rs` (Secret Service via oo7)
+  - The `Keyring` trait is faked in tests.
 - `security.rs` (setup, unlock, recover, reset, session key)
 - `accounts.rs` (validation, encrypted insert, list, reveal, delete with its pre-delete backup)
-- `money.rs` (`parse_amount`, the one amount parser; `Cents` in `types/money.rs`; guide: `.claude/skills/go/references/backend.md`)
-- `ledger.rs` (every transaction read, one filter and account scope; guide: `.claude/skills/go/references/backend.md`)
+- `money.rs` (`parse_amount`, the one amount parser)
+  - `Cents` is in `types/money.rs`.
+  - Guide: `.claude/skills/go/references/backend.md`.
+- `ledger.rs` (every transaction read, one filter and account scope)
+  - Guide: `.claude/skills/go/references/backend.md`.
 - `testkit.rs` (shared Rust test kit: database, keyring, raw rows)
 - `clock.rs` (`Clock` port, the only system date and time read)
 - `ofx.rs` (hand-written OFX 1.x SGML / 2.x XML parser)
@@ -28,15 +32,19 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - It also does dedupe, cross-format suspects, the balance check and revert.
 - `transactions.rs` (paged list query)
 - `backup.rs` (`VACUUM INTO` backups, retention, daily, pre-revert and pre-delete backups, validated restore with a safety copy, undo restore)
-- `nicknames.rs` (matching engine, rule CRUD, stale setting; `match_import` is called by import commit)
+- `nicknames.rs` (matching engine, rule CRUD, stale setting)
+  - Import commit calls `match_import`.
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
-- `overlay.rs` (set a row's category and note, or many rows' category with `set_many`; reads the `effective_categories` view)
-- `ollama.rs` (`OllamaClient` port; client for Ollama on `127.0.0.1` only; settings, status, download)
+- `overlay.rs` (set a row's category and note, or many rows' category with `set_many`)
+  - It reads the `effective_categories` view.
+- `ollama.rs` (`OllamaClient` port, settings, status, download)
+  - The client talks to Ollama on `127.0.0.1` only.
 - `jobs.rs` (the single job slot polled through `job_status`, shared by Ollama jobs and the transfer scan)
   - `start_when_free` queues one job as `waiting` until the slot frees.
   - A cancel signal stops the in-flight Ollama request at once.
   - Restore awaits the job and drops a waiting job.
-- `categorize.rs` (`Categorizer` trait, categorize run, `after_import`; guarded model write)
+- `categorize.rs` (`Categorizer` trait, categorize run, `after_import`)
+  - Its model write is guarded.
 - `review.rs` (unreviewed model groups)
 - `builds.rs` (model builds, trimmed to the Ollama context window)
 - `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
@@ -60,7 +68,8 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `startup.rs` (runs before the UI and holds the continue-startup logic the commands call)
   - It compares the last run version with the app version, takes the `pre-update` backup, then migrates.
   - It blocks on a failed backup or newer data.
-- `updates.rs` (`ReleaseSource` port; daily update check)
+- `updates.rs` (`ReleaseSource` port)
+  - It runs the daily update check.
   - The check is one `GET` to GitHub Releases, the only call outside the machine.
   - Ollama on `127.0.0.1` is the only other network call.
 - `release_notes.rs` (parses the built-in `CHANGELOG.md`)
