@@ -55,11 +55,11 @@ Zeni left your data in ~/.local/share/com.sherlock64.zeni. To delete it, run: rm
 
 ## Restore a backup by hand
 
-Use this when Zeni shows **Data from a newer Zeni** and you want to go back to an older version. Settings is not reachable on that screen, so restore the file yourself. Keep the older Zeni installed.
+Use this when Zeni shows **Data from a newer Zeni** and you want to go back to an older version. You can't open Settings on that screen, so restore the file yourself. Keep the older Zeni installed.
 
 1. Quit Zeni.
 2. Open the backup folder: `~/.local/share/com.sherlock64.zeni/backups` unless you chose another folder in **Settings > Backups**. A dev build uses `~/.local/share/com.sherlock64.zeni/dev/backups`.
-3. Pick the newest `zeni-YYYYMMDD-HHMMSS-pre-update.db`. Zeni wrote it just before the newer version changed your data. If a newer-version backup is missing, use the newest backup of another kind taken before the update.
+3. Pick the newest `zeni-YYYYMMDD-HHMMSS-pre-update.db`. Zeni wrote it just before the newer version changed your data. If that backup is missing, use the newest backup of another kind taken before the update.
 4. Move the current data aside. Never delete it:
 
 ```sh
@@ -76,7 +76,9 @@ cp backups/zeni-YYYYMMDD-HHMMSS-pre-update.db zeni.db
 chmod 600 zeni.db
 ```
 
-6. Start the older Zeni. If it shows **Data from a newer Zeni** again, the backup is also from the newer version; pick an earlier one and repeat step 5 only. Never repeat step 4: `aside/` already holds your newer data.
+6. Start the older Zeni.
+   - If it shows **Data from a newer Zeni** again, the backup is also from the newer version. Pick an earlier one and repeat step 5 only.
+   - Never repeat step 4. `aside/` already holds your newer data.
 
 Changes made after that backup are not in it. They stay in `aside/zeni.db`. To undo, quit Zeni first, then move the files back. Run these only with Zeni closed:
 
@@ -89,7 +91,7 @@ mv -n aside/zeni.db .
 mv -n aside/zeni.db-wal aside/zeni.db-shm .   # only if these files are in aside/
 ```
 
-The first three commands keep the restored copy in `restored/`; never delete it. Afterwards, check that `aside/` is empty. A file left there means a move was skipped.
+The first three commands keep the restored copy in `restored/`. Never delete it. Afterwards, check that `aside/` is empty. A file left there means a move was skipped.
 
 ## Require the CI check on `main` (repository owner)
 
@@ -102,4 +104,4 @@ The `CI` workflow runs on every pull request to `main` and every push to `main`.
 
 ## Releases (maintainers)
 
-Pushing a tag `v<major>.<minor>.<patch>` starts the `Release` workflow. It fails and publishes nothing when the tag differs from the version in `src-tauri/Cargo.toml`, or when `CHANGELOG.md` has no `## <version>` section. Tags that are not `v<major>.<minor>.<patch>` release nothing. The release notes are that `CHANGELOG.md` section.
+Pushing a tag `v<major>.<minor>.<patch>` starts the `Release` workflow. It fails and publishes nothing when the tag differs from the version in `src-tauri/Cargo.toml`, or when `CHANGELOG.md` has no `## <version>` section. Tags that are not `v<major>.<minor>.<patch>` release nothing. The release notes are the `CHANGELOG.md` section for that version.

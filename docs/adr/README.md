@@ -4,13 +4,14 @@ An ADR records one technical choice that is surprising or hard to reverse, so la
 
 ## When to write one
 
-- Write one when the design check in Shape and slice picks between structurally different designs; it becomes its own ticket.
+- Write one when the design check in Shape and slice picks between structurally different designs.
+  - The ADR becomes its own ticket.
 - Write one for a choice a later reader would question or could not cheaply undo, for example key handling, a schema shape that migrations lock in, or an external interface.
 - Do not write one for a choice the code or `CLAUDE.md` already makes obvious.
 
 ## File name
 
-`docs/adr/NNNN-<slug>.md`: a four-digit number, one higher than the latest ADR (the first is `0001`), and a short lowercase hyphenated slug, for example `0001-data-key-in-keyring.md`. Never renumber or delete an ADR; supersede it with a new one.
+`docs/adr/NNNN-<slug>.md`: a four-digit number, one higher than the latest ADR (the first is `0001`), and a short lowercase hyphenated slug, for example `0001-data-key-in-keyring.md`. Never renumber or delete an ADR. Supersede it with a new one.
 
 ## Template
 

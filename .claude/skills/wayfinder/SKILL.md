@@ -7,7 +7,7 @@ effort: medium
 
 # wayfinder
 
-Plan, don't build: every step settles a question, never a slice of the work.
+Plan, don't build. Every step settles a question, never a slice of the work.
 
 1. **Destination.** Agree with the user what the end looks like: the tickets for one bounded epic, not the whole product.
 2. **Map** it on the epic's body (make the epic if there is none, on the user's yes):
@@ -28,9 +28,10 @@ Plan, don't build: every step settles a question, never a slice of the work.
    - <item and why>
 
    ## Release
-   <hold releases until this epic completes: yes or no; cut a release when it completes: yes or no>
+   Hold releases until this epic completes: <yes or no>
+   Cut a release when it completes: <yes or no>
    ```
 3. **Work the open questions** one at a time with the user, in the order they unblock each other. Answering one may turn a "Not yet clear" item into an open question, or rule something out of scope.
 4. Update the epic body after each answer, so a fresh session can carry on from it.
 
-Done when nothing is open or not yet clear. The user answers every question; never answer one yourself or pick between prototype options.
+Done when nothing is open or not yet clear. The user answers every question. Never answer one yourself or pick between prototype options.

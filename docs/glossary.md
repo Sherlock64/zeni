@@ -1,92 +1,92 @@
 # Glossary
 
-Zeni's domain terms as the code uses them. One line each; details live in the linked docs.
+Zeni's domain terms as the code uses them. One line each. The linked docs have the details.
 
 ## Data
 
-- **Account**: a bank account the user adds; its account and routing numbers are encrypted (`accounts.rs`).
-- **Account type**: checking or savings (`AccountKind`, column `accounts.kind`); the Accounts page groups accounts by it.
-- **Owner**: an optional label on an account that only groups accounts; blank means no owner.
-- **Delete account**: hard-deletes an account with its imports and raw transactions, after a pre-delete backup; the last account can't be deleted ([backup.md](backup.md#automatic-backups)).
-- **Import**: one imported OFX, QFX or CSV file, one `imports` row, kept also when every row was a duplicate (`imports.rs`).
-- **Raw transaction**: one imported row in `raw_transactions`, never modified; deleted only by reverting its import.
+- **Account**: a bank account the user adds. Zeni encrypts its account and routing numbers (`accounts.rs`).
+- **Account type**: checking or savings (`AccountKind`, column `accounts.kind`). The Accounts page groups accounts by it.
+- **Owner**: an optional label on an account. It only groups accounts. Blank means no owner.
+- **Delete account**: hard-deletes an account with its imports and raw transactions, after a pre-delete backup. The user can't delete the last account ([backup.md](backup.md#automatic-backups)).
+- **Import**: one imported OFX, QFX or CSV file, stored as one `imports` row. Zeni keeps it even when every row was a duplicate (`imports.rs`).
+- **Raw transaction**: one imported row in `raw_transactions`. Zeni never modifies it and deletes it only when the user reverts its import.
 - **Revert**: hard-deletes an import and its raw transactions, after a pre-revert backup.
-- **FITID**: the bank's transaction ID from an OFX/QFX `STMTTRN`; a mapped CSV transaction ID is stored in the same `fitid` column and drives dedupe.
+- **FITID**: the bank's transaction ID from an OFX/QFX `STMTTRN`. A mapped CSV transaction ID goes in the same `fitid` column. Both drive dedupe.
 - **Duplicate**: a row Zeni skips because it already has it, by FITID or, without one, by date, amount and description ([importing.md](importing.md#duplicates)).
-- **Suspected duplicate** (cross-format suspect): a new row matching an earlier row from the other format by exact amount and dates at most 2 days apart; the user confirms or rejects it before commit (`SuspectedDuplicate`).
+- **Suspected duplicate** (cross-format suspect): a new row that matches an earlier row from the other format by exact amount and dates at most 2 days apart. The user confirms or rejects it before commit (`SuspectedDuplicate`).
 - **Pending import**: a parsed file held in `AppState.pending_import` between preview and commit or cancel.
-- **Balance check**: the file's ledger balance compared with the expected balance from earlier imports: `passed`, `mismatch`, `baseline` (first balance recorded) or `notChecked` (`BalanceCheck`).
-- **File balance check**: the CSV running-balance check within one file: `passed`, `mismatch` or `notChecked`; always `notChecked` for OFX/QFX (`FileBalanceCheck`).
+- **Balance check**: the file's ledger balance compared with the expected balance from earlier imports. Results: `passed`, `mismatch`, `baseline` (first balance recorded) or `notChecked` (`BalanceCheck`).
+- **File balance check**: the CSV running-balance check within one file. Results: `passed`, `mismatch` or `notChecked`. It is always `notChecked` for OFX/QFX (`FileBalanceCheck`).
 - **CSV layout**: a saved CSV column mapping, reused for files with the same header fingerprint (`csv_layouts.rs`).
 - **Header fingerprint**: a CSV header's names, each whitespace-collapsed and lowercased, joined with `\n` (`csv_import::fingerprint`).
 
 ## Transfers
 
-- **Transfer link**: a pair of raw rows, one negative (outflow) and one positive (inflow), in two different accounts, that are the same money moving between them; one row in `transfer_links`, with a status of suggested, linked, unlinked or dismissed ([importing.md](importing.md#transfers-between-your-accounts)).
-- **Suggested pair**: a candidate transfer link Zeni found but didn't link, because the row had more than one possible other side or auto-link is off.
-- **Linked transfer**: a transfer link with status `linked`; both rows show Account transfer and count as transfers in spending (`transfers.rs`).
-- **Line**: one part of a split transaction, with a name, an amount in the transaction's direction (negative is a discount) and a category; a row in `transaction_lines` (`lines.rs`, [transactions.md](transactions.md#split-a-transaction-into-lines)).
-- **Split row**: a transaction with at least one line; it shows an items badge, and its lines count in their own categories in spending.
-- **Discrepancy**: the bank amount's size minus the sum of a split row's lines; computed on read, shown as a warning, and counted in the row's own category so the row still totals its bank amount.
+- **Transfer link**: a pair of raw rows, one negative (outflow) and one positive (inflow), in two different accounts, that are the same money moving between them. It is one row in `transfer_links`, with a status of suggested, linked, unlinked or dismissed ([importing.md](importing.md#transfers-between-your-accounts)).
+- **Suggested pair**: a candidate transfer link Zeni found but didn't link. Either the row had more than one possible other side, or auto-link is off.
+- **Linked transfer**: a transfer link with status `linked`. Both rows show Account transfer and count as transfers in spending (`transfers.rs`).
+- **Line**: one part of a split transaction, with a name, an amount in the transaction's direction (negative is a discount) and a category. It is a row in `transaction_lines` (`lines.rs`, [transactions.md](transactions.md#split-a-transaction-into-lines)).
+- **Split row**: a transaction with at least one line. It shows an items badge. Its lines count in their own categories in spending.
+- **Discrepancy**: the bank amount's size minus the sum of a split row's lines. Zeni computes it on read and shows it as a warning. It counts in the row's own category, so the row still totals its bank amount.
 
 ## Nicknames
 
-- **Nickname**: a short name shown in place of a transaction's bank text; one row in `nicknames`, with one or more rules ([nicknames.md](nicknames.md)).
+- **Nickname**: a short name shown in place of a transaction's bank text. It is one row in `nicknames`, with one or more rules ([nicknames.md](nicknames.md)).
 - **Rule**: a mode, a field and a pattern that decide which transactions get a nickname (`nickname_rules`).
 - **Match mode**: `exact`, `contains` or `regex` (`MatchMode`).
-- **Precedence**: which rule wins when several match: exact, then contains, then regex; then the longer pattern; then the older rule ([nicknames.md](nicknames.md#when-several-rules-match)).
-- **Stale**: a nickname that never matched, or whose last match is more than `nickname_stale_days` before the newest transaction; stale-exempt nicknames are never stale.
+- **Precedence**: which rule wins when several match: exact, then contains, then regex, then the longer pattern, then the older rule ([nicknames.md](nicknames.md#when-several-rules-match)).
+- **Stale**: a nickname that never matched, or whose last match is more than `nickname_stale_days` before the newest transaction. Stale-exempt nicknames are never stale.
 
 ## Categories
 
 - **Category**: one entry of the user's flat category list, with a kind ([categories.md](categories.md)).
-- **Kind**: `spending`, `income` or `transfer`; decides how a category counts in the spending query (`CategoryKind`).
+- **Kind**: `spending`, `income` or `transfer`. It decides how the spending query counts a category (`CategoryKind`).
 - **Effective category**: the category a row shows: Account transfer for a linked transfer, else set by user, else the enabled nickname's default, else the model's, else uncategorized (`effective_categories` view).
 - **Set by**: who set a row's category: `transfer`, `model`, `nickname` or `user` (`SetBy`).
-- **Built in**: a category the user can't edit or delete (`categories.built_in`): Account transfer (hidden from pickers and the model), Sales tax, Tip and Discount (spending, pickable).
-- **Account transfer**: the built-in transfer category, kind `transfer`, that every row in a transfer link shows; the user can't rename, edit, delete or pick it (`categories.built_in`, [categories.md](categories.md#account-transfer)).
-- **Reviewed**: a model answer the user confirmed; user- and nickname-set rows count as reviewed.
-- **Categorizer**: the backend that picks a category for a row; the Ollama one is `OllamaCategorizer` (`categorize.rs`).
+- **Built in**: a category the user can't edit or delete (`categories.built_in`). Account transfer is hidden from pickers and the model. Sales tax, Tip and Discount are spending categories and pickable.
+- **Account transfer**: the built-in transfer category, kind `transfer`, that every row in a transfer link shows. The user can't rename, edit, delete or pick it (`categories.built_in`, [categories.md](categories.md#account-transfer)).
+- **Reviewed**: a model answer the user confirmed. Rows set by the user or a nickname count as reviewed.
+- **Categorizer**: the backend that picks a category for a row. The Ollama one is `OllamaCategorizer` (`categorize.rs`).
 - **Base model**: the installed Ollama model chosen in Settings.
 - **Model build**: an Ollama model `zeni-<number>` made from the base model, the category list and reviewed examples (`model_builds`).
-- **Active build**: the model build used for categorizing; with none, the base model.
+- **Active build**: the model build used for categorizing. With none, Zeni uses the base model.
 - **Categorize run**: one background "Categorize now", "Recategorize all" or post-import pass.
-- **Categorize step**: the decision after each Ollama reply in a categorize run (`CategorizeStep`: save, retry, couldn't categorize or stop), from the pure `categorize::step`; a step, not a plan, because each depends on the last reply (#152).
-- **Job slot**: the one place (`AppState.jobs`) where the running Ollama job (run, download or build) and the last outcome live; the UI polls `job_status` ([ADR 0001](adr/0001-derived-effective-category-and-polled-job-slot.md)).
+- **Categorize step**: the decision after each Ollama reply in a categorize run (`CategorizeStep`: save, retry, couldn't categorize or stop), from the pure `categorize::step`. It is a step, not a plan, because each depends on the last reply (#152).
+- **Job slot**: the one place (`AppState.jobs`) that holds the running Ollama job (run, download or build) and the last outcome. The UI polls `job_status` ([ADR 0001](adr/0001-derived-effective-category-and-polled-job-slot.md)).
 
 ## Security
 
-- **Master password**: the user's password; an Argon2id key derived from it wraps the data key.
-- **Data key**: the random AES-256-GCM key that encrypts account and routing numbers; the database holds it only as key wraps, and it is cached in the keyring item named by `app_meta.data_key_id` so launches can skip the master password.
+- **Master password**: the user's password. An Argon2id key derived from it wraps the data key.
+- **Data key**: the random AES-256-GCM key that encrypts account and routing numbers. The database holds it only as key wraps. Zeni caches it in the keyring item named by `app_meta.data_key_id`, so launches can skip the master password.
 - **Key wrap**: a `key_wraps` row holding the data key encrypted under the master password (`password`) or one recovery code (`recovery`).
-- **Recovery code**: a one-time code of 20 Crockford base32 characters that lets the user set a new master password; its key wrap is deleted once used (`crypto.rs`).
-- **Keyring**: the desktop Secret Service, where the data key is cached; dev builds tag items `zeni-dev` (`keyring.rs`).
+- **Recovery code**: a one-time code of 20 Crockford base32 characters that lets the user set a new master password. Zeni deletes its key wrap once used (`crypto.rs`).
+- **Keyring**: the desktop Secret Service, where Zeni caches the data key. Dev builds tag items `zeni-dev` (`keyring.rs`).
 
 ## Backups
 
 - **Backup**: a `VACUUM INTO` copy of the database, kind `manual`, `daily`, `pre-revert`, `pre-delete`, `pre-update` or `safety` ([backup.md](backup.md#file-names-and-kinds)).
-- **Automatic backup**: a `daily`, `pre-revert` or `pre-delete` backup; only these are pruned ([backup.md](backup.md#how-many-backups-zeni-keeps)).
+- **Automatic backup**: a `daily`, `pre-revert` or `pre-delete` backup. Zeni prunes only these ([backup.md](backup.md#how-many-backups-zeni-keeps)).
 - **Safety copy**: the backup written just before a restore ([backup.md](backup.md#file-names-and-kinds)).
 - **Restore**: replaces the database with a backup file ([backup.md](backup.md)).
 
 ## Releases
 
-- **App version**: the semver version Zeni is built as (`version.rs`); it equals the release tag without the `v`.
+- **App version**: the semver version Zeni is built as (`version.rs`). It equals the release tag without the `v`.
 - **Last run version**: the app version that last opened the database (`app_meta.last_run_version`).
-- **Pre-update backup**: a backup of kind `pre-update` ("Before update"), taken before a newer version migrates the data; never pruned ([install.md](install.md#update)).
+- **Pre-update backup**: a backup of kind `pre-update` ("Before update"), taken before a newer version migrates the data. Zeni never prunes it ([install.md](install.md#update)).
 - **Update check**: the daily request to GitHub Releases for the latest Zeni version (`updates.rs`).
 - **Release notes**: a version's section of `CHANGELOG.md`, shown on its GitHub Release and in the app (`release_notes.rs`).
 
 ## Code structure
 
-- **Cents**: the money type (`types/money.rs`): integer cents with checked arithmetic only, so an overflow is an error, never a wrap.
+- **Cents**: the money type (`types/money.rs`): integer cents with checked arithmetic only, so an overflow is an error and never wraps.
 - **Amount style**: which file format's rules `money::parse_amount` applies to amount text: `Ofx` (`+`, `.` or `,` decimal mark, up to 2 fraction digits) or `Csv` (`$`, `.` with up to 5 fraction digits that must be whole cents).
 - **Test kit**: `testkit.rs`, the test-only module every Rust test builds its data with: `TestDb` (a temp database, its `AppState` and a fake keyring), the raw-row builder and the fixture import (#148).
 - **Ledger**: `ledger.rs`, the one module that reads `raw_transactions` with `effective_categories`: rows, totals and count under one `LedgerFilter` (types in `types/ledger.rs`). Its functions take a connection, so a caller's transaction can use them (#149).
 - **Account scope**: which accounts a ledger read covers (`AccountScope`): all accounts (the default) or one (#293).
-- **Plan**: a pure decision result computed from loaded data with no I/O, which a **shell** applies; table-tested with no database (#150).
+- **Plan**: a pure decision result computed from loaded data with no I/O. A **shell** applies it. Tests use tables and no database (#150).
 - **Import plan**: `imports::plan_suspects` (cross-format suspects, at preview) and `imports::plan_rows` (new rows, duplicates, review skips and the balance check, inside the commit transaction), from the statement and the account's stored rows (`ExistingRows`) (#150).
-- **Shell**: the thin I/O code around a plan: it loads the plan's inputs, applies the result and keeps the transaction, error texts and order; for imports, `import_or_review` and `import_statement` (#150).
+- **Shell**: the thin I/O code around a plan. It loads the plan's inputs, applies the result and keeps the transaction, error texts and order. For imports it is `import_or_review` and `import_statement` (#150).
 - **Port**: a trait in front of something outside the app, with a fake for tests: `Keyring`, `Categorizer`, `OllamaClient` (`ollama.rs`), `ReleaseSource` (`updates.rs`) (#218) and `Clock` (`clock.rs`: the local date and time; `testkit::FixedClock` in tests) (#217).
-- **Fake backend**: `src/lib/fake-backend.ts`, the one in-memory stand-in for the Rust commands that UI tests and snapshots share. It starts from the snapshot fixtures and keeps state, so a write shows up in the next read; `src/test-setup.ts` installs a fresh one for every UI test (#220).
+- **Fake backend**: `src/lib/fake-backend.ts`, the one in-memory stand-in for the Rust commands that UI tests and snapshots share. It starts from the snapshot fixtures and keeps state, so a write shows up in the next read. `src/test-setup.ts` installs a fresh one for every UI test (#220).
 

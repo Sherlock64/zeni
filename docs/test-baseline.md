@@ -1,6 +1,6 @@
 # Test baseline (Foundations, #216)
 
-Starting point for the Foundations epic (#133), measured on `main` at `9a255b2`, 2026-11-27. Every Foundations ticket compares against this to show its cleanup kept protection.
+Starting point for the Foundations epic (#133), measured on `main` at `9a255b2`, 2026-11-27. Every Foundations ticket compares against this to show that its cleanup kept protection.
 
 ## Suites
 
@@ -9,7 +9,13 @@ Starting point for the Foundations epic (#133), measured on `main` at `9a255b2`,
 | `cargo test` (415 passed; 98 of them are ts-rs binding exports) | 415 | 8.5 s of test run, ~2 min wall including compile |
 | `pnpm test` (vitest, 37 files) | 526 | 14.1 s (15.9 s wall) |
 
-Test lines for Rust are the `#[cfg(test)]` block to end of file (tests live in each module's file); for the UI, the whole `*.test.ts(x)` file. Test counts come from `cargo test -- --list` and, for the UI, from `pnpm exec vitest run --reporter=json` (per-file assertion results, so `.each` cases count). The `types` module has 98 generated binding exports plus 8 real tests; the row counts only the 8, and its lines are the `#[cfg(test)]` blocks of `types/backup`, `error`, `imports`, `nicknames`, `security` and `transactions`.
+- Rust test lines: the `#[cfg(test)]` block to the end of the file. Tests live in each module's file.
+- UI test lines: the whole `*.test.ts(x)` file.
+- Rust test counts come from `cargo test -- --list`.
+- UI test counts come from `pnpm exec vitest run --reporter=json`. It gives per-file assertion results, so `.each` cases count.
+- The `types` module has 98 generated binding exports plus 8 real tests.
+  - The row counts only the 8.
+  - Its lines are the `#[cfg(test)]` blocks of `types/backup`, `error`, `imports`, `nicknames`, `security` and `transactions`.
 
 ## Rust, per module
 
@@ -87,11 +93,16 @@ Test lines for Rust are the `#[cfg(test)]` block to end of file (tests live in e
 
 ## Flake rate
 
-The run log (`runs.tsv`) records no flaky-test outcome in any row, so the recorded flake rate is 0 of all logged runs. It does not record test reruns, so this is a floor, not a measurement. Two consecutive full runs of both suites on this head passed.
+The run log (`runs.tsv`) records no flaky-test outcome in any row, so the recorded flake rate is 0 of all logged runs. The log does not record test reruns, so this is a floor, not a measurement. Two consecutive full runs of both suites on this head passed.
 
 ## Mutation scores (`cargo-mutants` 27.1.0)
 
-One run per module, outside CI, at `9a255b2`: `cargo mutants --in-place --file src/<module>.rs` in `src-tauri/` (the default copied tree lacks `CHANGELOG.md`, `samples/` and `package.json`, which `include_str!` needs, so `--in-place` is required and runs are sequential; about 20 s per mutant). Score = caught / (caught + missed + timed out); unviable mutants (they don't compile) are left out. A timeout means the mutant hangs the tests; it is detected, but by a hang, not by an assertion, so it is counted against the strict score.
+One run per module, outside CI, at `9a255b2`: `cargo mutants --in-place --file src/<module>.rs` in `src-tauri/`.
+- `--in-place` is required. The default copied tree lacks `CHANGELOG.md`, `samples/` and `package.json`, which `include_str!` needs.
+- Runs are sequential, at about 20 s per mutant.
+- Score = caught / (caught + missed + timed out).
+- Unviable mutants don't compile, so the score leaves them out.
+- A timeout means the mutant hangs the tests. A hang detects it, not an assertion, so it counts against the strict score.
 
 | Module | Mutants | Caught | Missed | Timeout | Unviable | Score |
 |---|---|---|---|---|---|---|
@@ -109,7 +120,7 @@ One run per module, outside CI, at `9a255b2`: `cargo mutants --in-place --file s
 | Mutant | Verdict |
 |---|---|
 | `csv_import.rs:234:18` `>` to `>=` in `Records::line_at` | **Equivalent.** When `start == counted` the skipped slice is empty, so the newline count adds 0 and `counted` is unchanged. |
-| `transactions.rs:173:9` delete match arm 2 in `is_date` (`2 if leap => 29`) | **Real gap.** No test feeds 29 February of a leap year; with the arm gone it is rejected as invalid. |
+| `transactions.rs:173:9` delete match arm 2 in `is_date` (`2 if leap => 29`) | **Real gap.** No test feeds 29 February of a leap year. With the arm gone, Zeni rejects it as invalid. |
 | `imports.rs:20:32` `*` to `+` in `MAX_FILE_BYTES` (limit becomes about 1 MiB) | **Real gap.** No test sits near the 10 MiB limit. |
 | `imports.rs:20:39` `*` to `+` in `MAX_FILE_BYTES` (limit becomes 11 KiB) | **Real gap.** Same: the limit's value is untested. |
 | `imports.rs:71:27` `>` to `>=` in `import_path` | **Real gap.** A file of exactly 10 MiB should be accepted; no boundary test. |
@@ -117,7 +128,7 @@ One run per module, outside CI, at `9a255b2`: `cargo mutants --in-place --file s
 
 ### Timeouts
 
-All nine are whole-function or arithmetic replacements that make a run or the parser loop forever; none is a survivor, but no assertion catches them either.
+All nine are whole-function or arithmetic replacements that make a run or the parser loop forever. None is a survivor, and no assertion catches them either.
 
 - `ofx.rs:40:28` `+` to `-` in `parse`: stalls the parser.
-- `categorize.rs:175:5` `rows` returns `Ok(vec![])`; `:206:5` `answer` returns `Ok(None)`, `Ok(Some(0))`, `Ok(Some(1))` or `Ok(Some(-1))`; `:272:5` `categorize_rows` returns `Ok((None, None))`, `Ok((None, Some(String::new())))` or `Ok((None, Some("xyzzy".into())))`. The job-level tests wait on the job and hang instead of asserting on the result. Tightening these tests to fail fast would be a test-quality item for a Foundations ticket.
+- `categorize.rs:175:5` `rows` returns `Ok(vec![])`; `:206:5` `answer` returns `Ok(None)`, `Ok(Some(0))`, `Ok(Some(1))` or `Ok(Some(-1))`; `:272:5` `categorize_rows` returns `Ok((None, None))`, `Ok((None, Some(String::new())))` or `Ok((None, Some("xyzzy".into())))`. The job-level tests wait on the job and hang instead of asserting on the result. A Foundations ticket can tighten these tests to fail fast.

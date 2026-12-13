@@ -1,6 +1,6 @@
 # Test audit (Foundations, #222)
 
-Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md) (`9a255b2`, 2026-11-27). Measured on `t222-audit` (`main` at `372fc68` plus this ticket's tests) at `d67333e`, 2026-12-05, with the baseline's methods; mutation runs as noted in their section.
+Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md) (`9a255b2`, 2026-11-27). Measured on `t222-audit` (`main` at `372fc68` plus this ticket's tests) at `d67333e`, 2026-12-05, with the baseline's methods. Mutation runs are noted in their section.
 
 ## Suites
 
@@ -9,15 +9,15 @@ Where the Foundations epic (#133) ended, against [the baseline](test-baseline.md
 | `cargo test` (plus 98 ts-rs binding exports both times) | 317 | 326 | 8.5 s | 14.8 s, 15.7 s, 14.1 s of test run |
 | `pnpm test` (vitest) | 526 in 37 files | 528 in 39 files | 14.1 s | 12.7 s, 12.7 s, 12.7 s |
 
-The Rust test run grew by about 6 s, with the property tests (#154) the largest addition since the baseline (not profiled); the UI suite is about 1.4 s faster.
+The Rust test run grew by about 6 s. The property tests (#154) are the largest addition since the baseline, but nobody profiled them. The UI suite is about 1.4 s faster.
 
 ## Flake rate
 
-Both suites ran 3 times in a row on the final head: 0 failed runs of 6. The run log (`runs.tsv`, 285 rows) records no flaky-test outcome, so the recorded rate is still 0 of 285; as at the baseline it does not record reruns, so this is a floor.
+Both suites ran 3 times in a row on the final head: 0 failed runs of 6. The run log (`runs.tsv`, 285 rows) records no flaky-test outcome, so the recorded rate is still 0 of 285. As at the baseline, it does not record reruns, so this is a floor.
 
 ## Rust, per module
 
-Test lines are the `#[cfg(test)]` block to end of file; for `import_acceptance_tests` and `testkit` (whole file under `#[cfg(test)]`), the whole file. `types` counts only real tests; the baseline counted the test blocks of six `types` files, the final all of them.
+Test lines are the `#[cfg(test)]` block to end of file. For `import_acceptance_tests` and `testkit` (whole file under `#[cfg(test)]`), they are the whole file. `types` counts only real tests. The baseline counted the test blocks of six `types` files. The final count uses all of them.
 
 | Module | Tests before | Tests after | Lines before | Lines after |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ Test lines are the `#[cfg(test)]` block to end of file; for `import_acceptance_t
 | `types` | 8 | 10 | 458 | 500 |
 | **Total (compared)** | **317** | **308** | **12,584** | **12,086** |
 
-New since the baseline, not compared: `ledger` (10 tests, 775 lines: owns what `transactions`, `spending` and `review` tested before), `money` (5, 129), `testkit` (3, 544, the shared kit itself), `clock` (no tests of its own; its fake `FixedClock` lives in `testkit`).
+New since the baseline, not compared: `ledger` (10 tests, 775 lines; it owns what `transactions`, `spending` and `review` tested before), `money` (5, 129), `testkit` (3, 544, the shared kit itself), `clock` (no tests of its own; its fake `FixedClock` lives in `testkit`).
 
 ## UI, per test file
 
@@ -99,9 +99,9 @@ New since the baseline, not compared: `lib/fake-backend.test` (8 tests, 60 lines
 
 ## Mutation scores (`cargo-mutants` 27.1.0)
 
-Same method as the baseline: `cargo mutants --in-place --file src/<module>.rs` in `src-tauri/`, one module at a time. **Score** = caught / (caught + missed); **strict** = caught / (caught + missed + timeout), the baseline table's "Score". Unviable mutants are left out. Full runs at `c91bfe0`; after the test commit (`d67333e`) the changed code was run again: all of `csv_import`, `ledger` and `categorize`, and the functions the new tests cover in `nicknames` (`days_from_iso`), `ollama` (`Ollama::json`), `startup` (`blocked_text`) and `updates` (`Checking`'s drop). `money` is `money.rs` plus `types/money.rs`, as in #238.
+Same method as the baseline: `cargo mutants --in-place --file src/<module>.rs` in `src-tauri/`, one module at a time. **Score** = caught / (caught + missed); **strict** = caught / (caught + missed + timeout), the baseline table's "Score". Unviable mutants are left out. Full runs at `c91bfe0`. After the test commit (`d67333e`), the changed code ran again: all of `csv_import`, `ledger` and `categorize`, and the functions the new tests cover in `nicknames` (`days_from_iso`), `ollama` (`Ollama::json`), `startup` (`blocked_text`) and `updates` (`Checking`'s drop). `money` is `money.rs` plus `types/money.rs`, as in #238.
 
-"Before" is the baseline row, or for a module without one the "after" row of its seam PR. `clock`, `backup` and `startup` had no score before (#283 did not run the tool), so they have nothing to compare against.
+"Before" is the baseline row, or for a module without one the "after" row of its seam PR. `clock`, `backup` and `startup` had no score before (#283 did not run the tool), so they have no earlier score to compare against.
 
 | Module | Before (caught / missed / timeout) | Before score (strict) | Mutants | Caught | Missed | Timeout | Unviable | Score (strict) |
 |---|---|---|---|---|---|---|---|---|
@@ -122,7 +122,7 @@ Same method as the baseline: `cargo mutants --in-place --file src/<module>.rs` i
 | `backup` | none | | 76 | 55 | 6 | 0 | 15 | 90.2 % (90.2 %) |
 | `startup` | none | | 25 | 19 | 0 | 0 | 6 | 100 % (100 %) |
 
-No score is below its before score and no module has more timeouts than before. Strict scores for `ofx` and `ledger` are lower only because each has fewer mutants around the same timeouts (amount parsing moved from `ofx` to `money`; `ledger` has two fewer caught mutants than in #279, since #219 moved its SQL to `query!`).
+No score is below its before score and no module has more timeouts than before. Strict scores for `ofx` and `ledger` are lower only because each has fewer mutants around the same timeouts. Amount parsing moved from `ofx` to `money`. `ledger` has two fewer caught mutants than in #279, because #219 moved its SQL to `query!`.
 
 ### Baseline misses
 
@@ -144,17 +144,17 @@ Fixed with a test or a rewrite in this ticket:
 | `ollama.rs` `>` to `>=` in `Ollama::json` | `a_body_of_exactly_the_limit_is_read`: a body of exactly `MAX_BODY` bytes is read. |
 | `startup.rs` `blocked_text` returns `String::new()` or `"xyzzy"` | `outcome_maps_each_startup_problem` now asserts the literal text instead of calling `blocked_text`. |
 | `updates.rs` `==` to `!=` in `Checking`'s drop | `a_finished_check_unmarks_only_its_own_database`: two checks in flight, the first ends, only its database is unmarked. |
-| `nicknames.rs` `-` to `/` in `days_from_iso` (timeout) | Its own test failed at once, but a `ledger` property test spent over 60 s shrinking. `testkit::proptest_config` now stops shrinking after 10 s, so it is caught. |
+| `nicknames.rs` `-` to `/` in `days_from_iso` (timeout) | Its own test failed at once, but a `ledger` property test spent over 60 s shrinking. `testkit::proptest_config` now stops shrinking after 10 s, so the mutant is caught. |
 
 Still open, each with its reason:
 
 | Mutant | Reason |
 |---|---|
 | `builds.rs:168:44` `+` to `-` and to `*` in `build_plan` (from #279) | The summed message cost only matters at the window's edge; `fit` owns that decision and is tested with given costs, and the build tests' examples fit either way. |
-| `ollama.rs:401:29` `>` to `==` and to `>=` in `Ollama::stream` | The line limit is checked on the unterminated tail at each chunk edge, and the TCP stack sets the edges, so no test can place one at exactly 1 MiB. One byte either side of 1 MiB is harmless. |
-| `updates.rs:117:5` `launch_check` does nothing | The real-network entry point: by the ports rule, tests call `launch_with` with a fake `ReleaseSource`, never GitHub. |
+| `ollama.rs:401:29` `>` to `==` and to `>=` in `Ollama::stream` | Zeni checks the line limit on the unterminated tail at each chunk edge. The TCP stack sets the edges, so no test can place one at exactly 1 MiB. One byte either side of 1 MiB is harmless. |
+| `updates.rs:117:5` `launch_check` does nothing | The real-network entry point. By the ports rule, tests call `launch_with` with a fake `ReleaseSource`, never GitHub. |
 | `backup.rs:148:23` match guard `AlreadyExists` to `false` | Equivalent: a name clash falls to the next arm, where the target exists, so the result is still `Ok(false)`. |
-| `backup.rs:148:23` guard to `true`, `148:36` `==` to `!=`, `150:19` guard to `true` or `false`, delete `!` | Only differ when the filesystem refuses hard links (FAT); tests run where hard links work, and the FAT fallback is a marked shortcut. |
+| `backup.rs:148:23` guard to `true`, `148:36` `==` to `!=`, `150:19` guard to `true` or `false`, delete `!` | Only differ when the filesystem refuses hard links (FAT). Tests run where hard links work, and the FAT fallback is a marked shortcut. |
 
 ### Timeouts
 

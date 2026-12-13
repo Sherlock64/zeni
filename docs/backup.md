@@ -29,15 +29,15 @@ Zeni lists only files in the backup folder that follow this naming pattern. It i
 
 - **Daily:** the first time Zeni starts on a given day, it writes a daily backup, even before you unlock. Later starts that day write nothing.
 - **Before revert:** reverting an import writes a backup first. If that backup fails, Zeni reverts nothing and shows why. To get a reverted import back, restore its before-revert backup.
-- **Before account delete:** deleting an account writes a backup first. If that backup fails, Zeni deletes nothing and shows why. The backup is the only way back: to get the account, its imports and its transactions back, restore its before-account-delete backup. Deleting an account can't be undone any other way.
+- **Before account delete:** deleting an account writes a backup first. If that backup fails, Zeni deletes nothing and shows why. The backup is the only way back. To get the account, its imports and its transactions back, restore its before-account-delete backup.
 
 ## How many backups Zeni keeps
 
-Daily, before-revert and before-account-delete backups are automatic. Zeni keeps the newest 14 of them together and deletes older ones. Manual backups, safety copies and before-update backups are never deleted; remove them yourself when you no longer need them.
+Daily, before-revert and before-account-delete backups are automatic. Zeni keeps the newest 14 of them together and deletes older ones. Zeni never deletes manual backups, safety copies or before-update backups. Remove them yourself when you no longer need them.
 
 To change the number, enter a value from 1 to 365 in **Automatic backups to keep** and click **Save**. Zeni deletes extra automatic backups right away.
 
-To restore a backup when Zeni can't open (for example after data from a newer Zeni), see [Restore a backup by hand](install.md#restore-a-backup-by-hand).
+If Zeni can't open, for example after data from a newer Zeni, see [Restore a backup by hand](install.md#restore-a-backup-by-hand).
 
 ## Back up now
 
@@ -61,9 +61,9 @@ A safety copy is a backup like any other. You can restore it later from the list
 
 ## Undo restore
 
-If Zeni shows the unlock screen after a restore, it also offers **Undo restore**. It puts back the data you had before the restore, from the safety copy. The safety copy stays in the backup folder.
+If Zeni shows the unlock screen after a restore, it also offers **Undo restore**. Undo restore puts back the data you had before the restore, from the safety copy. The safety copy stays in the backup folder.
 
-Undo restore is available only until you close Zeni or restore again. If Zeni opened straight onto the restored data, or the button is gone, restore the safety copy from the list instead.
+Undo restore is available only until you close Zeni or restore again. If Zeni opened on the restored data, or the button is gone, restore the safety copy from the list instead.
 
 ## Restoring a backup made before a security reset
 
@@ -79,5 +79,5 @@ This happens, for example, when the folder is on a USB drive that isn't plugged 
 
 - **Back up now** shows an error. Plug in the drive or choose another folder, then try again.
 - **Daily backup:** Settings > Backups shows "Today's automatic backup didn't work" with the reason. Zeni keeps working and tries again the next time it starts. You can also click **Back up now**.
-- **Revert**, **delete account** and **restore** stop and change nothing, because they need their backup or safety copy first.
+- Revert, delete account and restore stop and change nothing. Each needs its backup or safety copy first.
 - The list of backups shows an error with **Try again**.
