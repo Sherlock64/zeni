@@ -19,7 +19,7 @@ effort: medium
    Shaped from one issue that became one ticket → rewrite that issue in place instead of creating one: `gh issue edit <n> --title "<title>" --body-file <file>`, replace its `state:` label the same way, add the door label, and for a small ticket `--add-label size:small`.
 
 ## Size
-Judge each ticket's size with your best judgement; there is no definition. A small one has one clear approach and low risk, and gets the label `size:small` on the create call and a `## Plan` section after Decisions: the approach and the tests (criterion, test name, file). `/go` posts it as the plan without running the planner. Anything else gets no size label and no plan.
+Judge each ticket's size with your best judgement; there is no definition. A small one (a few files, one clear approach, no risk) gets the label `size:small` on the create call and a `## Plan` section after Decisions: the approach and the tests (criterion, test name, file). `/go` posts it as the plan without running the planner. Anything else gets no size label and no plan.
 
 ## Ticket template
 ```
