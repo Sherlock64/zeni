@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.3.0
+
+- Discount is a new built-in Spending category for coupons and discounts taken off a purchase. It is locked like Sales tax and Tip, can be picked for transactions and nickname defaults, and marks your model build out of date.
+- An existing category named Discount is renamed to "Discount (id)" and keeps its transactions and nicknames.
+- You can split a transaction into lines, each with a name, an amount and a category: right-click a row and pick Split…, or click the row to open it.
+- A split row shows an items badge and a warning when its lines don't add up to the bank amount; the difference counts in the row's own category.
+- Spending counts each line in its own category. Discounts can be negative lines.
+- A category used only by a line now counts as used when you delete it.
+
 ## 10.2.0
 
 - Two new built-in spending categories, Sales tax and Tip, appear at the end of the category list. They are locked (no edit or delete) but you can pick them anywhere, and the model can use them.
