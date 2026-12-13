@@ -34,6 +34,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `review.rs` (unreviewed model groups)
 - `builds.rs` (model builds, trimmed to the Ollama context window)
 - `spending.rs` (shared spending query: transfers excluded, refunds reduce spending)
+- `lines.rs` (split a transaction into lines: `save` replaces a row's whole set in one transaction and validates names, amounts and categories, refuses a $0.00 row and a linked transfer, and dismisses a suggested link; `list` reads them back; the Discrepancy is computed in `ledger.rs`, never stored)
 - `transfers.rs` (transfer links: pure `plan` matching, the import step `match_import` run inside the import transaction, `link_pair` shared with the Transfers page, the `transfer_auto_link` setting; the Transfers page's scan job (`start_transfer_scan`, batches of 500, sets `transfer_scan_done`), the paged list and link/unlink, and `link_rows` for a pair picked by hand on the Search tab, which refuses same-account, same-sign, already-linked and missing rows)
 - `import_acceptance_tests.rs` (V3 acceptance tests over the fixtures)
 - `version.rs` (`APP_VERSION`, semver parse)
