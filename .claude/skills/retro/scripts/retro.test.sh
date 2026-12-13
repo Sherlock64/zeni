@@ -44,7 +44,8 @@ mkdir -p "$q/s3/subagents"
 {
   u 2026-12-01T09:00:00Z t7-thing '/go 7'
   a m1 2026-12-01T09:00:01Z t7-thing claude-sonnet-5-5 1 0 0 0 1
-  printf '{"type":"assistant","requestId":"m2","timestamp":"2026-12-01T09:30:00Z","gitBranch":"t7-thing","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":1},"content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"comment 7 --body No progress: same failure twice"}}]}}\n'
+  printf '{"type":"assistant","requestId":"m2","timestamp":"2026-12-01T09:30:00Z","gitBranch":"t7-thing","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":1},"content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"gh issue comment 7 --body No progress: same failure twice"}}]}}\n'
+  printf '{"type":"assistant","requestId":"m3","timestamp":"2026-12-01T09:31:00Z","gitBranch":"t7-thing","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":1},"content":[{"type":"tool_use","id":"tu2","name":"Bash","input":{"command":"gh issue comment 7 --body ## /go plan notes: No progress: is quoted here"}},{"type":"tool_use","id":"tu3","name":"Edit","input":{"new_string":"No progress: mid-text"}}]}}\n'
 } >"$q/s3.jsonl"
 {
   u 2026-12-01T10:00:00Z t7-thing 'start'
@@ -80,7 +81,8 @@ check(agents["implementer"]["fresh"] == 2 and agents["implementer"]["resumes"] =
 check(agents["test-writer"] == {"fresh": 1, "resumes": 0, "cold": 0, "cache_write": 0, "cache_read": 0}, "agents_per_role_counts_fresh_and_resumes: a lone agent has no resumes")
 check(agents["implementer"]["cold"] == 1, "agents_per_role_counts_cold_restarts: only the 7-minute gap counts")
 check(agents["implementer"]["cache_write"] == 3000 and agents["implementer"]["cache_read"] == 12000, "agents_per_role_sums_cache_writes_and_reads")
-check(t["by_ticket_flow"] == {"7": {"failure_rounds": 2, "no_progress": 1}}, "ticket_counts_failure_rounds_and_no_progress_stops")
-check("By agent" in html and "Failure rounds" in html and "Cold restarts" in html, "page_shows_agent_and_ticket_tables")
+check(t["by_ticket_flow"] == {"7": {"later_rounds": 2, "no_progress": 1}}, "ticket_counts_later_rounds_and_no_progress_stops")
+check("By agent" in html and "Later rounds" in html and "Cold restarts" in html, "page_shows_agent_and_ticket_tables: headings")
+check(json.dumps(t["by_agent"]) in html and json.dumps(t["by_ticket_flow"]) in html, "page_shows_agent_and_ticket_tables: rendered data holds the counts")
 PY
 echo "PASS: retro.test.sh"

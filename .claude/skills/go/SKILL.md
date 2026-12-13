@@ -29,7 +29,7 @@ The issue's step label says where the ticket stands. Run the first row that matc
 | `state:testing` | `test`: for the plan while `Tests` is unticked, else for the first unticked finding; none left → `verify` (a security finding is never listed, so verify finds it again) |
 | `state:implementing` | `implement`: the whole plan while no implementer commit exists, else the first unticked finding; none left → `verify` |
 | `state:verifying` | `verify` |
-| `state:documenting` | `docs`; for a `door:docs` ticket, `verify` once the docs are committed (see below) |
+| `state:documenting` | `docs`; a `door:docs` ticket with a `Docs for #<n>` commit after the plan comment has its docs done: `verify` (see below) |
 | `state:landing` | `pr` if no PR is open, else `land` |
 
 Set a skill's step label before you run it, whether the table picked it or the skill before named it. Each skill ends by naming the next one, and only after its work is pushed, so a fresh session that runs the table picks up where the last one stopped.

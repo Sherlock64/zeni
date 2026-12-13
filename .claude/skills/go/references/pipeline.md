@@ -8,6 +8,10 @@ For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*
 - `door.yml`: exactly one `door:` label per PR. `intake.yml`: labels new issues.
 - `src-tauri/deb/postrm` never deletes user data.
 
+## The /go route
+- `door:docs` tickets skip `test` and `implement`: plan, docs, verify (reviewer and security), pr.
+- One agent per role is kept for the session and resumed with `SendMessage` (`go`, Session agents). The old Retries limit is gone: after a failed attempt the reviewer judges progress, and a stall sets `state:needs-human`.
+
 ## Hard limits (a change that breaks one is wrong)
 - Nothing that costs money or needs a paid plan.
 - GitHub-hosted `ubuntu-24.04` runners only.

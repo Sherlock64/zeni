@@ -17,7 +17,7 @@ COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>|^/([\w:-]+)", re
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 TICKET = re.compile(r"^t(\d+)-")
 COLD_SECONDS = 300
-STOP = "No progress:"
+STOP = re.compile(r"gh (?:issue comment|api\b.*/comments).*?(?:--body|-b|body=)[ =]+[\"']?No progress:", re.S)
 
 
 def tokens(usage):
@@ -108,12 +108,12 @@ def stops(path, since, until):
         except json.JSONDecodeError:
             continue
         stamp = entry.get("timestamp")
-        if stamp and not (since <= stamp < until):
+        if not stamp or not (since <= stamp < until):
             continue
         content = (entry.get("message") or {}).get("content")
         if entry.get("type") == "assistant" and isinstance(content, list):
             for block in content:
-                if block.get("type") == "tool_use" and STOP in json.dumps(block.get("input")):
+                if block.get("type") == "tool_use" and block.get("name") == "Bash" and STOP.search((block.get("input") or {}).get("command", "")):
                     found.add(block.get("id"))
     return len(found)
 
@@ -165,7 +165,7 @@ def session(path, since, until):
         "by_model": {m: {**r, "usd": None if r["usd"] is None else round(r["usd"], 4)} for m, r in models.items()},
         "subagents_usd": {k: round(v, 4) for k, v in agents.items()},
         "agents": roles,
-        "failure_rounds": sum(roles.get(k, {}).get("resumes", 0) for k in ("implementer", "test-writer")),
+        "later_rounds": sum(roles.get(k, {}).get("resumes", 0) for k in ("implementer", "test-writer")),
         "no_progress": stops(path, since, until),
     }
 
@@ -181,8 +181,8 @@ def summarise(sessions):
             for k, v in row.items():
                 into[k] += v
         if s["ticket"]:
-            into = flow.setdefault(s["ticket"], {"failure_rounds": 0, "no_progress": 0})
-            into["failure_rounds"] += s["failure_rounds"]
+            into = flow.setdefault(s["ticket"], {"later_rounds": 0, "no_progress": 0})
+            into["later_rounds"] += s["later_rounds"]
             into["no_progress"] += s["no_progress"]
         roles[s["role"]] += s["usd"]
         if s["ticket"]:

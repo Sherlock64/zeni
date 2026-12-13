@@ -62,7 +62,7 @@ const bars=(id,o,lab=k=>k)=>{const e=Object.entries(o||{}).slice(0,12),m=Math.ma
 bars('role',t.by_role);bars('model',t.by_model,k=>k.replace(/^claude-/,''));bars('ticket',t.by_ticket,k=>'#'+k);
 const num=x=>Number(x||0).toLocaleString('en-US');
 set('agents','<tr><th>Role</th><th class="n">Fresh starts</th><th class="n">Resumes</th><th class="n">Cold restarts</th><th class="n">Cache writes</th><th class="n">Cache reads</th></tr>'+Object.entries(t.by_agent||{}).map(([k,r])=>`<tr><td>${esc(k)}</td><td class="n">${num(r.fresh)}</td><td class="n">${num(r.resumes)}</td><td class="n">${num(r.cold)}</td><td class="n">${num(r.cache_write)}</td><td class="n">${num(r.cache_read)}</td></tr>`).join(''));
-set('flow','<tr><th>Ticket</th><th class="n">Failure rounds</th><th class="n">No-progress stops</th></tr>'+Object.entries(t.by_ticket_flow||{}).map(([k,r])=>`<tr><td>#${esc(k)}</td><td class="n">${num(r.failure_rounds)}</td><td class="n">${num(r.no_progress)}</td></tr>`).join(''));
+set('flow','<tr><th>Ticket</th><th class="n">Later rounds</th><th class="n">No-progress stops</th></tr>'+Object.entries(t.by_ticket_flow||{}).map(([k,r])=>`<tr><td>#${esc(k)}</td><td class="n">${num(r.later_rounds)}</td><td class="n">${num(r.no_progress)}</td></tr>`).join(''));
 const b=n.baseline||[];
 if(!b.length)document.getElementById('base-band').remove();
 else set('base','<tr><th>Run</th><th class="n">Spend</th><th class="n">Merged</th><th class="n">$/PR</th></tr>'+b.map(r=>`<tr><td>${esc(r.run)}</td><td class="n">${$(r.usd)}</td><td class="n">${esc(r.merged)}</td><td class="n">${r.merged?$(r.usd/r.merged):'—'}</td></tr>`).join(''));

@@ -14,4 +14,7 @@ Docs never block on quality: the user reviews them whenever they like, even afte
    - No → commit as `Docs for #<n>`, push, done.
    - Yes → resume the same `doc-writer` with the finding, to fix forward; check again. The finding stays in this session.
 
+## For a finding
+A reviewer or security finding from `verify` on a `door:docs` ticket: resume the session's `doc-writer` with the finding (a security finding stays in this session) and the worktree path, then run steps 2 and 3 again.
+
 Next: `pr`, or `land` if a PR is already open. A `door:docs` ticket goes to `verify` first (its docs are the whole change), and `docs` handles its findings.
