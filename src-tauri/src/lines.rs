@@ -6,6 +6,7 @@ use crate::types::{
 use crate::{ledger, overlay, security};
 
 const MAX_LINES: usize = 200;
+const MAX_LINE_CENTS: u64 = 1_000_000_000_000_000;
 
 async fn amount_of(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<Cents, AppError> {
     sqlx::query_scalar("SELECT amount_cents FROM raw_transactions WHERE id = ?")
@@ -16,13 +17,13 @@ async fn amount_of(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<Cents, 
 }
 
 pub async fn save(state: &AppState, request: SaveTransactionLinesRequest) -> Result<(), AppError> {
-    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
-    let amount = amount_of(&mut tx, request.transaction_id).await?;
     if request.lines.len() > MAX_LINES {
         return Err(AppError::Validation(format!(
             "A transaction can have at most {MAX_LINES} lines."
         )));
     }
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let amount = amount_of(&mut tx, request.transaction_id).await?;
     if !request.lines.is_empty() && amount.get() == 0 {
         return Err(AppError::Validation(
             "A transaction of $0.00 can't be split.".into(),
@@ -66,6 +67,11 @@ pub async fn save(state: &AppState, request: SaveTransactionLinesRequest) -> Res
                 }
             })
         })?;
+        if cents.get().unsigned_abs() > MAX_LINE_CENTS {
+            return Err(AppError::Validation(format!(
+                "Line {number}: that amount is too large."
+            )));
+        }
         overlay::check_category(&mut tx, line.category_id).await?;
         parsed.push((name, cents, line.category_id));
     }
