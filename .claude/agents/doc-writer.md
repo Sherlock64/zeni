@@ -23,4 +23,4 @@ You may change anything outside the application code: `docs/`, `README.md`, and 
 
    Change nothing the diff doesn't touch.
 4. Never describe a security weakness, a secret, or private data. The repo is public.
-5. Don't commit and don't push. The ticket session commits after the security check.
+5. Don't commit and don't push. The ticket session commits after the reviewer and security pass.

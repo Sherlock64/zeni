@@ -34,8 +34,8 @@ The issue's step label says where the ticket stands. Run the first row that matc
 | `state:needs-human`, and the user hasn't answered in this session | stop: link the comment that says what's needed |
 | PR merged, or `state:merged` | done |
 | `state:ready`, `state:planning`, or no step label | `plan` |
-| `state:testing` | `test` for the plan while `Tests` is unticked, else for the first unticked finding. None left → `verify` (a security finding is never listed, so verify finds it again) |
-| `state:implementing` | `implement` for the whole plan while no implementer commit exists, else the first unticked finding. None left → `verify` |
+| `state:testing` | `test` for the plan while `Tests` is unticked, else for the first unticked finding. None left → `verify`. An open `BLOCK` or `FIX-HERE` entry for #<n> in the findings file also routes here (a security finding is never listed on the issue) |
+| `state:implementing` | `implement` for the whole plan while no implementer commit exists, else the first unticked finding or an open `BLOCK`/`FIX-HERE` entry for #<n>. None left → `verify` |
 | `state:verifying` | `verify` |
 | `state:documenting` | `docs`. A `door:docs` ticket with a `Docs for #<n>` commit after the plan comment has its docs done → `verify` (see below) |
 | `state:landing` | `pr` if no PR is open, else `land` |
@@ -43,7 +43,7 @@ The issue's step label says where the ticket stands. Run the first row that matc
 Set a skill's step label before you run it, whether the table picked it or the skill before named it. Each skill names the next one only after it pushes its work. A fresh session that runs the table then picks up where the last one stopped.
 
 **`door:docs` tickets** skip `test` and `implement`. The route is `plan` (no Tests), `docs`, `verify`, `pr`.
-- `docs`: the doc-writer makes all of the ticket's changes.
+- `docs`: the doc-writer makes all of the ticket's changes. The reviewer and security check them uncommitted, and `docs` commits when both pass.
 - `verify`: the reviewer and security check the result. There is no real-app verifier. A finding goes back to `docs`, not `test`.
 - Set `state:documenting` after `plan` and `state:verifying` after `docs`.
 
@@ -77,7 +77,13 @@ Push right after every commit (`--force-with-lease` after a rebase). Then any se
 Keep one step label at a time. Replace the old one whenever you set one.
 - Add `state:needs-human` beside the step label, never in place of it.
   - Add a one-line issue comment that says what's needed.
-- Never put a security finding in GitHub.
+- Never put a security finding in GitHub or PR text. They say only "a security finding" or "security: reviewed".
+- Security findings live in `$(git rev-parse --git-common-dir)/security/findings.md`, private and shared by every worktree. The `security` agent appends its findings.
+- A resumed session reads only the entries with `Source: #<n>` for this ticket and `Status: open` from that file. It does not rely on memory. Every skill that reads the file filters the same way.
+- The session marks an entry `Status: fixed <sha>` (with `sed -i` on its line) once the commit that fixes it is pushed:
+  - in `implement`, step 4, for a finding fixed by code
+  - in `test`, for a security finding whose new test already passes (the test commit's sha)
+  - in `docs`, step 5, for a finding fixed by the doc-writer
 
 ## Report
 Report to the chat only when the ticket waits on the user or merges, in one line: `#<n> · <merged | waits on you: why> · PR: <link>`.

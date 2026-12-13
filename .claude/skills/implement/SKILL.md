@@ -21,6 +21,6 @@ user-invocable: false
 
    Filling in a `todo!()` stub is not test code.
 3. Run `.claude/skills/go/scripts/check.sh task` in the background. Red, or no new commit → resume the same implementer with the output. It fixes forward. See `go`, Failed attempts.
-4. Push. Tick the finding in the plan comment's Progress list.
+4. Push. Tick the finding in the plan comment's Progress list. A security finding has no tick: mark its entry in the private findings file `Status: fixed <sha>` instead (`go`, Labels).
 
 Next: `implement` for the next unticked finding. When all are ticked, `verify`.

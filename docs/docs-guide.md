@@ -62,6 +62,8 @@ The repo is public. Docs never contain:
 - real account data or real bank files
 - a private path or a personal detail
 
+Security findings never go in any repo file, commit, issue, PR, status or changelog entry. They live in a private file under the git common directory (see `.claude/skills/go/SKILL.md`, Labels).
+
 ## Skill and agent files
 - Steps are imperative, one condition each: "Red check → resume the implementer."
 - Use the exact label, file, command and agent names.
