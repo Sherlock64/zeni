@@ -44,6 +44,18 @@ On narrower windows the column is hidden to give the description room. The accou
 
 On **Review**, the account name also shows in each row. From 1024 pixels up it is a column beside the description. Below that, it sits under the description.
 
+## Split a transaction into lines
+
+A purchase can cover several things, such as groceries and a household item. To split one, right-click the row and pick **Split…**, or click the row to open it and pick **Split into lines**. Each line has a **Name** (1 to 100 characters), an **Amount** and a **Category**. **Add line** adds one, the cross removes one, and **Save** stores the lines. **Cancel** drops your edits. A line with no category is uncategorized. A negative amount is a discount.
+
+Enter amounts as positive numbers in the direction of the transaction: 4.99 on a purchase. Amounts must be whole cents.
+
+A split row shows an items badge, such as "3 items". Click the row to show or hide its lines; the right-click menu says **Show lines** or **Hide lines**. To remove the split, save it with every line removed.
+
+If the lines don't add up to the bank amount, the row shows a warning with the **Discrepancy**: the bank amount minus the lines. You can still save. The Discrepancy counts in the row's own category, so the row always totals its bank amount in [spending](categories.md#spending-rules).
+
+A transaction of $0.00 and a row in a linked transfer can't be split; unlink the transfer first. Splitting a row dismisses a suggested transfer match for it. The imported row and its category never change. A category used only by a line counts as used when you delete it. Deleting a category moves its lines to the replacement, or leaves them uncategorized. Reverting an import or deleting an account removes the lines.
+
 ## Keyboard and screen readers
 
 Each filter has a label, and **Sort by** is a menu you can open with the keyboard. Column headers that sort are buttons, and the active header says whether the sort is ascending or descending.

@@ -29,3 +29,24 @@ export const routingNumberError = (value: string) =>
   routingNumberValid(value) ? undefined : "Enter a valid 9-digit routing number.";
 
 export const ownerError = (value: string) => (value.trim() ? textError(value, "the account owner") : undefined);
+
+const LINE_AMOUNT_MAX = 1000000000000000n;
+
+export const lineAmountError = (input: string): string | undefined => {
+  const value = input.trim();
+  const match = /^(-?)\$?(\d+)(?:\.(\d{1,5}))?$/.exec(value.startsWith("$-") ? `-${value.slice(2)}` : value);
+  if (!match) return "Enter an amount like 4.99 or -1.00.";
+  const [, , whole, fraction = ""] = match;
+  if (/[1-9]/.test(fraction.slice(2))) return "Use whole cents, like 4.99.";
+  const cents = BigInt(whole) * 100n + BigInt(fraction.slice(0, 2).padEnd(2, "0"));
+  if (cents > LINE_AMOUNT_MAX) return "That amount is too large.";
+};
+
+export const lineAmountCents = (input: string): number => {
+  if (lineAmountError(input)) return 0;
+  const value = input.trim();
+  const match = /^(-?)\$?(\d+)(?:\.(\d*))?$/.exec(value.startsWith("$-") ? `-${value.slice(2)}` : value);
+  if (!match) return 0;
+  const cents = Number(match[2]) * 100 + Number((match[3] ?? "").slice(0, 2).padEnd(2, "0"));
+  return match[1] ? -cents : cents;
+};

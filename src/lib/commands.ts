@@ -67,6 +67,9 @@ import type { SpendingSummary } from "@/types/bindings/SpendingSummary";
 import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
 import type { StartModelDownloadRequest } from "@/types/bindings/StartModelDownloadRequest";
 import type { StartupStatus } from "@/types/bindings/StartupStatus";
+import type { ListTransactionLinesRequest } from "@/types/bindings/ListTransactionLinesRequest";
+import type { SaveTransactionLinesRequest } from "@/types/bindings/SaveTransactionLinesRequest";
+import type { TransactionLine } from "@/types/bindings/TransactionLine";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
 import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { UnlockRequest } from "@/types/bindings/UnlockRequest";
@@ -180,6 +183,10 @@ export const reorderCategories = (request: ReorderCategoriesRequest) =>
 export const deleteCategory = (request: DeleteCategoryRequest) => call<null>("delete_category", { request });
 export const setTransactionCategory = (request: SetTransactionCategoryRequest) =>
   call<null>("set_transaction_category", { request });
+export const listTransactionLines = (request: ListTransactionLinesRequest) =>
+  call<TransactionLine[]>("list_transaction_lines", { request });
+export const saveTransactionLines = (request: SaveTransactionLinesRequest) =>
+  call<null>("save_transaction_lines", { request });
 export const setTransactionsCategory = (request: SetTransactionsCategoryRequest) =>
   call<number>("set_transactions_category", { request });
 export const ollamaSettings = () => call<OllamaSettings>("ollama_settings");

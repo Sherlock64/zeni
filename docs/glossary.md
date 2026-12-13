@@ -25,6 +25,9 @@ Zeni's domain terms as the code uses them. One line each; details live in the li
 - **Transfer link**: a pair of raw rows, one negative (outflow) and one positive (inflow), in two different accounts, that are the same money moving between them; one row in `transfer_links`, with a status of suggested, linked, unlinked or dismissed ([importing.md](importing.md#transfers-between-your-accounts)).
 - **Suggested pair**: a candidate transfer link Zeni found but didn't link, because the row had more than one possible other side or auto-link is off.
 - **Linked transfer**: a transfer link with status `linked`; both rows show Account transfer and count as transfers in spending (`transfers.rs`).
+- **Line**: one part of a split transaction, with a name, an amount in the transaction's direction (negative is a discount) and a category; a row in `transaction_lines` (`lines.rs`, [transactions.md](transactions.md#split-a-transaction-into-lines)).
+- **Split row**: a transaction with at least one line; it shows an items badge, and its lines count in their own categories in spending.
+- **Discrepancy**: the bank amount's size minus the sum of a split row's lines; computed on read, shown as a warning, and counted in the row's own category so the row still totals its bank amount.
 
 ## Nicknames
 

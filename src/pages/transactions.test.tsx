@@ -32,6 +32,8 @@ const row: Transaction = {
   reviewed: false,
   note: null,
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
 };
 const category = (id: number, name: string): Category => ({
   id,
@@ -649,4 +651,210 @@ test("the description tooltip uses popover colours", async () => {
   const classes = document.querySelector('[data-slot="tooltip-content"]')!.className.split(/\s+/);
   expect(classes).toEqual(expect.arrayContaining(["bg-popover", "text-popover-foreground", "border"]));
   expect(classes).not.toContain("bg-foreground");
+});
+
+const trOf = (text: string) => screen.getByText(text).closest("tr")!;
+const descriptionCell = (text: string) => within(screen.getByText(text).closest("td")!);
+const expanded = (text: string) => trOf(text).getAttribute("aria-expanded");
+const useLines = (stored: { name: string; amountCents: number; categoryId: number | null }[] = []) => {
+  const saves: unknown[] = [];
+  backend.on("list_transaction_lines", () => stored);
+  backend.on("save_transaction_lines", (request: unknown) => (saves.push(request), null));
+  return saves;
+};
+const menuFor = async (text: string) => {
+  fireEvent.contextMenu(trOf(text));
+  return screen.findByRole("menu");
+};
+
+test("clicking a row opens it below and clicking again closes it", async () => {
+  useLines();
+  setRows(rowsOf(2));
+  renderPage();
+  await screen.findByText("ROW 1");
+  expect(expanded("ROW 1")).toBe("false");
+
+  fireEvent.click(screen.getByText("ROW 1"));
+  expect(await screen.findByText("Not split")).toBeTruthy();
+  expect(expanded("ROW 1")).toBe("true");
+  const detail = screen.getByText("Not split").closest("tr")!;
+  expect(detail.previousElementSibling).toBe(trOf("ROW 1"));
+  expect(Number(detail.querySelector("td")!.getAttribute("colspan"))).toBeGreaterThan(1);
+
+  fireEvent.click(screen.getByText("ROW 2"));
+  await waitFor(() => expect(expanded("ROW 2")).toBe("true"));
+  expect(expanded("ROW 1")).toBe("false");
+  expect(screen.getAllByText("Not split")).toHaveLength(1);
+
+  fireEvent.click(screen.getByText("ROW 2"));
+  await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
+  expect(expanded("ROW 2")).toBe("false");
+});
+
+test("pressing Enter on a focused row toggles it, and keys inside the open row do not", async () => {
+  useLines();
+  setRows(rowsOf(1));
+  renderPage();
+  await screen.findByText("ROW 1");
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Uncategorized" }), { key: "Enter" });
+  expect(expanded("ROW 1")).toBe("false");
+
+  fireEvent.keyDown(trOf("ROW 1"), { key: "Enter" });
+  expect(await screen.findByText("Not split")).toBeTruthy();
+  expect(expanded("ROW 1")).toBe("true");
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Split into lines" }), { key: "Enter" });
+  expect(expanded("ROW 1")).toBe("true");
+  expect(screen.getByText("Not split")).toBeTruthy();
+
+  fireEvent.keyDown(trOf("ROW 1"), { key: "Enter" });
+  await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
+  expect(expanded("ROW 1")).toBe("false");
+});
+
+test("clicking the category button still opens Categorize and does not open the row", async () => {
+  useLines();
+  setRows(rowsOf(1, () => ({ category: "Groceries", categoryId: 4, setBy: "user" })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByRole("button", { name: "Groceries, set by You" }));
+  expect(await screen.findByRole("dialog", { name: "Categorize" })).toBeTruthy();
+  expect(expanded("ROW 1")).toBe("false");
+  expect(screen.queryByText("Not split")).toBeNull();
+});
+
+test("the context menu shows Split… for an unsplit row and Show lines or Hide lines for a split one", async () => {
+  useLines([{ name: "Milk", amountCents: 500, categoryId: null }]);
+  setRows(rowsOf(2, (i) => ({ lineCount: i === 1 ? 1 : 0, discrepancyCents: i === 1 ? 1350 : 0 })));
+  renderPage();
+  await screen.findByText("ROW 1");
+
+  let menu = within(await menuFor("ROW 1"));
+  expect(menu.getByRole("menuitem", { name: "Rename it" })).toBeTruthy();
+  expect(menu.getByRole("menuitem", { name: "Categorize…" })).toBeTruthy();
+  expect(menu.getByRole("menuitem", { name: "Split…" })).toBeTruthy();
+  expect(menu.queryByRole("menuitem", { name: /lines$/ })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+  menu = within(await menuFor("ROW 2"));
+  expect(menu.queryByRole("menuitem", { name: "Split…" })).toBeNull();
+  fireEvent.click(menu.getByRole("menuitem", { name: "Show lines" }));
+  expect(await screen.findByLabelText("Line 1 name")).toBeTruthy();
+  expect(expanded("ROW 2")).toBe("true");
+
+  menu = within(await menuFor("ROW 2"));
+  fireEvent.click(menu.getByRole("menuitem", { name: "Hide lines" }));
+  await waitFor(() => expect(screen.queryByLabelText("Line 1 name")).toBeNull());
+  expect(expanded("ROW 2")).toBe("false");
+});
+
+test("Split… opens the row ready to type the first line", async () => {
+  useLines();
+  setRows(rowsOf(1));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(within(await menuFor("ROW 1")).getByRole("menuitem", { name: "Split…" }));
+  expect(await screen.findByLabelText("Line 1 name")).toBeTruthy();
+  expect(expanded("ROW 1")).toBe("true");
+});
+
+test("Split… on an unsplit row that is already open starts the editor", async () => {
+  useLines();
+  setRows(rowsOf(1));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByText("ROW 1"));
+  expect(await screen.findByText("Not split")).toBeTruthy();
+  fireEvent.click(within(await menuFor("ROW 1")).getByRole("menuitem", { name: "Split…" }));
+  expect(await screen.findByLabelText("Line 1 name")).toBeTruthy();
+});
+
+test("a split row shows an \"n items\" chip after the description", async () => {
+  useLines();
+  setRows(rowsOf(3, (i) => ({ lineCount: [3, 1, 0][i] })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  expect(descriptionCell("ROW 1").getByText("3 items")).toBeTruthy();
+  expect(descriptionCell("ROW 2").getByText("1 item")).toBeTruthy();
+  expect(descriptionCell("ROW 3").queryByText(/\d+ items?$/)).toBeNull();
+  const chip = descriptionCell("ROW 1").getByText("3 items");
+  expect(chip.closest('[data-slot="badge"]')).not.toBeNull();
+  expect(screen.getByText("ROW 1").compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("a row with a discrepancy shows the warning icon and signed amount, for example ⚠ $93.52 and ⚠ −$15.00", async () => {
+  useLines();
+  setRows(rowsOf(4, (i) => ({ lineCount: [2, 1, 2, 0][i], discrepancyCents: [9352, -1500, 0, 0][i] })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  const short = descriptionCell("ROW 1").getByText(/\$93\.52/);
+  const over = descriptionCell("ROW 2").getByText(/-\$15\.00/);
+  for (const element of [short, over]) expect(element.closest("[class*='text-warning']")).not.toBeNull();
+  expect(short.textContent).toContain("⚠");
+  expect(over.textContent).toContain("⚠");
+  expect(descriptionCell("ROW 3").queryByText(/⚠|\$/)).toBeNull();
+  expect(descriptionCell("ROW 4").queryByText(/⚠|\$/)).toBeNull();
+});
+
+test("Split… on a linked row shows the backend refusal", async () => {
+  useLines();
+  backend.on("save_transaction_lines", () => {
+    throw { kind: "Validation", message: "This transaction is part of a linked transfer; unlink it first." };
+  });
+  setRows(rowsOf(1, () => ({ categoryId: 9, category: "Account transfer", setBy: "transfer", linkedAccount: "Savings" })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(within(await menuFor("ROW 1")).getByRole("menuitem", { name: "Split…" }));
+  fireEvent.change(await screen.findByLabelText("Line 1 name"), { target: { value: "Part" } });
+  fireEvent.change(screen.getByLabelText("Line 1 amount"), { target: { value: "1.00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("unlink it first");
+  expect(expanded("ROW 1")).toBe("true");
+});
+
+test("saving lines refreshes the row's chip and discrepancy", async () => {
+  let stored: { name: string; amountCents: number; categoryId: number | null }[] = [];
+  backend.on("list_transaction_lines", () => stored);
+  backend.on("save_transaction_lines", (request: { transactionId: number; lines: { name: string; amount: string; categoryId: number | null }[] }) => {
+    stored = request.lines.map((l) => ({ name: l.name, amountCents: Math.round(Number(l.amount) * 100), categoryId: l.categoryId }));
+    const sum = stored.reduce((total, l) => total + l.amountCents, 0);
+    const rows = (backend.get("list_transactions") as TransactionPage).rows.map((r) =>
+      r.id === request.transactionId ? { ...r, lineCount: stored.length, discrepancyCents: stored.length ? Math.abs(r.amountCents) - sum : 0 } : r,
+    );
+    backend.set("list_transactions", { rows, total: rows.length });
+    return null;
+  });
+  setRows([row]);
+  renderPage();
+  await screen.findByText("CORNER COFFEE");
+  expect(descriptionCell("CORNER COFFEE").queryByText(/item/)).toBeNull();
+
+  fireEvent.click(screen.getByText("CORNER COFFEE"));
+  fireEvent.click(await screen.findByRole("button", { name: "Split into lines" }));
+  fireEvent.change(screen.getByLabelText("Line 1 name"), { target: { value: "Milk" } });
+  fireEvent.change(screen.getByLabelText("Line 1 amount"), { target: { value: "4.99" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(descriptionCell("CORNER COFFEE").getByText("1 item")).toBeTruthy());
+  expect(descriptionCell("CORNER COFFEE").getByText(/\$13\.51/)).toBeTruthy();
+});
+
+test("an open row closes when the sort or a filter changes", async () => {
+  useLines();
+  setRows(rowsOf(2));
+  renderPage();
+  await screen.findByText("ROW 1");
+
+  fireEvent.click(screen.getByText("ROW 1"));
+  await screen.findByText("Not split");
+  fireEvent.click(screen.getByRole("button", { name: "Amount" }));
+  await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
+  expect(expanded("ROW 1")).toBe("false");
+
+  fireEvent.click(screen.getByText("ROW 1"));
+  await screen.findByText("Not split");
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-01" } });
+  await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
 });

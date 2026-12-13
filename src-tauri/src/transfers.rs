@@ -303,6 +303,7 @@ pub async fn link(state: &AppState, request: TransferLinkRequest) -> Result<(), 
         return Err(AppError::Validation("That pair can't be linked.".into()));
     }
     refuse_if_taken(&mut tx, pair).await?;
+    refuse_if_split(&mut tx, pair).await?;
     link_pair(&mut tx, pair).await?;
     tx.commit().await?;
     Ok(())
@@ -320,6 +321,23 @@ async fn refuse_if_taken(conn: &mut SqliteConnection, pair: TransferPair) -> Res
     if taken {
         return Err(AppError::Validation(
             "One of these rows is already linked.".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn refuse_if_split(conn: &mut SqliteConnection, pair: TransferPair) -> Result<(), AppError> {
+    let split = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM transaction_lines
+             WHERE raw_transaction_id IN (?1, ?2)) AS "split!: bool""#,
+        pair.outflow_id,
+        pair.inflow_id,
+    )
+    .fetch_one(conn)
+    .await?;
+    if split {
+        return Err(AppError::Validation(
+            "A transaction split into lines can't be linked as a transfer.".into(),
         ));
     }
     Ok(())
@@ -349,6 +367,7 @@ pub async fn link_rows(state: &AppState, request: LinkTransferRowsRequest) -> Re
         ));
     }
     refuse_if_taken(&mut tx, pair).await?;
+    refuse_if_split(&mut tx, pair).await?;
     link_pair(&mut tx, pair).await?;
     tx.commit().await?;
     Ok(())
@@ -371,7 +390,9 @@ pub async fn unlink(state: &AppState, request: TransferLinkRequest) -> Result<()
         "UPDATE transfer_links SET status = 'suggested', updated_at = CURRENT_TIMESTAMP \
          WHERE status = 'dismissed' AND (outflow_id = ?1 OR inflow_id = ?2) \
          AND NOT EXISTS (SELECT 1 FROM transfer_links l WHERE l.status = 'linked' \
-         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id))",
+         AND (l.outflow_id = transfer_links.outflow_id OR l.inflow_id = transfer_links.inflow_id)) \
+         AND NOT EXISTS (SELECT 1 FROM transaction_lines t WHERE t.raw_transaction_id \
+         IN (transfer_links.outflow_id, transfer_links.inflow_id))",
         pair.outflow_id,
         pair.inflow_id,
     )
@@ -1382,5 +1403,188 @@ mod tests {
             }
         }
         assert_eq!(f.links(), before);
+    }
+}
+
+#[cfg(test)]
+mod split_row_tests {
+    use super::*;
+    use crate::lines;
+    use crate::testkit::{TestDb, fixture_checking, fixture_savings, run};
+    use crate::types::LinkStatus::{Dismissed, Linked, Suggested, Unlinked};
+    use crate::types::{Cents, ImportStep, LineInput, SaveTransactionLinesRequest};
+    use std::time::{Duration, Instant};
+
+    struct Fixture(TestDb);
+
+    impl std::ops::Deref for Fixture {
+        type Target = TestDb;
+        fn deref(&self) -> &TestDb {
+            &self.0
+        }
+    }
+
+    fn fixture(name: &str) -> Fixture {
+        let db = Fixture(TestDb::unlocked_with(name, fixture_checking()));
+        assert_eq!(db.add_account(fixture_savings()), 2);
+        db
+    }
+
+    impl Fixture {
+        fn deposit(&self, account_id: i64, date: &str, cents: i64) -> i64 {
+            self.row()
+                .account(account_id)
+                .date(date)
+                .amount(Cents::new(cents))
+                .insert()
+        }
+        fn split(&self, transaction_id: i64) {
+            let line = LineInput {
+                name: "Part".into(),
+                amount: "1.00".into(),
+                category_id: None,
+            };
+            run(lines::save(
+                &self.state,
+                SaveTransactionLinesRequest {
+                    transaction_id,
+                    lines: vec![line],
+                },
+            ))
+            .unwrap();
+        }
+        fn seed(&self, outflow_id: i64, inflow_id: i64, status: LinkStatus) {
+            let pool = self.pool();
+            run(async {
+                let mut conn = pool.acquire().await?;
+                let pair = TransferPair {
+                    outflow_id,
+                    inflow_id,
+                };
+                insert(&mut conn, pair, status).await
+            })
+            .unwrap();
+        }
+        fn links(&self) -> Vec<TransferLink> {
+            let mut links = run(links(&self.pool())).unwrap();
+            links.sort();
+            links
+        }
+        fn link_id(&self, outflow_id: i64, inflow_id: i64) -> TransferLinkRequest {
+            let id = run(sqlx::query_scalar(
+                "SELECT id FROM transfer_links WHERE outflow_id = ? AND inflow_id = ?",
+            )
+            .bind(outflow_id)
+            .bind(inflow_id)
+            .fetch_one(&self.pool()))
+            .unwrap();
+            TransferLinkRequest { id }
+        }
+    }
+
+    fn pair(outflow_id: i64, inflow_id: i64, status: LinkStatus) -> TransferLink {
+        TransferLink {
+            pair: TransferPair {
+                outflow_id,
+                inflow_id,
+            },
+            status,
+        }
+    }
+
+    fn refused<T: std::fmt::Debug>(result: Result<T, AppError>) {
+        assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
+    }
+
+    #[test]
+    fn a_split_row_is_not_suggested_or_auto_linked_on_import() {
+        let f = fixture("split-import");
+        let savings = f.deposit(2, "2026-10-04", 120_000);
+        f.split(savings);
+
+        let ImportStep::Imported(_) = f.import("checking-sgml.qfx").unwrap() else {
+            panic!("expected Imported");
+        };
+
+        assert_eq!(f.links(), []);
+    }
+
+    #[test]
+    fn the_scan_skips_split_rows() {
+        let f = fixture("split-scan");
+        f.deposit(1, "2026-10-03", -50_000);
+        let split_in = f.deposit(2, "2026-10-04", 50_000);
+        let clear_out = f.deposit(1, "2026-10-10", -70_000);
+        let clear_in = f.deposit(2, "2026-10-10", 70_000);
+        f.split(split_in);
+
+        run(start_scan(&f.state)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let status = crate::jobs::status(&f.state.jobs);
+            if status.running.is_none() && status.waiting.is_none() && status.last.is_some() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the scan never finished");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+
+        assert_eq!(f.links(), [pair(clear_out, clear_in, Suggested)]);
+    }
+
+    #[test]
+    fn link_refuses_a_split_row() {
+        let f = fixture("split-link");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let inflow = f.deposit(2, "2026-10-04", 50_000);
+        f.split(inflow);
+        for status in [Suggested, Unlinked] {
+            f.seed(out, inflow, status);
+            refused(run(link(&f.state, f.link_id(out, inflow))));
+            assert_eq!(f.links(), [pair(out, inflow, status)]);
+            run(sqlx::query("DELETE FROM transfer_links").execute(&f.pool())).unwrap();
+        }
+    }
+
+    #[test]
+    fn link_rows_refuses_a_split_row() {
+        let f = fixture("split-link-rows");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let inflow = f.deposit(2, "2026-10-04", 50_000);
+        let other_out = f.deposit(1, "2026-10-05", -60_000);
+        let other_in = f.deposit(2, "2026-10-05", 60_000);
+        f.split(inflow);
+        f.split(other_out);
+        for (outflow_id, inflow_id) in [(out, inflow), (other_out, other_in)] {
+            let request = LinkTransferRowsRequest {
+                outflow_id,
+                inflow_id,
+            };
+            refused(run(link_rows(&f.state, request)));
+        }
+        assert_eq!(f.links(), []);
+    }
+
+    #[test]
+    fn unlinking_does_not_resurrect_a_suggestion_on_a_split_row() {
+        let f = fixture("split-unlink");
+        let out = f.deposit(1, "2026-10-03", -50_000);
+        let linked_in = f.deposit(2, "2026-10-03", 50_000);
+        let split_in = f.deposit(2, "2026-10-04", 50_000);
+        let plain_in = f.deposit(2, "2026-10-04", 50_000);
+        f.seed(out, linked_in, Linked);
+        f.seed(out, split_in, Dismissed);
+        f.seed(out, plain_in, Dismissed);
+        f.split(split_in);
+
+        run(unlink(&f.state, f.link_id(out, linked_in))).unwrap();
+
+        let mut expected = vec![
+            pair(out, linked_in, Unlinked),
+            pair(out, split_in, Dismissed),
+            pair(out, plain_in, Suggested),
+        ];
+        expected.sort();
+        assert_eq!(f.links(), expected);
     }
 }

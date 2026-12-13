@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name, amount_cents AS \"amount_cents: Cents\", category_id\n           FROM transaction_lines WHERE raw_transaction_id = ? ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "name": "name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction_lines",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transaction_lines",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "category_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transaction_lines",
+            "name": "category_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "66c74bd8067843ea3847c2d44a3be5c7fd69c24358a443d7561d7a09ed55e9ce"
+}

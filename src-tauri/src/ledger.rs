@@ -5,8 +5,8 @@ use sqlx::SqliteConnection;
 use crate::types::{
     AccountKind, AccountScope, AppError, CategoryFilter, CategoryKind, Cents, LedgerFilter,
     LedgerGroup, LedgerOrder, LedgerPage, LedgerRow, LedgerTotal, LinkStatus, PromptRow, SetBy,
-    SetByFilter, SortDirection, Transaction, TransactionFlow, TransactionSort, TransferLinkRow,
-    TransferRow, TransferSide,
+    SetByFilter, SortDirection, Transaction, TransactionFlow, TransactionLine, TransactionSort,
+    TransferLinkRow, TransferRow, TransferSide,
 };
 
 struct Binds {
@@ -102,13 +102,16 @@ pub async fn rows(
         )
     });
     let rows = sqlx::query!(
-        r#"SELECT r.id, r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
+        r#"SELECT r.id AS "id!: i64", r.import_id, r.account_id, a.name AS account_name, r.posted_date, r.amount_cents AS "amount_cents: Cents",
              r.raw_description, r.memo, r.transaction_type,
              r.running_balance_cents AS "running_balance_cents: Cents", r.bank_category,
              e.nickname AS "nickname?: String", e.category_id AS "category_id?: i64",
              c.name AS "category?: String", e.set_by AS "set_by?: SetBy",
              e.reviewed AS "reviewed!: bool", e.note AS "note?: String",
-             la.name AS "linked_account?: String"
+             la.name AS "linked_account?: String",
+             (SELECT COUNT(*) FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "line_count!: u32",
+             (SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE abs(r.amount_cents) - SUM(l.amount_cents) END
+              FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "discrepancy_cents!: Cents"
            FROM raw_transactions r
            JOIN accounts a ON a.id = r.account_id
            JOIN effective_categories e ON e.raw_transaction_id = r.id
@@ -118,13 +121,16 @@ pub async fn rows(
            WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
-             AND (?4 IS NULL OR e.category_id = ?4)
-             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+             AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
              AND (?10 IS NULL OR a.kind = ?10)
              AND (?11 IS NULL OR a.owner = ?11)
              AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
@@ -193,10 +199,26 @@ pub async fn rows(
                 reviewed: row.reviewed,
                 note: row.note,
                 linked_account: row.linked_account,
+                line_count: row.line_count,
+                discrepancy_cents: row.discrepancy_cents,
             },
             bank_category: row.bank_category,
         })
         .collect())
+}
+
+pub async fn lines(
+    conn: &mut SqliteConnection,
+    transaction_id: i64,
+) -> Result<Vec<TransactionLine>, AppError> {
+    Ok(sqlx::query_as!(
+        TransactionLine,
+        r#"SELECT name, amount_cents AS "amount_cents: Cents", category_id
+           FROM transaction_lines WHERE raw_transaction_id = ? ORDER BY position"#,
+        transaction_id,
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 pub async fn transfer_row(
@@ -226,6 +248,8 @@ pub async fn transfer_pool(
            JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)
              AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')
            WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0
+             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = n.id)
+             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id)
            ORDER BY r.id"#,
         first_id,
         last_id,
@@ -293,13 +317,16 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
            WHERE (?1 IS NULL OR r.account_id = ?1)
              AND (?2 IS NULL OR r.posted_date >= ?2)
              AND (?3 IS NULL OR r.posted_date <= ?3)
-             AND (?4 IS NULL OR e.category_id = ?4)
-             AND (NOT ?5 OR e.category_id IS NULL)
+             AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+             AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
              AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
              AND (?10 IS NULL OR a.kind = ?10)
              AND (?11 IS NULL OR a.owner = ?11)
              AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
@@ -334,22 +361,41 @@ pub async fn totals(
         LedgerGroup::Category => Ok(sqlx::query_as!(
             LedgerTotal,
             r#"SELECT c.id AS "category_id?: i64", c.name AS "name?: String",
-                 c.kind AS "kind?: CategoryKind", COUNT(*) AS "count!: u32",
-                 SUM(r.amount_cents) AS "total!: Cents"
+                 c.kind AS "kind?: CategoryKind", COUNT(DISTINCT r.id) AS "count!: u32",
+                 SUM(x.amount_cents) AS "total!: Cents"
                FROM raw_transactions r
                JOIN accounts a ON a.id = r.account_id
                JOIN effective_categories e ON e.raw_transaction_id = r.id
-               LEFT JOIN categories c ON c.id = e.category_id
+               JOIN (
+                 SELECT r2.id AS rid, r2.amount_cents AS amount_cents, e2.category_id AS category_id
+                 FROM raw_transactions r2
+                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+                 WHERE NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r2.id)
+                 UNION ALL
+                 SELECT l.raw_transaction_id, l.amount_cents * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), l.category_id
+                 FROM transaction_lines l JOIN raw_transactions r2 ON r2.id = l.raw_transaction_id
+                 UNION ALL
+                 SELECT r2.id, r2.amount_cents - SUM(l.amount_cents) * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), e2.category_id
+                 FROM raw_transactions r2
+                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+                 JOIN transaction_lines l ON l.raw_transaction_id = r2.id
+                 GROUP BY r2.id
+                 HAVING abs(r2.amount_cents) <> SUM(l.amount_cents)
+               ) x ON x.rid = r.id
+               LEFT JOIN categories c ON c.id = x.category_id
                WHERE (?1 IS NULL OR r.account_id = ?1)
                  AND (?2 IS NULL OR r.posted_date >= ?2)
                  AND (?3 IS NULL OR r.posted_date <= ?3)
-                 AND (?4 IS NULL OR e.category_id = ?4)
-                 AND (NOT ?5 OR e.category_id IS NULL)
+                 AND (?4 IS NULL OR e.category_id = ?4
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+                 AND (NOT ?5 OR e.category_id IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
                  AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
                  AND (?7 IS NULL OR e.reviewed = ?7)
                  AND (?8 IS NULL OR r.import_id = ?8)
                  AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\')
+                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
                  AND (?10 IS NULL OR a.kind = ?10)
                  AND (?11 IS NULL OR a.owner = ?11)
                  AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))

@@ -1883,3 +1883,49 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+    use crate::lines;
+    use crate::testkit::{TestDb, run};
+    use crate::types::{Cents, LineInput, SaveTransactionLinesRequest};
+
+    #[test]
+    fn reverting_an_import_removes_its_lines() {
+        let db = TestDb::new("imports-revert-lines");
+        db.account("Savings");
+        let first = db.row().amount(Cents::new(-1000)).insert();
+        let second = db.row().account(2).amount(Cents::new(-2000)).insert();
+        for id in [first, second] {
+            let line = LineInput {
+                name: "Part".into(),
+                amount: "1.00".into(),
+                category_id: None,
+            };
+            run(lines::save(
+                &db.state,
+                SaveTransactionLinesRequest {
+                    transaction_id: id,
+                    lines: vec![line],
+                },
+            ))
+            .unwrap();
+        }
+        let import_id: i64 = run(sqlx::query_scalar(
+            "SELECT import_id FROM raw_transactions WHERE id = ?",
+        )
+        .bind(first)
+        .fetch_one(&db.pool()))
+        .unwrap();
+
+        run(revert(&db.state, RevertImportRequest { import_id })).unwrap();
+
+        let left: Vec<i64> = run(sqlx::query_scalar(
+            "SELECT raw_transaction_id FROM transaction_lines",
+        )
+        .fetch_all(&db.pool()))
+        .unwrap();
+        assert_eq!(left, [second]);
+    }
+}

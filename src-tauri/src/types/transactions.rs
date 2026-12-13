@@ -116,6 +116,11 @@ pub struct Transaction {
     pub note: Option<String>,
     /// The other account's name when the row is a linked transfer.
     pub linked_account: Option<String>,
+    /// How many lines the row is split into; 0 when unsplit.
+    pub line_count: u32,
+    /// Bank amount's size minus the lines' sum; positive when short, negative when over, 0 when unsplit.
+    #[ts(type = "number")]
+    pub discrepancy_cents: Cents,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -191,6 +196,8 @@ mod tests {
                     reviewed: false,
                     note: None,
                     linked_account: Some("Savings".into()),
+                    line_count: 2,
+                    discrepancy_cents: Cents::new(-150),
                 }],
                 total: 57,
             })
@@ -213,7 +220,9 @@ mod tests {
                     "setBy": null,
                     "reviewed": false,
                     "note": null,
-                    "linkedAccount": "Savings"
+                    "linkedAccount": "Savings",
+                    "lineCount": 2,
+                    "discrepancyCents": -150
                 }],
                 "total": 57
             })

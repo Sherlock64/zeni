@@ -126,4 +126,5 @@ The backend has one shared spending query for dashboards in a later version; no 
 - Spending is minus the sum of amounts in **Spending** categories. A refund reduces it: -$50.00 and +$10.00 in Groceries is $40.00 spent.
 - Income is the sum of amounts in **Income** categories.
 - Rows in **Transfer** categories count in neither. Both rows of a linked transfer count here, whatever category they had before the link.
+- A [split](transactions.md#split-a-transaction-into-lines) row counts by its lines, each in its own category, plus any Discrepancy in the row's category. A line with no category counts as uncategorized.
 - Uncategorized rows are reported on their own, with a count and a total.

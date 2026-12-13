@@ -1,4 +1,4 @@
-import { accountDeleteCounts, appInfo, deleteAccount, linkTransferRows } from "@/lib/commands";
+import { accountDeleteCounts, appInfo, deleteAccount, linkTransferRows, listTransactionLines, saveTransactionLines } from "@/lib/commands";
 import { backend } from "@/test-setup";
 
 test("resolves with the command's response", async () => {
@@ -53,4 +53,16 @@ test("linkTransferRows sends its request", async () => {
   backend.on("link_transfer_rows", (request: unknown) => (seen.push(request), null));
   await linkTransferRows({ outflowId: 1, inflowId: 2 });
   expect(seen).toEqual([{ outflowId: 1, inflowId: 2 }]);
+});
+
+test("the transaction line commands send their request", async () => {
+  const seen: unknown[] = [];
+  backend.on("list_transaction_lines", (request: unknown) => (seen.push(["list", request]), []));
+  backend.on("save_transaction_lines", (request: unknown) => (seen.push(["save", request]), null));
+  await listTransactionLines({ transactionId: 4 });
+  await saveTransactionLines({ transactionId: 4, lines: [{ name: "Milk", amount: "4.99", categoryId: null }] });
+  expect(seen).toEqual([
+    ["list", { transactionId: 4 }],
+    ["save", { transactionId: 4, lines: [{ name: "Milk", amount: "4.99", categoryId: null }] }],
+  ]);
 });

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT r.id AS \"id!\", r.account_id AS \"account_id!\", r.posted_date AS \"posted_date!\",\n             r.amount_cents AS \"amount!: Cents\"\n           FROM raw_transactions n\n           JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)\n             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')\n           WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0\n           ORDER BY r.id",
+  "query": "SELECT DISTINCT r.id AS \"id!\", r.account_id AS \"account_id!\", r.posted_date AS \"posted_date!\",\n             r.amount_cents AS \"amount!: Cents\"\n           FROM raw_transactions n\n           JOIN raw_transactions r ON r.amount_cents IN (n.amount_cents, -n.amount_cents)\n             AND r.posted_date BETWEEN date(n.posted_date, '-2 days') AND date(n.posted_date, '+2 days')\n           WHERE n.id BETWEEN ?1 AND ?2 AND n.amount_cents <> 0\n             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = n.id)\n             AND NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id)\n           ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "ae242e678a446ccdc6bbb228b48eacdb52d1821a2606eadb2dad6d500aa92755"
+  "hash": "45b97e6764f335c5126a07f67f50d0bec5f62e7b617900231c1afd13d61ebf46"
 }

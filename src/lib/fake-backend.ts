@@ -1,5 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { errorMessages, fixtures, securityStatus } from "@/lib/snapshot-fixtures";
+import { lineAmountError } from "@/lib/validation";
 import type { Account } from "@/types/bindings/Account";
 import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { BackupFile } from "@/types/bindings/BackupFile";
@@ -50,6 +51,9 @@ import type { UpdateAccountRequest } from "@/types/bindings/UpdateAccountRequest
 import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
 import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
+import type { ListTransactionLinesRequest } from "@/types/bindings/ListTransactionLinesRequest";
+import type { SaveTransactionLinesRequest } from "@/types/bindings/SaveTransactionLinesRequest";
+import type { TransactionLine } from "@/types/bindings/TransactionLine";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
 import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { UnlockRequest } from "@/types/bindings/UnlockRequest";
@@ -97,6 +101,8 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       }),
     };
   };
+  const lineStore = () => get<Record<string, TransactionLine[]>>("list_transaction_lines");
+  const linesOf = (id: number) => lineStore()[id] ?? [];
   const review = (ids: number[]) => {
     const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
     state.review_groups = groups.filter((g) => g.rows.length > 0);
@@ -355,6 +361,23 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       return file;
     },
 
+    list_transaction_lines: ({ transactionId }: ListTransactionLinesRequest) => linesOf(transactionId),
+    save_transaction_lines: ({ transactionId, lines }: SaveTransactionLinesRequest) => {
+      const row = page().rows.find((r) => r.id === transactionId);
+      if (!row) throw { kind: "NotFound", message: "That transaction no longer exists." };
+      if (row.linkedAccount) throw { kind: "Validation", message: "A transfer can't be split." };
+      const saved = lines.map((line, index): TransactionLine => {
+        const problem = lineAmountError(line.amount);
+        if (problem) throw { kind: "Validation", message: `Line ${index + 1}: ${problem}` };
+        const [, sign, whole, fraction = ""] = /^(-?)\$?(\d+)(?:\.(\d+))?$/.exec(line.amount.startsWith("$-") ? `-${line.amount.slice(2)}` : line.amount)!;
+        const cents = Number(whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, "0"));
+        return { name: line.name, amountCents: sign ? -cents : cents, categoryId: line.categoryId };
+      });
+      state.list_transaction_lines = { ...lineStore(), [transactionId]: saved };
+      const discrepancyCents = saved.length === 0 ? 0 : Math.abs(row.amountCents) - saved.reduce((sum, l) => sum + l.amountCents, 0);
+      state.list_transactions = { ...page(), rows: page().rows.map((r) => (r.id === transactionId ? { ...r, lineCount: saved.length, discrepancyCents } : r)) };
+      return null;
+    },
     list_transactions: (query: TransactionQuery) => {
       const { rows, total } = page();
       const search = query.search?.toLowerCase();
@@ -368,9 +391,9 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
           (query.owner === undefined || accounts.get(row.accountId)?.owner === query.owner) &&
           (!query.from || row.postedDate >= query.from) &&
           (!query.to || row.postedDate <= query.to) &&
-          (!search || [row.description, row.memo, row.nickname].some((text) => text?.toLowerCase().includes(search))) &&
-          (query.categoryId === undefined || row.categoryId === query.categoryId) &&
-          (!query.uncategorized || row.categoryId === null) &&
+          (!search || [row.description, row.memo, row.nickname, ...linesOf(row.id).map((l) => l.name)].some((text) => text?.toLowerCase().includes(search))) &&
+          (query.categoryId === undefined || row.categoryId === query.categoryId || linesOf(row.id).some((l) => l.categoryId === query.categoryId)) &&
+          (!query.uncategorized || row.categoryId === null || linesOf(row.id).some((l) => l.categoryId === null)) &&
           (query.flow === undefined || (query.flow === "out" ? row.amountCents < 0 : row.amountCents > 0)) &&
           (!amount || (Math.abs(row.amountCents) / 100).toFixed(2).includes(amount)) &&
           (!description || [row.description, row.nickname].some((text) => text?.toLowerCase().includes(description))),

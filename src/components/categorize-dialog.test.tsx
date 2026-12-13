@@ -34,6 +34,8 @@ const row: Transaction = {
   reviewed: true,
   note: "Team breakfast",
   linkedAccount: null,
+  lineCount: 0,
+  discrepancyCents: 0,
 };
 beforeEach(() => backend.set("list_categories", categories).set("list_transactions", { rows: [row], total: 1 }));
 const saved = () => (backend.get("list_transactions") as TransactionPage).rows[0];

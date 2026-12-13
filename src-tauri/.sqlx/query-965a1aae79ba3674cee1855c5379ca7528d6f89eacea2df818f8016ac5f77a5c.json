@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM transaction_lines\n             WHERE raw_transaction_id IN (?1, ?2)) AS \"split!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "split!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "965a1aae79ba3674cee1855c5379ca7528d6f89eacea2df818f8016ac5f77a5c"
+}

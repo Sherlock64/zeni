@@ -1,4 +1,4 @@
-import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, listTransactions, recover, saveNicknameRule, securityStatus, unlock } from "@/lib/commands";
+import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, listTransactionLines, listTransactions, recover, saveNicknameRule, saveTransactionLines, securityStatus, unlock } from "@/lib/commands";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
@@ -100,4 +100,33 @@ test("list_transactions' description filter matches the nickname as well as the 
   expect(await found("rent")).toEqual([1]);
   expect(await found("ach")).toEqual([1]);
   expect(await found("mortgage")).toEqual([]);
+});
+
+test("the fake backend saves lines and shows them in the next list", async () => {
+  const shown = async (id: number) =>
+    (await listTransactions({ from: null, to: null, search: null, sort: "date", direction: "desc", page: 0, pageSize: 50 })).rows.find((r) => r.id === id)!;
+  expect(await listTransactionLines({ transactionId: 101 })).toEqual([]);
+
+  await saveTransactionLines({ transactionId: 101, lines: [{ name: "Milk", amount: "4.99", categoryId: 5 }, { name: "Coupon", amount: "$-1.00", categoryId: null }] });
+  expect(await listTransactionLines({ transactionId: 101 })).toEqual([
+    { name: "Milk", amountCents: 499, categoryId: 5 },
+    { name: "Coupon", amountCents: -100, categoryId: null },
+  ]);
+  expect(await shown(101)).toMatchObject({ lineCount: 2, discrepancyCents: 1850 - 399, amountCents: -1850 });
+
+  await saveTransactionLines({ transactionId: 101, lines: [{ name: "Only", amount: "30", categoryId: null }] });
+  expect(await listTransactionLines({ transactionId: 101 })).toHaveLength(1);
+  expect(await shown(101)).toMatchObject({ lineCount: 1, discrepancyCents: -1150 });
+
+  await saveTransactionLines({ transactionId: 101, lines: [] });
+  expect(await listTransactionLines({ transactionId: 101 })).toEqual([]);
+  expect(await shown(101)).toMatchObject({ lineCount: 0, discrepancyCents: 0 });
+});
+
+test("saving lines refuses an unreadable amount by line, a linked row and a missing row", async () => {
+  const line = (amount: string) => ({ name: "L", amount, categoryId: null });
+  await expect(saveTransactionLines({ transactionId: 101, lines: [line("1"), line("abc")] })).rejects.toMatchObject({ kind: "Validation", message: expect.stringMatching(/^Line 2/) });
+  expect(await listTransactionLines({ transactionId: 101 })).toEqual([]);
+  await expect(saveTransactionLines({ transactionId: 70, lines: [line("1")] })).rejects.toMatchObject({ kind: "Validation" });
+  await expect(saveTransactionLines({ transactionId: 99999, lines: [line("1")] })).rejects.toMatchObject({ kind: "NotFound" });
 });

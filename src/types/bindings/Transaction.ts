@@ -33,4 +33,12 @@ reviewed: boolean, note: string | null,
 /**
  * The other account's name when the row is a linked transfer.
  */
-linkedAccount: string | null, };
+linkedAccount: string | null, 
+/**
+ * How many lines the row is split into; 0 when unsplit.
+ */
+lineCount: number, 
+/**
+ * Bank amount's size minus the lines' sum; positive when short, negative when over, 0 when unsplit.
+ */
+discrepancyCents: number, };
