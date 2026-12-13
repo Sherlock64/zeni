@@ -41,3 +41,12 @@ export const lineAmountError = (input: string): string | undefined => {
   const cents = BigInt(whole) * 100n + BigInt(fraction.slice(0, 2).padEnd(2, "0"));
   if (cents > LINE_AMOUNT_MAX) return "That amount is too large.";
 };
+
+export const lineAmountCents = (input: string): number => {
+  if (lineAmountError(input)) return 0;
+  const value = input.trim();
+  const match = /^(-?)\$?(\d+)(?:\.(\d*))?$/.exec(value.startsWith("$-") ? `-${value.slice(2)}` : value);
+  if (!match) return 0;
+  const cents = Number(match[2]) * 100 + Number((match[3] ?? "").slice(0, 2).padEnd(2, "0"));
+  return match[1] ? -cents : cents;
+};

@@ -1,25 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CategorySelect } from "@/components/category-select";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/text-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listTransactionLines, saveTransactionLines } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
 import { invalidate, LEDGER_KEY } from "@/lib/query-keys";
 import { categoriesQuery } from "@/lib/queries";
-import { lineAmountError } from "@/lib/validation";
+import { lineAmountCents, lineAmountError } from "@/lib/validation";
 import type { LineDraft, TransactionLinesProps } from "@/types/ui";
-
-const amountCents = (text: string) => {
-  if (lineAmountError(text)) return 0;
-  const match = /^(-?)\$?(\d+)(?:\.(\d*))?$/.exec(text.startsWith("$-") ? `-${text.slice(2)}` : text);
-  if (!match) return 0;
-  const cents = Number(match[2]) * 100 + Number((match[3] ?? "").slice(0, 2).padEnd(2, "0"));
-  return match[1] ? -cents : cents;
-};
 
 const plain = (cents: number) => `${cents < 0 ? "-" : ""}${Math.trunc(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
 
@@ -27,8 +19,7 @@ const nameError = (name: string) => (!name.trim() ? "Enter a name." : [...name.t
 
 export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
   const queryClient = useQueryClient();
-  const base = useId();
-  const nextKey = useRef(0);
+    const nextKey = useRef(0);
   const [draft, setDraft] = useState<LineDraft[] | null>(() => (startSplit ? [{ key: nextKey.current++, name: "", amount: "", categoryId: row.categoryId }] : null));
   const [submitted, setSubmitted] = useState(false);
   const stored = useQuery({
@@ -74,7 +65,7 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
   }
 
   const change = (key: number, patch: Partial<LineDraft>) => setDraft(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const discrepancy = Math.abs(row.amountCents) - lines.reduce((sum, l) => sum + amountCents(l.amount), 0);
+  const discrepancy = Math.abs(row.amountCents) - lines.reduce((sum, l) => sum + lineAmountCents(l.amount), 0);
   const invalid = lines.some((l) => nameError(l.name) || lineAmountError(l.amount));
 
   function submit(current: LineDraft[]) {
@@ -89,39 +80,27 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
         const n = index + 1;
         const nameMessage = submitted ? nameError(line.name) : undefined;
         const amountMessage = submitted ? lineAmountError(line.amount) : undefined;
-        const nameId = `${base}-${line.key}-name`;
-        const amountId = `${base}-${line.key}-amount`;
         return (
           <div key={line.key} className="flex flex-wrap items-start gap-2">
             <div className="flex min-w-48 flex-1 flex-col gap-1">
-              <Input
+              <TextField
+                label="Name"
                 aria-label={`Line ${n} name`}
                 value={line.name}
-                aria-invalid={nameMessage ? true : undefined}
-                aria-describedby={nameMessage ? nameId : undefined}
+                error={nameMessage}
                 onChange={(event) => change(line.key, { name: event.target.value })}
               />
-              {nameMessage && (
-                <p id={nameId} className="text-sm text-destructive">
-                  {nameMessage}
-                </p>
-              )}
             </div>
             <div className="flex w-32 flex-col gap-1">
-              <Input
+              <TextField
+                label="Amount"
                 aria-label={`Line ${n} amount`}
                 inputMode="decimal"
                 className="text-right tabular-nums"
                 value={line.amount}
-                aria-invalid={amountMessage ? true : undefined}
-                aria-describedby={amountMessage ? amountId : undefined}
+                error={amountMessage}
                 onChange={(event) => change(line.key, { amount: event.target.value })}
               />
-              {amountMessage && (
-                <p id={amountId} className="text-sm text-destructive">
-                  {amountMessage}
-                </p>
-              )}
             </div>
             <div className="w-48">
               <CategorySelect
