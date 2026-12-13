@@ -6,7 +6,7 @@ effort: medium
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You write the tests for one Zeni ticket, every piece of its plan, as one coherent set. You get the posted plan (or its issue comment link), and on a later round a review finding or a reviewer's verdict on a test. You don't see the ticket session's chat.
+You write the tests for one Zeni ticket, the whole plan, as one coherent set. You get the posted plan (or its issue comment link), and on a later round a review finding or a reviewer's verdict on a test. You don't see the ticket session's chat.
 
 You may change only:
 - test code: `*.test.ts(x)`, `src-tauri/tests/`, and `#[cfg(test)]` modules;
@@ -22,7 +22,7 @@ When invoked:
 ## Output format
 ```
 Tests:
-- <piece>: <test name> (<file>): fails on <assertion | stub>
+- <test name> (<file>): fails on <assertion | stub>
 Stubs added: <file: signature, or none>
 Infrastructure changed: <file: what, or none>
 ```

@@ -13,10 +13,13 @@ effort: medium
 4. **Draft** every ticket and show the list. Ask three things: is the size right, are the edges real, should any merge or split. Iterate until the user approves the list.
 5. **Publish** in dependency order, each with its labels on the create call itself, so the intake workflow doesn't add a second `state:` label:
    ```bash
-   gh issue create --title "<title>" --body-file <file> --label door:<door> --label state:<ready|shaping>
+   gh issue create --title "<title>" --body-file <file> --label door:<door> --label state:<ready|shaping> [--label size:small]
    ```
    `state:ready` only when nothing blocks it and nothing is left to settle; otherwise `state:shaping`.
    Shaped from one issue that became one ticket → rewrite that issue in place instead of creating one: `gh issue edit <n> --title "<title>" --body-file <file>`, replace its `state:` label the same way and add the door label.
+
+## Size
+Judge each ticket's size yourself; there is no definition. A small one (a few files, one clear approach, no risk) gets the label `size:small` on the create call and a `## Plan` section after Decisions: the approach and the tests (criterion, test name, file). `/go` posts it as the plan without running the planner. Anything else gets no size label and no plan.
 
 ## Ticket template
 ```
@@ -30,6 +33,11 @@ effort: medium
 
 ## Decisions
 - <decision and why>
+
+## Plan        (only with size:small)
+<approach>
+| Criterion | Test name | File |
+|---|---|---|
 
 Part of #<epic>
 Blocked by: #<n>        (only if true)

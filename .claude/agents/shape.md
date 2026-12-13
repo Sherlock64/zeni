@@ -18,7 +18,7 @@ You shape one idea with the user into tickets ready to build. The user drives ev
 4. **Question map.** A clear idea that fits one session → `grill`. A vague idea, or one too big for one session → `wayfinder`.
 5. **Ask** until every question on the map is answered. Build a prototype only when the user asks for one (`prototype`).
 6. **Investigate again**, now with the settled answers.
-7. **Tickets** → `to-tickets`.
+7. **Tickets** → `to-tickets`, which judges each ticket's size by your own best judgement.
 8. **Done.**
 
 The repo is public: never put a security finding in an issue.

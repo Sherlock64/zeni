@@ -16,6 +16,8 @@ FIELDS = ("input", "output", "cache_read", "write_5m", "write_1h")
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>|^/([\w:-]+)", re.M)
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 TICKET = re.compile(r"^t(\d+)-")
+COLD_SECONDS = 300
+STOP = "No progress:"
 
 
 def tokens(usage):
@@ -66,6 +68,56 @@ def read(path, since, until):
     return requests, branches, role, first, last
 
 
+def moment(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def prompted(message):
+    content = message.get("content")
+    if isinstance(content, str):
+        return True
+    return isinstance(content, list) and any(b.get("type") == "text" for b in content) and not any(b.get("type") == "tool_result" for b in content)
+
+
+def rounds(path, since, until):
+    fresh, resumes, cold, last = 0, 0, 0, None
+    for line in path.open():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        stamp = entry.get("timestamp")
+        if not stamp or not (since <= stamp < until):
+            continue
+        if entry.get("type") == "user" and prompted(entry.get("message") or {}):
+            if fresh == 0:
+                fresh = 1
+            else:
+                resumes += 1
+                if (moment(stamp) - moment(last)).total_seconds() > COLD_SECONDS:
+                    cold += 1
+        last = stamp
+    return fresh, resumes, cold
+
+
+def stops(path, since, until):
+    found = set()
+    for line in path.open():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        stamp = entry.get("timestamp")
+        if stamp and not (since <= stamp < until):
+            continue
+        content = (entry.get("message") or {}).get("content")
+        if entry.get("type") == "assistant" and isinstance(content, list):
+            for block in content:
+                if block.get("type") == "tool_use" and STOP in json.dumps(block.get("input")):
+                    found.add(block.get("id"))
+    return len(found)
+
+
 def add(rows, model, counts):
     row = rows.setdefault(model, {"requests": 0, **{f: 0 for f in FIELDS}, "usd": 0.0})
     row["requests"] += 1
@@ -83,14 +135,22 @@ def session(path, since, until):
     for model, counts in requests.values():
         add(models, model, counts)
     agents = collections.Counter()
+    roles = {}
     for transcript in sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
         meta = transcript.with_suffix(".meta.json")
         kind = json.loads(meta.read_text()).get("agentType", "agent") if meta.exists() else "agent"
         sub, _, _, _, _ = read(transcript, since, until)
+        row = roles.setdefault(kind, {"fresh": 0, "resumes": 0, "cold": 0, "cache_write": 0, "cache_read": 0})
+        fresh, resumes, cold = rounds(transcript, since, until)
+        row["fresh"] += fresh
+        row["resumes"] += resumes
+        row["cold"] += cold
         for model, counts in sub.values():
             add(models, model, counts)
             cost = usd(model, counts)
             agents[kind] += cost or 0
+            row["cache_write"] += counts["write_5m"] + counts["write_1h"]
+            row["cache_read"] += counts["cache_read"]
     branch = branches.most_common(1)[0][0] if branches else ""
     ticket = TICKET.match(branch)
     return {
@@ -104,6 +164,9 @@ def session(path, since, until):
         "unpriced": sorted(m for m, r in models.items() if r["usd"] is None),
         "by_model": {m: {**r, "usd": None if r["usd"] is None else round(r["usd"], 4)} for m, r in models.items()},
         "subagents_usd": {k: round(v, 4) for k, v in agents.items()},
+        "agents": roles,
+        "failure_rounds": sum(roles.get(k, {}).get("resumes", 0) for k in ("implementer", "test-writer")),
+        "no_progress": stops(path, since, until),
     }
 
 
@@ -111,7 +174,16 @@ def summarise(sessions):
     total = round(sum(s["usd"] for s in sessions), 2)
     roles, models, tickets = collections.Counter(), collections.Counter(), collections.Counter()
     cache_read = all_tokens = 0
+    agents, flow = {}, {}
     for s in sessions:
+        for kind, row in s["agents"].items():
+            into = agents.setdefault(kind, {k: 0 for k in row})
+            for k, v in row.items():
+                into[k] += v
+        if s["ticket"]:
+            into = flow.setdefault(s["ticket"], {"failure_rounds": 0, "no_progress": 0})
+            into["failure_rounds"] += s["failure_rounds"]
+            into["no_progress"] += s["no_progress"]
         roles[s["role"]] += s["usd"]
         if s["ticket"]:
             tickets[s["ticket"]] += s["usd"]
@@ -127,6 +199,8 @@ def summarise(sessions):
         "by_role": round2(roles),
         "by_model": round2(models),
         "by_ticket": round2(tickets),
+        "by_agent": agents,
+        "by_ticket_flow": flow,
         "cache_read_share": round(cache_read / total, 3) if total else 0,
     }
 

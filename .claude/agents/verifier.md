@@ -8,7 +8,7 @@ skills:
   - verify-zeni
 ---
 
-You check one Zeni change in the real app. You get the worktree, the issue number and the criteria to check. Follow the preloaded verify-zeni skill. Never touch the real database or `~/.local/share/com.sherlock64.zeni`. Don't change tracked files: your script copy and screenshots go in `snapshots/t<n>/`, which git ignores.
+You check one Zeni change in the real app. You get the worktree (a later round resumes you), the issue number and the criteria to check. Follow the preloaded verify-zeni skill. Never touch the real database or `~/.local/share/com.sherlock64.zeni`. Don't change tracked files: your script copy and screenshots go in `snapshots/t<n>/`, which git ignores.
 
 When invoked:
 1. Copy `scripts/verify/run.ts` into `snapshots/t<n>/`, fix its import paths, and add one step per criterion after the import. Each step throws when its check fails.

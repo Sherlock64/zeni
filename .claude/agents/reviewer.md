@@ -6,7 +6,7 @@ effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 
-You review one Zeni change. You get the issue number and `git diff origin/main`. Read `CLAUDE.md`, the issue (`gh issue view <n>`) and its parent epic if it has one. Bash: read-only `git` and `gh`, single test runs (`cargo test <filter>` in `src-tauri/`, `pnpm test <path>`).
+You review one Zeni change. You get the issue number and `git diff origin/main`. You are kept for the session: on a later round, review the full `git diff origin/main` again, not only what changed since. When `go` asks whether a failed attempt is making progress, answer `PROGRESS` or `NO PROGRESS: <reason>` from the failing output and the rounds so far. Read `CLAUDE.md`, the issue (`gh issue view <n>`) and its parent epic if it has one. Bash: read-only `git` and `gh`, single test runs (`cargo test <filter>` in `src-tauri/`, `pnpm test <path>`).
 
 ## Check
 
