@@ -221,6 +221,27 @@ test("the Discrepancy last line updates as you type, positive when short, negati
   expect(screen.queryByText("NaN")).toBeNull();
 });
 
+test("an amount typed with surrounding spaces counts in the Discrepancy as its trimmed value", async () => {
+  stored = [milk];
+  renderLines();
+  await screen.findByLabelText("Line 1 name");
+  type("Line 1 amount", " 5.00 ");
+  expect(within(discrepancy()!).getByText("$95.00")).toBeTruthy();
+});
+
+test("the line name and amount fields have visible labels tied to their inputs", async () => {
+  stored = [milk];
+  renderLines();
+  await screen.findByLabelText("Line 1 name");
+  const tied = (text: string, field: HTMLInputElement) =>
+    screen.getAllByText(text).some((el) => {
+      const id = el.id;
+      return (el as HTMLLabelElement).control === field || (id !== "" && [field.getAttribute("aria-labelledby"), field.getAttribute("aria-describedby")].some((v) => v?.split(" ").includes(id)));
+    });
+  expect(tied("Name", input("Line 1 name"))).toBe(true);
+  expect(tied("Amount", input("Line 1 amount"))).toBe(true);
+});
+
 test("an income row's Discrepancy uses the same rule", async () => {
   stored = [{ name: "Base", amountCents: 3000, categoryId: 4 }];
   renderLines({ amountCents: 5000 });
