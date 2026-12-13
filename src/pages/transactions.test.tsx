@@ -760,6 +760,17 @@ test("Split… opens the row ready to type the first line", async () => {
   expect(expanded("ROW 1")).toBe("true");
 });
 
+test("Split… on an unsplit row that is already open starts the editor", async () => {
+  useLines();
+  setRows(rowsOf(1));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByText("ROW 1"));
+  expect(await screen.findByText("Not split")).toBeTruthy();
+  fireEvent.click(within(await menuFor("ROW 1")).getByRole("menuitem", { name: "Split…" }));
+  expect(await screen.findByLabelText("Line 1 name")).toBeTruthy();
+});
+
 test("a split row shows an \"n items\" chip after the description", async () => {
   useLines();
   setRows(rowsOf(3, (i) => ({ lineCount: [3, 1, 0][i] })));

@@ -1072,4 +1072,12 @@ mod line_tests {
         assert_eq!(f.row_category(), Some(f.dining));
         assert_eq!(f.line_categories(), [Some(f.dining), Some(f.shopping)]);
     }
+
+    #[test]
+    fn a_category_used_only_by_a_line_reports_as_used() {
+        let f = fixture("categories-lines-count", None);
+        let categories = run(list(&f.db.state)).unwrap();
+        let groceries = categories.iter().find(|c| c.id == f.groceries).unwrap();
+        assert!(groceries.row_count > 0);
+    }
 }
