@@ -80,7 +80,7 @@ Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#trans
 
 ## Transaction lines
 
-Added in `0011_transaction_lines.sql`.
+Added in `0012_transaction_lines.sql`.
 
 - `transaction_lines`: `raw_transaction_id` (`ON DELETE CASCADE`, so a revert or an account delete removes the lines), `position` (the order shown; `UNIQUE (raw_transaction_id, position)`), `name` (1 to 100 characters), `amount_cents` (in the transaction's direction, so 499 for 4.99 on a purchase; negative is a discount) and `category_id` (`ON DELETE SET NULL`; indexed). A row with no lines is unsplit.
 - Saving replaces the whole set of a row's lines. The raw row and its category overlay are never changed.
