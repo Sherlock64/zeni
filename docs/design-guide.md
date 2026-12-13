@@ -3,6 +3,7 @@
 How Zeni should look and behave on screen. The verifier and reviewer check a change against the items that apply to it.
 
 ## Window and text size
+- Page titles in `Page` are 36px (`text-4xl`), bold, with tight letter spacing; the description sits below, and nothing sits above or beside the title.
 - Works at every window size from 1200x720 up to 1920x1080.
   - Nothing is clipped.
   - The page never scrolls sideways.
@@ -13,7 +14,8 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 ## Colour and theme
 - Dark only.
 - Theme tokens only, never raw colours.
-- Meaning colours: `destructive` for errors and deleting, `warning` for caution, `success` for done. Secondary text uses `muted-foreground`.
+- Palette: near-black background (`#0a0a0a`), cards, popovers and the sidebar one step lighter (`#141414`), hairline borders (white at 8%), emerald primary (`#10b981`) with dark text on it, and an emerald focus ring.
+- Meaning colours: `destructive` for errors and deleting, `warning` for caution, `success` for done (also emerald, so tell it from primary by its icon or wording, never by colour alone). Secondary text uses `muted-foreground`.
 - Text and controls stay readable against their background.
 - Tooltips use popover colours (`bg-popover text-popover-foreground` and a border, via `PopoverTooltipContent`), never the inverted default.
 
