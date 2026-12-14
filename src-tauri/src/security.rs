@@ -14,7 +14,7 @@ use crate::types::{
     RecoverRequest, RecoveryCodes, SecurityStatus, Session, SetupRequest, SetupResponse,
     UnlockRequest,
 };
-use crate::{accounts, db};
+use crate::{accounts, attachments, db};
 
 const RECOVERY_CODE_COUNT: usize = 8;
 const MIN_PASSWORD_CHARS: usize = 12;
@@ -332,6 +332,7 @@ pub async fn reset(state: &AppState, keyring: &impl Keyring) -> Result<(), AppEr
         sqlx::query(statement).execute(&mut *transaction).await?;
     }
     transaction.commit().await?;
+    attachments::delete_all(state);
 
     if let Some(key_id) = key_id {
         keyring.delete(&key_id).await;

@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, PaperclipIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon } from "lucide-react";
 import { cn } from "cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { ImportControls } from "@/components/import-controls";
 import { Page } from "@/components/page";
 import { RenameDialog } from "@/components/rename-dialog";
 import { TransactionFilters } from "@/components/transaction-filters";
+import { TransactionAttachments } from "@/components/transaction-attachments";
 import { TransactionLines } from "@/components/transaction-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -217,6 +218,12 @@ export function TransactionsPage() {
                           {row.discrepancyCents !== 0 && (
                             <span className="shrink-0 text-sm text-warning tabular-nums">{`⚠ ${formatCents(row.discrepancyCents)}`}</span>
                           )}
+                          {row.attachmentCount > 0 && (
+                            <span className="shrink-0 text-muted-foreground">
+                              <PaperclipIcon aria-hidden="true" className="size-4" />
+                              <span className="sr-only">Has attachments</span>
+                            </span>
+                          )}
                           </div>
                         </TableCell>
                         <TableCell className="py-1 hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
@@ -294,7 +301,10 @@ export function TransactionsPage() {
                   {open?.id === row.id && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={7} className="whitespace-normal">
-                        <TransactionLines key={String(open.split)} row={row} startSplit={open.split} />
+                        <div className="flex flex-col gap-4">
+                          <TransactionLines key={String(open.split)} row={row} startSplit={open.split} />
+                          <TransactionAttachments row={row} />
+                        </div>
                       </TableCell>
                     </TableRow>
                   )}

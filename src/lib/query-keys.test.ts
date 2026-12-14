@@ -31,6 +31,7 @@ test.each<[QueryChange, string[]]>([
   ["accountDelete", [...LEDGER, "ACCOUNTS_KEY", "BACKUPS_KEY", "IMPORTS_KEY"].sort()],
   ["category", LEDGER],
   ["nickname", LEDGER],
+  ["attachment", LEDGER],
   ["import", [...LEDGER, "IMPORTS_KEY"].sort()],
   ["review", ["TRANSACTIONS_KEY", "TRANSACTIONS_PAGE", "UNREVIEWED_COUNT_KEY"]],
   ["restore", Object.keys(leaves).concat("TRANSACTIONS_PAGE").sort()],

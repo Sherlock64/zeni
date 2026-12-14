@@ -118,6 +118,8 @@ pub struct Transaction {
     pub linked_account: Option<String>,
     /// How many lines the row is split into; 0 when unsplit.
     pub line_count: u32,
+    /// How many files are attached.
+    pub attachment_count: u32,
     /// Bank amount's size minus the lines' sum; positive when short, negative when over, 0 when unsplit.
     #[ts(type = "number")]
     pub discrepancy_cents: Cents,
@@ -197,6 +199,7 @@ mod tests {
                     note: None,
                     linked_account: Some("Savings".into()),
                     line_count: 2,
+                    attachment_count: 3,
                     discrepancy_cents: Cents::new(-150),
                 }],
                 total: 57,
@@ -222,6 +225,7 @@ mod tests {
                     "note": null,
                     "linkedAccount": "Savings",
                     "lineCount": 2,
+                    "attachmentCount": 3,
                     "discrepancyCents": -150
                 }],
                 "total": 57

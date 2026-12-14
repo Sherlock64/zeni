@@ -37,6 +37,7 @@ const row: Transaction = {
   note: null,
   linkedAccount: null,
   lineCount: 0,
+  attachmentCount: 0,
   discrepancyCents: 0,
 };
 const milk: TransactionLine = { name: "Milk", amountCents: 400, categoryId: 4 };

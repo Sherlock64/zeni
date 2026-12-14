@@ -1,4 +1,5 @@
 mod accounts;
+mod attachments;
 mod backup;
 mod categories;
 mod categorize;
@@ -20,6 +21,7 @@ mod transfers;
 mod updates;
 
 pub use accounts::*;
+pub use attachments::*;
 pub use backup::*;
 pub use categories::*;
 pub use categorize::*;

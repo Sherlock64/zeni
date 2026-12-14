@@ -7,7 +7,7 @@ use crate::types::{
     DataKey, DeleteAccountRequest, LedgerFilter, NewAccount, RevealAccountNumbersRequest,
     UpdateAccountRequest,
 };
-use crate::{backup, ledger, security};
+use crate::{attachments, backup, ledger, security};
 
 const MAX_TEXT_CHARS: usize = 100;
 
@@ -232,6 +232,7 @@ pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(
     }
     backup::before_delete(state).await?;
     let mut tx = security::pool(state)?.begin().await?;
+    let files = attachments::files_of_account(&mut tx, id).await?;
     sqlx::query!("DELETE FROM raw_transactions WHERE account_id = ?", id)
         .execute(&mut *tx)
         .await?;
@@ -252,6 +253,7 @@ pub async fn delete(state: &AppState, request: DeleteAccountRequest) -> Result<(
         return Err(last_account());
     }
     tx.commit().await?;
+    attachments::delete_files(state, &files);
     Ok(())
 }
 

@@ -19,6 +19,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **File balance check**: the CSV running-balance check within one file. Results: `passed`, `mismatch` or `notChecked`. It is always `notChecked` for OFX/QFX (`FileBalanceCheck`).
 - **CSV layout**: a saved CSV column mapping, reused for files with the same header fingerprint (`csv_layouts.rs`).
 - **Header fingerprint**: a CSV header's names, each whitespace-collapsed and lowercased, joined with `\n` (`csv_import::fingerprint`).
+- **Attachment**: a JPEG, PNG or PDF file, such as a receipt, that the user attaches to a transaction. Zeni keeps a copy as a plain file, with one row in `attachments` (`attachments.rs`, [transactions.md](transactions.md#attachments)).
 
 ## Transfers
 

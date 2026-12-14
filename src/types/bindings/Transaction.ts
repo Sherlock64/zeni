@@ -39,6 +39,10 @@ linkedAccount: string | null,
  */
 lineCount: number, 
 /**
+ * How many files are attached.
+ */
+attachmentCount: number, 
+/**
  * Bank amount's size minus the lines' sum; positive when short, negative when over, 0 when unsplit.
  */
 discrepancyCents: number, };

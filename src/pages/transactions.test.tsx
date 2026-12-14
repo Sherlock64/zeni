@@ -33,6 +33,7 @@ const row: Transaction = {
   note: null,
   linkedAccount: null,
   lineCount: 0,
+  attachmentCount: 0,
   discrepancyCents: 0,
 };
 const category = (id: number, name: string): Category => ({
@@ -871,4 +872,56 @@ test("an open row closes when the sort or a filter changes", async () => {
   await screen.findByText("Not split");
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-01" } });
   await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
+});
+
+test("a row with attachments shows a paperclip with the fixed text Has attachments and no count", async () => {
+  setRows(rowsOf(3, (i) => ({ attachmentCount: [2, 1, 0][i] })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  expect(descriptionCell("ROW 1").getByText("Has attachments")).toBeTruthy();
+  expect(descriptionCell("ROW 2").getByText("Has attachments")).toBeTruthy();
+  expect(descriptionCell("ROW 3").queryByText(/attachment/i)).toBeNull();
+});
+
+test.each<[string, Partial<Transaction>]>([
+  ["an unsplit row", {}],
+  ["a linked transfer", { linkedAccount: "Savings" }],
+  ["an income row", { amountCents: 245000 }],
+])("opening %s shows its Attachments section", async (_name, changes) => {
+  useLines();
+  setRows(rowsOf(1, () => changes));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByText("ROW 1"));
+  expect(await screen.findByText("No attachments")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Attach…" })).toBeTruthy();
+});
+
+test("opening a split row shows its lines and its Attachments section", async () => {
+  useLines([{ name: "Milk", amountCents: 500, categoryId: null }]);
+  setRows(rowsOf(1, () => ({ lineCount: 1, discrepancyCents: 1350 })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByText("ROW 1"));
+  expect(await screen.findByLabelText("Line 1 name")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Attach…" })).toBeTruthy();
+});
+
+test("attaching a file adds the paperclip to its row and removing it takes it away", async () => {
+  useLines();
+  backend.set("list_attachments", {});
+  backend.set("attach_files", {
+    attached: [{ id: 7, transactionId: 1, name: "receipt.png", kind: "image", sizeBytes: 2048 }],
+    refused: [],
+  });
+  setRows(rowsOf(1, () => ({ id: 1 })));
+  renderPage();
+  await screen.findByText("ROW 1");
+  fireEvent.click(screen.getByText("ROW 1"));
+  fireEvent.click(await screen.findByRole("button", { name: "Attach…" }));
+  await waitFor(() => expect(descriptionCell("ROW 1").getByText("Has attachments")).toBeTruthy());
+
+  fireEvent.click(await screen.findByRole("button", { name: "Remove receipt.png" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(descriptionCell("ROW 1").queryByText(/attachment/i)).toBeNull());
 });

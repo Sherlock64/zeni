@@ -148,7 +148,7 @@ fn place(temp: &Path, target: &Path) -> std::io::Result<bool> {
 }
 
 fn attachments_dir(db_path: &Path) -> PathBuf {
-    data_dir(db_path).join(ATTACHMENTS)
+    crate::attachments::folder(db_path)
 }
 
 fn zip_error(error: zip::result::ZipError) -> AppError {
@@ -2035,6 +2035,33 @@ mod tests {
             archive.by_name("zeni.db").unwrap().compression(),
             zip::CompressionMethod::Deflated
         );
+    }
+
+    #[test]
+    fn attached_files_survive_a_backup_and_restore_round_trip() {
+        let f = fixture("zip-attach-trip");
+        f.setup(PASSWORD, "Checking");
+        let tx = crate::testkit::raw_row(&f.pool()).insert();
+        let path = f.dir.join("receipt.pdf");
+        fs::write(&path, b"%PDF-1.7\nreceipt").unwrap();
+        let result = run(crate::attachments::attach(&f.state, tx, vec![path])).unwrap();
+        let id = result.attached[0].id;
+        let old = f.back_up();
+        run(crate::attachments::remove(
+            &f.state,
+            crate::types::AttachmentRequest { attachment_id: id },
+        ))
+        .unwrap();
+        assert_eq!(live_attachments(&f), Vec::<String>::new());
+
+        f.restore(by_name(&old)).unwrap();
+
+        let request = crate::types::AttachmentRequest { attachment_id: id };
+        assert_eq!(
+            run(crate::attachments::read(&f.state, request)).unwrap(),
+            b"%PDF-1.7\nreceipt"
+        );
+        assert_eq!(live_attachments(&f), [format!("{id}.pdf")]);
     }
 
     #[test]

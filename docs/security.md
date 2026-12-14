@@ -9,6 +9,10 @@ Only two values are encrypted: the **account number** and the **routing number**
 Everything else is stored as plain text on purpose. That includes the account name, the owner, the bank name and your imported transactions. Plain text keeps the app simple and fast to search.
 - When a transaction in an OFX or QFX file names a transfer target account (with its account and routing number), Zeni removes that block before storing the transaction. Zeni never stores those numbers.
 - Zeni stores each line of a CSV file exactly as your bank exported it, including any account numbers in it.
+- Zeni stores [attachments](transactions.md#attachments) as plain files, not encrypted.
+  - A receipt can show card last-4 digits, your name and addresses.
+  - Zeni keeps the files in `~/.local/share/com.sherlock64.zeni/attachments/`. Only you can read the folder (mode 0700) and each file (mode 0600).
+  - The disk encryption described below protects them. Without it, anyone with your disk can read them.
 
 Two things protect the plain-text data:
 
@@ -70,6 +74,7 @@ On the unlock screen, choose **Can't unlock?**, then **Erase and set up again**.
 - the record of which key Zeni uses,
 - your accounts, including their names and banks,
 - your imported transactions and the import history,
+- every attached file,
 - your model builds (each build kept a copy of the example transactions it was trained on).
 
 Zeni then returns to first-run setup. There you choose a new master password, enter your account details again and import your bank files again. You can't undo this.
