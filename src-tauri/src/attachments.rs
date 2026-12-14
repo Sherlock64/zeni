@@ -591,4 +591,92 @@ mod tests {
 
         assert!(stored(&db).is_empty());
     }
+
+    #[test]
+    fn attaching_sets_an_existing_folder_to_owner_only() {
+        let db = TestDb::unlocked("att-folder-mode");
+        let tx = db.row().insert();
+        fs::create_dir_all(folder(&db)).unwrap();
+        fs::set_permissions(folder(&db), fs::Permissions::from_mode(0o755)).unwrap();
+
+        one(&db, tx, "a.png", PNG);
+
+        assert_eq!(mode(&folder(&db)), 0o700);
+    }
+
+    #[test]
+    fn a_stored_extension_outside_the_allowed_set_is_not_found_and_touches_no_file() {
+        let db = TestDb::unlocked("att-extension");
+        let tx = db.row().insert();
+        let attachment = one(&db, tx, "a.png", PNG);
+        let outside = db.dir.join("outside.txt");
+        fs::write(&outside, b"keep").unwrap();
+        let extensionless = db.dir.join("outside");
+        fs::write(&extensionless, b"keep").unwrap();
+        let trail = folder(&db).join(format!("{}.png", attachment.id));
+        fs::remove_file(&trail).unwrap();
+        fs::create_dir(&trail).unwrap();
+
+        for extension in ["png/../../outside.txt", "/../../outside", "exe", ""] {
+            run(
+                sqlx::query("UPDATE attachments SET extension = ? WHERE id = ?")
+                    .bind(extension)
+                    .bind(attachment.id)
+                    .execute(&db.pool()),
+            )
+            .unwrap();
+            assert!(
+                matches!(
+                    run(path_of(&db.state, request(attachment.id))),
+                    Err(AppError::NotFound(_))
+                ),
+                "{extension}"
+            );
+            assert!(
+                matches!(
+                    run(read(&db.state, request(attachment.id))),
+                    Err(AppError::NotFound(_))
+                ),
+                "{extension}"
+            );
+            assert!(
+                matches!(
+                    run(remove(&db.state, request(attachment.id))),
+                    Err(AppError::NotFound(_))
+                ),
+                "{extension}"
+            );
+        }
+        assert_eq!(fs::read(&outside).unwrap(), b"keep");
+        assert_eq!(fs::read(&extensionless).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn cleanup_after_a_revert_or_account_delete_skips_stored_extensions_outside_the_allowed_set() {
+        let db = TestDb::unlocked("att-extension-cleanup");
+        let savings = db.add_account(crate::testkit::fixture_savings());
+        let tx = db.row().account(savings).insert();
+        let attachment = one(&db, tx, "a.png", PNG);
+        let outside = db.dir.join("outside.txt");
+        fs::write(&outside, b"keep").unwrap();
+        let trail = folder(&db).join(format!("{}.png", attachment.id));
+        fs::remove_file(&trail).unwrap();
+        fs::create_dir(&trail).unwrap();
+        run(
+            sqlx::query("UPDATE attachments SET extension = 'png/../../outside.txt' WHERE id = ?")
+                .bind(attachment.id)
+                .execute(&db.pool()),
+        )
+        .unwrap();
+
+        run(accounts::delete(
+            &db.state,
+            DeleteAccountRequest {
+                account_id: savings,
+            },
+        ))
+        .unwrap();
+
+        assert!(outside.exists());
+    }
 }

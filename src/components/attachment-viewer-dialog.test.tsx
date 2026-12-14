@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AttachmentViewerDialog } from "@/components/attachment-viewer-dialog";
+import { formatSize } from "@/lib/backup-format";
 import { renderPdf } from "@/lib/pdf";
 import { backend, never, renderWithClient, settle } from "@/test-setup";
 import type { Attachment } from "@/types/bindings/Attachment";
@@ -60,15 +61,70 @@ test("the picture's temporary address is released when the viewer closes", async
   await waitFor(() => expect(revoked).toEqual(["blob:zeni-1"]));
 });
 
-test("a PDF shows one image per page from the pdf module", async () => {
-  vi.mocked(renderPdf).mockResolvedValue(["data:image/png;base64,AA", "data:image/png;base64,BB"]);
+const off = (name: string) => {
+  const button = screen.getByRole("button", { name });
+  return button.getAttribute("aria-disabled") === "true" || (button as HTMLButtonElement).disabled;
+};
+const pages = ["data:image/png;base64,AA", "data:image/png;base64,BB", "data:image/png;base64,CC"];
+
+test("a PDF shows one page at a time and the arrows step through the pages", async () => {
+  vi.mocked(renderPdf).mockResolvedValue(pages);
   renderViewer(invoice);
   expect(await screen.findByRole("dialog", { name: "invoice.pdf" })).toBeTruthy();
-  const first = await screen.findByRole("img", { name: "Page 1 of 2" });
-  const second = screen.getByRole("img", { name: "Page 2 of 2" });
-  expect(first.getAttribute("src")).toBe("data:image/png;base64,AA");
-  expect(second.getAttribute("src")).toBe("data:image/png;base64,BB");
+  expect(await screen.findByText("Page 1 of 3")).toBeTruthy();
   expect(vi.mocked(renderPdf).mock.calls[0][0]).toEqual(bytes);
+  expect(screen.getAllByRole("img")).toHaveLength(1);
+  expect(screen.getByRole("img").getAttribute("src")).toBe(pages[0]);
+  expect(off("Previous page")).toBe(true);
+  expect(off("Next page")).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText("Page 2 of 3")).toBeTruthy();
+  expect(screen.getByRole("img").getAttribute("src")).toBe(pages[1]);
+  expect(off("Previous page")).toBe(false);
+  expect(off("Next page")).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText("Page 3 of 3")).toBeTruthy();
+  expect(screen.getByRole("img").getAttribute("src")).toBe(pages[2]);
+  expect(off("Next page")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(await screen.findByText("Page 2 of 3")).toBeTruthy();
+  expect(screen.getByRole("img").getAttribute("src")).toBe(pages[1]);
+});
+
+test("a one-page PDF has both arrows off", async () => {
+  vi.mocked(renderPdf).mockResolvedValue([pages[0]]);
+  renderViewer(invoice);
+  expect(await screen.findByText("Page 1 of 1")).toBeTruthy();
+  expect(off("Previous page")).toBe(true);
+  expect(off("Next page")).toBe(true);
+});
+
+test("the dialog shows the file's size under its name", async () => {
+  renderViewer(picture);
+  await screen.findByRole("img", { name: "receipt.png" });
+  expect(screen.getByText(formatSize(picture.sizeBytes))).toBeTruthy();
+});
+
+test("Zoom in makes the picture bigger and Zoom out makes it smaller again", async () => {
+  renderViewer(picture);
+  const image = await screen.findByRole("img", { name: "receipt.png" });
+  const size = () => `${image.getAttribute("style")}|${image.className}`;
+  const start = size();
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  const bigger = size();
+  expect(bigger).not.toBe(start);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(size()).not.toBe(bigger);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+  fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+  expect(size()).toBe(start);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+  expect(size()).not.toBe(start);
 });
 
 test("a PDF that can't be drawn shows an error and still offers the system viewer", async () => {

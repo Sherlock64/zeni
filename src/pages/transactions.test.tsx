@@ -874,18 +874,19 @@ test("an open row closes when the sort or a filter changes", async () => {
   await waitFor(() => expect(screen.queryByText("Not split")).toBeNull());
 });
 
-test("a row with attachments shows a paperclip with a count a screen reader can read", async () => {
+test("a row with attachments shows a paperclip with the fixed text Has attachments and no count", async () => {
   setRows(rowsOf(3, (i) => ({ attachmentCount: [2, 1, 0][i] })));
   renderPage();
   await screen.findByText("ROW 1");
-  expect(descriptionCell("ROW 1").getByText("2 attachments")).toBeTruthy();
-  expect(descriptionCell("ROW 2").getByText("1 attachment")).toBeTruthy();
-  expect(descriptionCell("ROW 3").queryByText(/attachment/)).toBeNull();
+  expect(descriptionCell("ROW 1").getByText("Has attachments")).toBeTruthy();
+  expect(descriptionCell("ROW 2").getByText("Has attachments")).toBeTruthy();
+  expect(descriptionCell("ROW 3").queryByText(/attachment/i)).toBeNull();
 });
 
 test.each<[string, Partial<Transaction>]>([
   ["an unsplit row", {}],
   ["a linked transfer", { linkedAccount: "Savings" }],
+  ["an income row", { amountCents: 245000 }],
 ])("opening %s shows its Attachments section", async (_name, changes) => {
   useLines();
   setRows(rowsOf(1, () => changes));
@@ -918,9 +919,9 @@ test("attaching a file adds the paperclip to its row and removing it takes it aw
   await screen.findByText("ROW 1");
   fireEvent.click(screen.getByText("ROW 1"));
   fireEvent.click(await screen.findByRole("button", { name: "Attach…" }));
-  await waitFor(() => expect(descriptionCell("ROW 1").getByText("1 attachment")).toBeTruthy());
+  await waitFor(() => expect(descriptionCell("ROW 1").getByText("Has attachments")).toBeTruthy());
 
   fireEvent.click(await screen.findByRole("button", { name: "Remove receipt.png" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(descriptionCell("ROW 1").queryByText(/attachment/)).toBeNull());
+  await waitFor(() => expect(descriptionCell("ROW 1").queryByText(/attachment/i)).toBeNull());
 });

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TransactionAttachments } from "@/components/transaction-attachments";
+import { formatSize } from "@/lib/backup-format";
 import { backend, never, renderWithClient, settle } from "@/test-setup";
 import type { AttachFilesResult } from "@/types/bindings/AttachFilesResult";
 import type { Attachment } from "@/types/bindings/Attachment";
@@ -66,6 +67,27 @@ test("stored files show as tiles with their names, each with an open and a remov
   expect(screen.getByRole("button", { name: "Remove receipt.png" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove invoice.pdf" })).toBeTruthy();
   expect(screen.queryByText("No attachments")).toBeNull();
+});
+
+test("a picture tile shows a thumbnail, a PDF tile a file icon, and each shows its size after the name", async () => {
+  const created: Blob[] = [];
+  URL.createObjectURL = vi.fn((blob: Blob) => (created.push(blob), `blob:thumb-${created.length}`));
+  URL.revokeObjectURL = vi.fn();
+  backend.set("list_attachments", { "1": [picture, invoice] });
+  renderSection();
+  const pictureTile = within(await screen.findByRole("button", { name: "Open receipt.png" }));
+  const pdfTile = within(screen.getByRole("button", { name: "Open invoice.pdf" }));
+
+  await waitFor(() => expect(pictureTile.getByRole("img", { hidden: true }).getAttribute("src")).toMatch(/^blob:thumb-/));
+  expect(pdfTile.queryByRole("img", { hidden: true })).toBeNull();
+  expect(screen.getByRole("button", { name: "Open invoice.pdf" }).querySelector("svg.lucide-file-text")).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Open receipt.png" }).querySelector("svg.lucide-image")).toBeNull();
+
+  expect(pictureTile.getByText(formatSize(picture.sizeBytes))).toBeTruthy();
+  expect(pdfTile.getByText(formatSize(invoice.sizeBytes))).toBeTruthy();
+  const text = (name: string) => screen.getByRole("button", { name }).textContent!;
+  expect(text("Open receipt.png").indexOf(formatSize(picture.sizeBytes))).toBeGreaterThan(text("Open receipt.png").indexOf("receipt.png"));
+  expect(text("Open invoice.pdf").indexOf(formatSize(invoice.sizeBytes))).toBeGreaterThan(text("Open invoice.pdf").indexOf("invoice.pdf"));
 });
 
 test("a tile opens the viewer for its file", async () => {
@@ -159,7 +181,10 @@ test("Remove asks first, and Cancel keeps the file", async () => {
   renderSection();
   fireEvent.click(await screen.findByRole("button", { name: "Remove receipt.png" }));
   const dialog = await screen.findByRole("alertdialog");
-  expect(within(dialog).getByText(/receipt\.png/)).toBeTruthy();
+  expect(within(dialog).getByText("Remove receipt.png?")).toBeTruthy();
+  const note = dialog.textContent!;
+  expect(note).toMatch(/original[^.]*(stays|untouched|unchanged|not (changed|touched|deleted))/i);
+  expect(note).toMatch(/(earlier|older|existing|previous)\s+backups?[^.]*(keep|still|untouched|unchanged|not (changed|touched|deleted))/i);
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.getByRole("button", { name: "Open receipt.png" })).toBeTruthy();
