@@ -85,4 +85,16 @@
   html {
     @apply font-sans;
   }
+  main {
+    background-image: radial-gradient(ellipse 50% 100% at 50% 0, color-mix(in srgb, var(--primary) 10%, transparent), transparent);
+    background-size: 80rem 16rem;
+    background-position: top center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  @media (min-width: 768px) {
+    .peer[data-state="expanded"] ~ main {
+      background-position: calc(50% + var(--sidebar-width) / 2) top;
+    }
+  }
 }
