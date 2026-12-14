@@ -330,3 +330,14 @@ test("a load error offers Try again", async () => {
   press("Try again");
   expect(await screen.findByText("Not split")).toBeTruthy();
 });
+
+test("each line's category select has a visible Category label", async () => {
+  renderLines();
+  await screen.findByText("Not split");
+  press("Split into lines");
+  const label = screen.getByText("Category", { selector: "label" });
+  expect(label.className).not.toContain("sr-only");
+  expect(label.getAttribute("for")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Line 1 category" }).id).toBe(label.getAttribute("for"));
+  expect(label.closest("div")!.className).toContain("flex-col");
+});

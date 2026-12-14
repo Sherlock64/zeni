@@ -5,6 +5,7 @@ import { CategorySelect } from "@/components/category-select";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/text-field";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listTransactionLines, saveTransactionLines } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
@@ -102,8 +103,10 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
                 onChange={(event) => change(line.key, { amount: event.target.value })}
               />
             </div>
-            <div className="w-48">
+            <div className="flex w-48 flex-col gap-2">
+              <Label htmlFor={`line-category-${line.key}`}>Category</Label>
               <CategorySelect
+                id={`line-category-${line.key}`}
                 aria-label={`Line ${n} category`}
                 value={line.categoryId}
                 uncategorizedLabel="Uncategorized"

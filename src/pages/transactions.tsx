@@ -1,8 +1,9 @@
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon, TagIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, LinkIcon, NotebookPenIcon, ReceiptTextIcon, SearchXIcon, SlidersHorizontalIcon } from "lucide-react";
 import { cn } from "cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { CategoryPill } from "@/components/category-pill";
 import { CategorizeActions } from "@/components/categorize-actions";
 import { CategorizeDialog } from "@/components/categorize-dialog";
 import { ImportControls } from "@/components/import-controls";
@@ -32,7 +33,7 @@ const categoryLabel = (row: Transaction) =>
   [
     row.category ?? "Uncategorized",
     row.linkedAccount ? `Linked to ${row.linkedAccount}` : row.setBy && `set by ${setByLabels[row.setBy]}`,
-    row.setBy === "model" && !row.reviewed && "Not reviewed",
+    row.setBy === "model" && !row.reviewed && "Needs review",
   ]
     .filter(Boolean)
     .join(", ");
@@ -171,32 +172,22 @@ export function TransactionsPage() {
                         aria-expanded={open?.id === row.id}
                         onClick={(event) => !(event.target as HTMLElement).closest("button, [data-note]") && toggle(row)}
                         onKeyDown={(event) => event.key === "Enter" && event.target === event.currentTarget && toggle(row)}
-                        className="select-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        className="hover:bg-muted/30 has-aria-expanded:bg-muted/30 select-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         onContextMenu={(event) => (opener.current = event.currentTarget)}
                         onFocus={(event) => event.target === event.currentTarget && setTooltipRow(row.id)}
                         onBlur={() => setTooltipRow(null)}
                       >
-                        <TableCell className="tabular-nums">{formatDate(row.postedDate)}</TableCell>
-                        <TableCell className="w-full max-w-0">
+                        <TableCell className="py-1 tabular-nums">{formatDate(row.postedDate)}</TableCell>
+                        <TableCell className="py-1 w-full max-w-0">
                           <div className="flex items-center gap-2">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
                               <div className="w-fit max-w-full min-w-0 shrink">
-                                {row.nickname ? (
-                                  <p className="flex items-center gap-1.5 font-medium">
-                                    <TagIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                                    <span className="truncate">{row.nickname}</span>
-                                    <span className="sr-only">
-                                      , description {row.description}
-                                      {row.memo && `, memo ${row.memo}`}
-                                    </span>
-                                  </p>
-                                ) : (
-                                  <>
-                                    <p className="truncate font-medium">{row.description}</p>
-                                    {row.memo && <p className="sr-only truncate text-muted-foreground lg:not-sr-only lg:wrap-anywhere">{row.memo}</p>}
-                                  </>
-                                )}
+                                <p className="flex items-baseline gap-2">
+                                  <span className={cn("font-medium", row.nickname ? "shrink-0" : "truncate")}>{row.nickname ?? row.description}</span>
+                                  {row.nickname && <span className="truncate text-muted-foreground">{row.description}</span>}
+                                </p>
+                                {row.memo && <p className="sr-only">{row.memo}</p>}
                                 <span className="sr-only lg:hidden">
                                   , account {row.accountName}
                                   {row.runningBalanceCents !== null && `, balance ${formatCents(row.runningBalanceCents)}`}
@@ -228,13 +219,13 @@ export function TransactionsPage() {
                           )}
                           </div>
                         </TableCell>
-                        <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
+                        <TableCell className="py-1 hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
                           {row.accountName}
                         </TableCell>
                         {showType && (
-                          <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
+                          <TableCell className="py-1 hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
-                        <TableCell className="max-w-64">
+                        <TableCell className="py-1 max-w-64">
                           <div className="flex min-w-0 max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
@@ -247,12 +238,11 @@ export function TransactionsPage() {
                                 startCategorize(row);
                               }}
                             >
-                              <span
-                                className={cn("max-w-16 min-w-0 truncate lg:max-w-20 2xl:max-w-32", !row.category && "text-muted-foreground")}
-                                title={row.category ?? "Uncategorized"}
-                              >
-                                {row.category ?? "Uncategorized"}
-                              </span>
+                              {row.category ? (
+                                <CategoryPill name={row.category} needsReview={row.setBy === "model" && !row.reviewed} className="max-w-16 lg:max-w-20 2xl:max-w-32" />
+                              ) : (
+                                <span className="text-muted-foreground" title="Uncategorized">Uncategorized</span>
+                              )}
                               {row.linkedAccount ? (
                                 <Badge variant="outline" className="min-w-0 text-muted-foreground">
                                   <LinkIcon aria-hidden="true" />
@@ -263,15 +253,7 @@ export function TransactionsPage() {
                                   {setByLabels[row.setBy]}
                                 </Badge>
                               )}
-                              {row.setBy === "model" && !row.reviewed && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
-                                  </TooltipTrigger>
-                                  <PopoverTooltipContent aria-hidden="true">Not reviewed</PopoverTooltipContent>
-                                </Tooltip>
-                              )}
-                            </Button>
+                              </Button>
                             {row.note && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -291,7 +273,7 @@ export function TransactionsPage() {
                           {formatCents(row.amountCents)}
                         </TableCell>
                         {showBalance && (
-                          <TableCell className="hidden text-right tabular-nums lg:table-cell">
+                          <TableCell className="py-1 hidden text-right tabular-nums lg:table-cell">
                             {row.runningBalanceCents !== null && formatCents(row.runningBalanceCents)}
                           </TableCell>
                         )}

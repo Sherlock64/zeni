@@ -37,5 +37,17 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 - Deleting or anything that can't be undone asks first, in an `AlertDialog`.
 - Decorative icons come from `lucide-react` and are hidden from screen readers.
 
+## Rows and category pills
+- A data-list row (Transactions, Review) is one line. Its cells use `py-1`.
+- Rows highlight on hover (`hover:bg-muted/30`). Selected Review rows stay highlighted (`data-[state=selected]:bg-muted/50`).
+- A Transactions row shows the nickname in bold, then the raw description in muted text. With no nickname it shows the description alone.
+  - The memo is not shown in the row. It is in the row tooltip and in the text for screen readers.
+- A category shows as a `CategoryPill`: a small outlined pill. Use it wherever a category name appears as a value.
+  - A long name is cut with an ellipsis. The Categories page lets it wrap instead.
+  - A plain pill carries the full name in its `title`. A Needs review pill has only its tooltip.
+  - An unreviewed model pick (see Reviewed in `glossary.md`) gets a dashed warning border and a "Needs review" tooltip. Screen readers read "Needs review".
+  - A row with no category shows plain muted "Uncategorized", not a pill.
+- Each line of a split transaction has a visible Category label above its select, like Name and Amount.
+
 ## Components
 - Build from `src/components/ui/` (shadcn) and the shared components before making new ones.
