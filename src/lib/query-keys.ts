@@ -35,6 +35,7 @@ const STALE: Record<QueryChange, readonly QueryKey[] | null> = {
   accountDelete: [ACCOUNTS_KEY, LEDGER_KEY, IMPORTS_KEY, BACKUPS_KEY],
   category: [LEDGER_KEY],
   nickname: [LEDGER_KEY],
+  attachment: [],
   import: [LEDGER_KEY, IMPORTS_KEY],
   review: [UNREVIEWED_COUNT_KEY, TRANSACTIONS_KEY],
   restore: null,

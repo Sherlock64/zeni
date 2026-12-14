@@ -1,4 +1,4 @@
-import { accountDeleteCounts, appInfo, deleteAccount, linkTransferRows, listTransactionLines, saveTransactionLines } from "@/lib/commands";
+import { accountDeleteCounts, appInfo, attachFiles, deleteAccount, linkTransferRows, listAttachments, listTransactionLines, openAttachment, readAttachment, removeAttachment, saveTransactionLines } from "@/lib/commands";
 import { backend } from "@/test-setup";
 
 test("resolves with the command's response", async () => {
@@ -53,6 +53,28 @@ test("linkTransferRows sends its request", async () => {
   backend.on("link_transfer_rows", (request: unknown) => (seen.push(request), null));
   await linkTransferRows({ outflowId: 1, inflowId: 2 });
   expect(seen).toEqual([{ outflowId: 1, inflowId: 2 }]);
+});
+
+test("the attachment commands send their request and read returns the bytes", async () => {
+  const seen: unknown[] = [];
+  const record = (command: string, answer: unknown) => backend.on(command, (request: unknown) => (seen.push([command, request]), answer));
+  record("list_attachments", []);
+  record("attach_files", { attached: [], refused: [] });
+  record("remove_attachment", null);
+  record("read_attachment", new Uint8Array([1, 2]).buffer);
+  record("open_attachment", null);
+  await listAttachments({ transactionId: 4 });
+  await attachFiles({ transactionId: 4 });
+  await removeAttachment({ attachmentId: 9 });
+  expect(new Uint8Array(await readAttachment({ attachmentId: 9 }))).toEqual(new Uint8Array([1, 2]));
+  await openAttachment({ attachmentId: 9 });
+  expect(seen).toEqual([
+    ["list_attachments", { transactionId: 4 }],
+    ["attach_files", { transactionId: 4 }],
+    ["remove_attachment", { attachmentId: 9 }],
+    ["read_attachment", { attachmentId: 9 }],
+    ["open_attachment", { attachmentId: 9 }],
+  ]);
 });
 
 test("the transaction line commands send their request", async () => {

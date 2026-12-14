@@ -51,6 +51,11 @@ import type { UpdateAccountRequest } from "@/types/bindings/UpdateAccountRequest
 import type { SetupRequest } from "@/types/bindings/SetupRequest";
 import type { SetupResponse } from "@/types/bindings/SetupResponse";
 import type { StartCategorizeRequest } from "@/types/bindings/StartCategorizeRequest";
+import type { AttachFilesRequest } from "@/types/bindings/AttachFilesRequest";
+import type { Attachment } from "@/types/bindings/Attachment";
+import type { AttachFilesResult } from "@/types/bindings/AttachFilesResult";
+import type { AttachmentRequest } from "@/types/bindings/AttachmentRequest";
+import type { ListAttachmentsRequest } from "@/types/bindings/ListAttachmentsRequest";
 import type { ListTransactionLinesRequest } from "@/types/bindings/ListTransactionLinesRequest";
 import type { SaveTransactionLinesRequest } from "@/types/bindings/SaveTransactionLinesRequest";
 import type { TransactionLine } from "@/types/bindings/TransactionLine";
@@ -103,6 +108,17 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
   const lineStore = () => get<Record<string, TransactionLine[]>>("list_transaction_lines");
   const linesOf = (id: number) => lineStore()[id] ?? [];
+  const attachmentStore = () => get<Record<string, Attachment[]>>("list_attachments");
+  const attachmentsOf = (id: number) => attachmentStore()[id] ?? [];
+  const setAttachments = (id: number, list: Attachment[]) => {
+    state.list_attachments = { ...attachmentStore(), [id]: list };
+    state.list_transactions = { ...page(), rows: page().rows.map((r) => (r.id === id ? { ...r, attachmentCount: list.length } : r)) };
+  };
+  const findAttachment = (id: number) => {
+    const found = Object.values(attachmentStore()).flat().find((a) => a.id === id);
+    if (!found) throw { kind: "NotFound", message: "That attachment no longer exists." };
+    return found;
+  };
   const review = (ids: number[]) => {
     const groups = get<ReviewGroup[]>("review_groups").map((g) => ({ ...g, rows: g.rows.filter((r) => !ids.includes(r.id)) }));
     state.review_groups = groups.filter((g) => g.rows.length > 0);
@@ -378,6 +394,22 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.list_transactions = { ...page(), rows: page().rows.map((r) => (r.id === transactionId ? { ...r, lineCount: saved.length, discrepancyCents } : r)) };
       return null;
     },
+    list_attachments: ({ transactionId }: ListAttachmentsRequest) => attachmentsOf(transactionId),
+    attach_files: ({ transactionId }: AttachFilesRequest) => {
+      if (!page().rows.some((r) => r.id === transactionId)) throw { kind: "NotFound", message: "That transaction no longer exists." };
+      const result = get<AttachFilesResult>("attach_files");
+      const added = result.attached.map((a) => ({ ...a, transactionId }));
+      const kept = attachmentsOf(transactionId).filter((a) => !added.some((n) => n.id === a.id));
+      setAttachments(transactionId, [...kept, ...added]);
+      return result;
+    },
+    remove_attachment: ({ attachmentId }: AttachmentRequest) => {
+      const { transactionId } = findAttachment(attachmentId);
+      setAttachments(transactionId, attachmentsOf(transactionId).filter((a) => a.id !== attachmentId));
+      return null;
+    },
+    read_attachment: ({ attachmentId }: AttachmentRequest) => (findAttachment(attachmentId), get<ArrayBuffer>("read_attachment")),
+    open_attachment: ({ attachmentId }: AttachmentRequest) => (findAttachment(attachmentId), null),
     list_transactions: (query: TransactionQuery) => {
       const { rows, total } = page();
       const search = query.search?.toLowerCase();

@@ -38,6 +38,7 @@ const row = (id: number, description: string, categoryId: number, extra: Partial
   note: null,
   linkedAccount: null,
   lineCount: 0,
+  attachmentCount: 0,
   discrepancyCents: 0,
   ...extra,
 });

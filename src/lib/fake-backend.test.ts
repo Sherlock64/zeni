@@ -1,4 +1,4 @@
-import { addAccount, deleteCategory, listAccounts, listCategories, listNicknames, listTransactionLines, listTransactions, recover, saveNicknameRule, saveTransactionLines, securityStatus, unlock } from "@/lib/commands";
+import { addAccount, attachFiles, deleteCategory, listAttachments, openAttachment, readAttachment, removeAttachment, listAccounts, listCategories, listNicknames, listTransactionLines, listTransactions, recover, saveNicknameRule, saveTransactionLines, securityStatus, unlock } from "@/lib/commands";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { backend } from "@/test-setup";
 import type { TransactionPage } from "@/types/bindings/TransactionPage";
@@ -121,6 +121,32 @@ test("the fake backend saves lines and shows them in the next list", async () =>
   await saveTransactionLines({ transactionId: 101, lines: [] });
   expect(await listTransactionLines({ transactionId: 101 })).toEqual([]);
   expect(await shown(101)).toMatchObject({ lineCount: 0, discrepancyCents: 0 });
+});
+
+test("the fake backend attaches and removes files and keeps the row's count", async () => {
+  const count = async (id: number) =>
+    (await listTransactions({ from: null, to: null, search: null, sort: "date", direction: "desc", page: 0, pageSize: 50 })).rows.find((r) => r.id === id)!.attachmentCount;
+  expect(await count(102)).toBe(0);
+  expect(await listAttachments({ transactionId: 102 })).toEqual([]);
+
+  backend.set("attach_files", { attached: [{ id: 50, transactionId: 0, name: "a.png", kind: "image", sizeBytes: 10 }], refused: [{ name: "b.txt", reason: "No." }] });
+  expect(await attachFiles({ transactionId: 102 })).toEqual({ attached: [{ id: 50, transactionId: 0, name: "a.png", kind: "image", sizeBytes: 10 }], refused: [{ name: "b.txt", reason: "No." }] });
+  expect(await listAttachments({ transactionId: 102 })).toEqual([{ id: 50, transactionId: 102, name: "a.png", kind: "image", sizeBytes: 10 }]);
+  expect(await count(102)).toBe(1);
+  expect(await count(101)).toBe(2);
+
+  expect((await readAttachment({ attachmentId: 50 })).byteLength).toBeGreaterThan(0);
+  await expect(openAttachment({ attachmentId: 50 })).resolves.toBeNull();
+  await removeAttachment({ attachmentId: 50 });
+  expect(await listAttachments({ transactionId: 102 })).toEqual([]);
+  expect(await count(102)).toBe(0);
+});
+
+test("attachment commands refuse a missing transaction and a missing attachment", async () => {
+  await expect(attachFiles({ transactionId: 99999 })).rejects.toMatchObject({ kind: "NotFound" });
+  for (const call of [removeAttachment, readAttachment, openAttachment]) {
+    await expect(call({ attachmentId: 99999 })).rejects.toMatchObject({ kind: "NotFound" });
+  }
 });
 
 test("saving lines refuses an unreadable amount by line, a linked row and a missing row", async () => {

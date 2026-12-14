@@ -1,4 +1,6 @@
 mod accounts;
+#[allow(dead_code)]
+mod attachments;
 mod backup;
 mod builds;
 mod categories;

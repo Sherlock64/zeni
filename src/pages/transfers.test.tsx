@@ -275,6 +275,7 @@ const row = (id: number, amountCents: number, extra: Partial<Transaction> = {}):
   note: null,
   linkedAccount: null,
   lineCount: 0,
+  attachmentCount: 0,
   discrepancyCents: 0,
   ...extra,
 });

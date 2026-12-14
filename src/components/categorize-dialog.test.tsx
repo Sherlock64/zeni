@@ -35,6 +35,7 @@ const row: Transaction = {
   note: "Team breakfast",
   linkedAccount: null,
   lineCount: 0,
+  attachmentCount: 0,
   discrepancyCents: 0,
 };
 beforeEach(() => backend.set("list_categories", categories).set("list_transactions", { rows: [row], total: 1 }));

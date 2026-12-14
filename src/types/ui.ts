@@ -16,6 +16,7 @@ import type { NicknameRule } from "@/types/bindings/NicknameRule";
 import type { RestoreSource } from "@/types/bindings/RestoreSource";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RuleInput } from "@/types/bindings/RuleInput";
+import type { Attachment } from "@/types/bindings/Attachment";
 import type { Transaction } from "@/types/bindings/Transaction";
 import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { TransactionSort } from "@/types/bindings/TransactionSort";
@@ -25,6 +26,7 @@ export type QueryChange =
   | "accounts"
   | "accountDelete"
   | "category"
+  | "attachment"
   | "nickname"
   | "import"
   | "review"
@@ -337,6 +339,10 @@ export type TransferActionsProps = {
 };
 
 export type TransactionLinesProps = { row: Transaction; startSplit?: boolean };
+
+export type TransactionAttachmentsProps = { row: Transaction };
+
+export type AttachmentViewerDialogProps = { attachment: Attachment | null; onClose: () => void };
 
 export type LineDraft = { key: number; name: string; amount: string; categoryId: number | null };
 

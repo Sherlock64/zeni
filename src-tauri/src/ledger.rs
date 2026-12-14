@@ -200,6 +200,7 @@ pub async fn rows(
                 note: row.note,
                 linked_account: row.linked_account,
                 line_count: row.line_count,
+                attachment_count: 0,
                 discrepancy_cents: row.discrepancy_cents,
             },
             bank_category: row.bank_category,
