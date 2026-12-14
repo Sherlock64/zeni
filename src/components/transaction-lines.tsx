@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { Label } from "@/components/ui/label";
 import { CategorySelect } from "@/components/category-select";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
@@ -102,8 +103,10 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
                 onChange={(event) => change(line.key, { amount: event.target.value })}
               />
             </div>
-            <div className="w-48">
+            <div className="flex w-48 flex-col gap-2">
+              <Label htmlFor={`line-category-${line.key}`}>Category</Label>
               <CategorySelect
+                id={`line-category-${line.key}`}
                 aria-label={`Line ${n} category`}
                 value={line.categoryId}
                 uncategorizedLabel="Uncategorized"

@@ -1,4 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
+import { CategoryPill } from "@/components/category-pill";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { ReviewRow } from "@/components/review-row";
 import { Button } from "@/components/ui/button";
@@ -34,9 +35,10 @@ export function ReviewGroupSection({
         <div className="flex items-center gap-4 px-4 py-3">
           <h2>
             <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="sm" className="group -ml-2 font-semibold" data-review-group={group.categoryId}>
+              <Button variant="ghost" size="sm" className="group -ml-2 font-semibold" data-review-group={group.categoryId} aria-label={title}>
                 <ChevronDownIcon aria-hidden="true" className="transition-transform group-data-[state=closed]:-rotate-90" />
-                {title}
+                <CategoryPill name={group.category} />
+                <span>{` (${group.rows.length})`}</span>
               </Button>
             </CollapsibleTrigger>
           </h2>

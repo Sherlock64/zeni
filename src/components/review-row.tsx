@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
+import { CategoryPill } from "@/components/category-pill";
 import { CategorySelect } from "@/components/category-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,8 @@ import type { ReviewCategoryCellProps, ReviewRowProps } from "@/types/ui";
 import { cn } from "cn";
 
 export const rowLabel = (row: Transaction) => row.nickname ?? row.description;
+
+const ROW = "hover:bg-muted/30 has-aria-expanded:bg-muted/30 data-[state=selected]:bg-muted/50 [&_td]:py-1";
 
 const TRIGGER =
   "flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-input/30 py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 hover:bg-input/50";
@@ -43,7 +46,7 @@ function RowCategory({ row, onChange }: ReviewCategoryCellProps) {
         activate();
       }}
     >
-      <span className="line-clamp-1">{row.category ?? "Pick a category"}</span>
+      {row.category ? <CategoryPill name={row.category} /> : <span className="line-clamp-1">Pick a category</span>}
       <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
@@ -52,7 +55,7 @@ function RowCategory({ row, onChange }: ReviewCategoryCellProps) {
 export function ReviewRow({ row, selected, onSelect, onSelectLike, onChange }: ReviewRowProps) {
   const label = rowLabel(row);
   return (
-    <TableRow className="group/row" data-state={selected ? "selected" : undefined}>
+    <TableRow className={`group/row ${ROW}`} data-state={selected ? "selected" : undefined}>
       <TableCell>
         <Checkbox
           aria-label={`Select ${label}`}

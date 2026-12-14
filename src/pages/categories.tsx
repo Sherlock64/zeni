@@ -1,3 +1,4 @@
+import { CategoryPill } from "@/components/category-pill";
 import {
   type Announcements,
   closestCenter,
@@ -59,7 +60,7 @@ function CategoryRow({ category, position, total, locked, lockId, onEdit, onDele
       </Button>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium wrap-anywhere">{category.name}</span>
+          <CategoryPill name={category.name} className="wrap-anywhere" />
           <Badge variant={category.kind === "spending" ? "outline" : "secondary"}>{kindLabels[category.kind]}</Badge>
           {category.builtIn && (
             <Badge variant="outline">
