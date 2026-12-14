@@ -80,9 +80,9 @@ Zeni keeps your backup files. A backup made before the erase still opens with th
 
 ## Backups
 
-A backup file is a full copy of the database. It holds all your data in plain text. The account and routing numbers stay encrypted, as in the database. Keep backup files somewhere private, such as the default backup folder or an encrypted drive. Anyone who can read a backup file can read your account names, owners, banks and transactions.
+A backup is a zip archive. It holds a full copy of the database and a copy of the attachments folder, both in plain text. The account and routing numbers stay encrypted, as in the database. Keep backup files somewhere private, such as the default backup folder or an encrypted drive. Anyone who can read a backup file can read your account names, owners, banks and transactions.
 
-Zeni creates each backup file readable only by you (mode 0600). Only you can read the default backup folder (mode 0700). Zeni doesn't change the permissions of a folder you choose. How backups work: [docs/backup.md](backup.md).
+Zeni creates each archive readable only by you (mode 0600). When it restores one, it creates the attachments folder as 0700 and its files as 0600, whatever the archive says, and refuses an archive with files outside `zeni.db` and `attachments/`. Only you can read the default backup folder (mode 0700). Zeni doesn't change the permissions of a folder you choose. How backups work: [docs/backup.md](backup.md).
 
 ## Check it yourself
 

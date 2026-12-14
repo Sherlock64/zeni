@@ -59,7 +59,7 @@ Use this when Zeni shows **Data from a newer Zeni** and you want to go back to a
 
 1. Quit Zeni.
 2. Open the backup folder: `~/.local/share/com.sherlock64.zeni/backups` unless you chose another folder in **Settings > Backups**. A dev build uses `~/.local/share/com.sherlock64.zeni/dev/backups`.
-3. Pick the newest `zeni-YYYYMMDD-HHMMSS-pre-update.db`. Zeni wrote it just before the newer version changed your data. If that backup is missing, use the newest backup of another kind taken before the update.
+3. Pick the newest `zeni-YYYYMMDD-HHMMSS-pre-update.zip` (or `.db` if it was made by an earlier version). Zeni wrote it just before the newer version changed your data. If that backup is missing, use the newest backup of another kind taken before the update.
 4. Move the current data aside. Never delete it:
 
 ```sh
@@ -69,12 +69,16 @@ mv -n zeni.db aside/
 mv -n zeni.db-wal zeni.db-shm aside/   # only if these files exist
 ```
 
-5. Copy the backup in as `zeni.db` and make it private. With a custom backup folder, use the full path of the file there instead of `backups/...`:
+5. Unpack the backup and make it private. With a custom backup folder, use the full path of the file there instead of `backups/...`. A `.zip` holds `zeni.db` and an `attachments/` folder:
 
 ```sh
-cp backups/zeni-YYYYMMDD-HHMMSS-pre-update.db zeni.db
+unzip -o backups/zeni-YYYYMMDD-HHMMSS-pre-update.zip zeni.db -d .
 chmod 600 zeni.db
 ```
+
+   To bring back the attachments too, move the current `attachments/` folder into `aside/` first, then run `unzip backups/zeni-YYYYMMDD-HHMMSS-pre-update.zip 'attachments/*' -d .` and `chmod -R go-rwx attachments`.
+
+   For an old `.db` backup, copy it in instead: `cp backups/zeni-YYYYMMDD-HHMMSS-pre-update.db zeni.db`, then `chmod 600 zeni.db`. It holds no attachments.
 
 6. Start the older Zeni.
    - If it shows **Data from a newer Zeni** again, the backup is also from the newer version. Pick an earlier one and repeat step 5 only.
@@ -90,6 +94,8 @@ mv -n zeni.db-wal zeni.db-shm restored/   # only if these files exist
 mv -n aside/zeni.db .
 mv -n aside/zeni.db-wal aside/zeni.db-shm .   # only if these files are in aside/
 ```
+
+If you also unpacked attachments, move `attachments/` to `restored/` and `aside/attachments` back the same way.
 
 The first three commands keep the restored copy in `restored/`. Never delete it. Afterwards, check that `aside/` is empty. A file left there means a move was skipped.
 

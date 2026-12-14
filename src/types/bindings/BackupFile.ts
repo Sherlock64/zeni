@@ -3,7 +3,7 @@ import type { BackupKind } from "./BackupKind";
 
 export type BackupFile = { 
 /**
- * For example `zeni-20261115-140322-manual.db`.
+ * For example `zeni-20261115-140322-manual.zip`, or `.db` for a backup from an earlier version.
  */
 fileName: string, 
 /**

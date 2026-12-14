@@ -6,16 +6,16 @@ import type { BackupSettings } from "@/types/bindings/BackupSettings";
 
 const settings = { folder: "/data/backups", isDefaultFolder: true, keepAutomatic: 14, dailyWarning: null };
 const daily: BackupFile = {
-  fileName: "zeni-20261115-090012-daily.db",
-  path: "/data/backups/zeni-20261115-090012-daily.db",
+  fileName: "zeni-20261115-090012-daily.zip",
+  path: "/data/backups/zeni-20261115-090012-daily.zip",
   kind: "daily",
   createdAt: "2026-11-15 09:00:12",
   sizeBytes: 1843200,
 };
 const manual: BackupFile = {
   ...daily,
-  fileName: "zeni-20261114-183045-manual.db",
-  path: "/data/backups/zeni-20261114-183045-manual.db",
+  fileName: "zeni-20261114-183045-manual.zip",
+  path: "/data/backups/zeni-20261114-183045-manual.zip",
   kind: "manual",
   createdAt: "2026-11-14 18:30:45",
 };
@@ -95,7 +95,7 @@ test("warns when today's daily backup failed", async () => {
 });
 
 test("backs up now, shows the path and refreshes the list, ignoring repeat presses", async () => {
-  backend.set("back_up_now", { ...manual, fileName: "zeni-20261115-140322-manual.db", path: "/data/backups/zeni-20261115-140322-manual.db", createdAt: "2026-11-15 14:03:22" });
+  backend.set("back_up_now", { ...manual, fileName: "zeni-20261115-140322-manual.zip", path: "/data/backups/zeni-20261115-140322-manual.zip", createdAt: "2026-11-15 14:03:22" });
   const release = backend.hold("back_up_now");
   renderCard();
   await screen.findByText("Daily");
@@ -105,7 +105,7 @@ test("backs up now, shows the path and refreshes the list, ignoring repeat press
   expect(busy.getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(busy);
   release();
-  expect(await screen.findByText("/data/backups/zeni-20261115-140322-manual.db")).toBeTruthy();
+  expect(await screen.findByText("/data/backups/zeni-20261115-140322-manual.zip")).toBeTruthy();
   expect(screen.getByText("Backup saved")).toBeTruthy();
   await waitFor(() => expect(dataRows()).toHaveLength(3));
   expect(dataRows()[0].textContent).toContain("Nov 15, 2026 at 14:03");

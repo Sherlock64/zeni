@@ -293,7 +293,7 @@ pub async fn pick_restore_file(
     let show = |answer| {
         app.dialog()
             .file()
-            .add_filter("Zeni backups", &["db"])
+            .add_filter("Zeni backups", &["zip", "db"])
             .pick_file(answer)
     };
     let unreadable = AppError::Backup("Couldn't open the selected file.".into());

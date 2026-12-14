@@ -29,7 +29,7 @@ pub enum BackupKind {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct BackupFile {
-    /// For example `zeni-20261115-140322-manual.db`.
+    /// For example `zeni-20261115-140322-manual.zip`, or `.db` for a backup from an earlier version.
     pub file_name: String,
     /// Absolute, for display.
     pub path: String,
@@ -90,16 +90,16 @@ mod tests {
     fn backup_types_match_contract_json() {
         assert_eq!(
             serde_json::to_value(BackupFile {
-                file_name: "zeni-20261115-140322-pre-revert.db".into(),
-                path: "/b/zeni-20261115-140322-pre-revert.db".into(),
+                file_name: "zeni-20261115-140322-pre-revert.zip".into(),
+                path: "/b/zeni-20261115-140322-pre-revert.zip".into(),
                 kind: BackupKind::PreRevert,
                 created_at: "2026-11-15 14:03:22".into(),
                 size_bytes: 4096,
             })
             .unwrap(),
             serde_json::json!({
-                "fileName": "zeni-20261115-140322-pre-revert.db",
-                "path": "/b/zeni-20261115-140322-pre-revert.db",
+                "fileName": "zeni-20261115-140322-pre-revert.zip",
+                "path": "/b/zeni-20261115-140322-pre-revert.zip",
                 "kind": "preRevert",
                 "createdAt": "2026-11-15 14:03:22",
                 "sizeBytes": 4096

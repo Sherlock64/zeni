@@ -64,7 +64,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 
 ## Backups
 
-- **Backup**: a `VACUUM INTO` copy of the database, kind `manual`, `daily`, `pre-revert`, `pre-delete`, `pre-update` or `safety` ([backup.md](backup.md#file-names-and-kinds)).
+- **Backup**: a zip archive (`.zip`) of a `VACUUM INTO` copy of the database plus the attachments folder (older backups are database-only `.db` files), kind `manual`, `daily`, `pre-revert`, `pre-delete`, `pre-update` or `safety` ([backup.md](backup.md#file-names-and-kinds)).
 - **Automatic backup**: a `daily`, `pre-revert` or `pre-delete` backup. Zeni prunes only these ([backup.md](backup.md#how-many-backups-zeni-keeps)).
 - **Safety copy**: the backup written just before a restore ([backup.md](backup.md#file-names-and-kinds)).
 - **Restore**: replaces the database with a backup file ([backup.md](backup.md)).

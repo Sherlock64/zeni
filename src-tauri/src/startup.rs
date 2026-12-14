@@ -260,7 +260,21 @@ mod tests {
     }
 
     fn migrations_in(backup: &Path) -> u32 {
-        let options = SqliteConnectOptions::new().filename(backup).read_only(true);
+        let mut archive = zip::ZipArchive::new(fs::File::open(backup).unwrap()).unwrap();
+        let extracted = backup
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("extracted-check.db");
+        std::io::copy(
+            &mut archive.by_name("zeni.db").unwrap(),
+            &mut fs::File::create(&extracted).unwrap(),
+        )
+        .unwrap();
+        let options = SqliteConnectOptions::new()
+            .filename(&extracted)
+            .read_only(true);
         let pool = run(SqlitePool::connect_with(options)).unwrap();
         let count = run(db::applied_migrations(&pool)).unwrap();
         run(pool.close());
@@ -280,7 +294,7 @@ mod tests {
         assert_eq!(backups.len(), 1);
         let name = backups[0].file_name().unwrap().to_str().unwrap();
         assert!(
-            name.starts_with("zeni-") && name.ends_with("-pre-update.db"),
+            name.starts_with("zeni-") && name.ends_with("-pre-update.zip"),
             "{name}"
         );
         assert_eq!(migrations_in(&backups[0]), migration_count() - 1);

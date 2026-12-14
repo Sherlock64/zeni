@@ -350,7 +350,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     restore_backup: (request: RestoreBackupRequest) => {
       const now = "2026-11-15 14:10:00";
       const folder = get<BackupSettings>("backup_settings").folder;
-      const safety: BackupFile = { fileName: "zeni-20261115-141000-safety.db", path: `${folder}/zeni-20261115-141000-safety.db`, kind: "safety", createdAt: now, sizeBytes: 1622016 };
+      const safety: BackupFile = { fileName: "zeni-20261115-141000-safety.zip", path: `${folder}/zeni-20261115-141000-safety.zip`, kind: "safety", createdAt: now, sizeBytes: 1622016 };
       state.list_backups = [safety, ...get<BackupFile[]>("list_backups")];
       state.restored = request.source;
       return null;

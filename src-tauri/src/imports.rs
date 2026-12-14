@@ -1102,7 +1102,7 @@ mod tests {
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
                 .collect();
             assert_eq!(backups.len(), 1);
-            assert!(backups[0].ends_with("-pre-revert.db"), "{backups:?}");
+            assert!(backups[0].ends_with("-pre-revert.zip"), "{backups:?}");
             let records = list(&state).await.unwrap();
             assert_eq!(records.len(), 1);
             assert_eq!((records[0].id, records[0].row_count), (second.import_id, 1));
