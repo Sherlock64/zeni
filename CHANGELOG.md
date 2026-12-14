@@ -1,5 +1,18 @@
 # Changelog
 
+## 11.0.0
+
+- Zeni now has its own dark look: near-black background, emerald buttons and focus ring, and thin borders.
+- Page titles are bigger and bolder.
+- Category names now show as small pills on Transactions, Review and Categories.
+- A category the model set and you have not reviewed has a dashed orange border and a "Needs review" tooltip. The old dot is gone.
+- Transactions rows are shorter and fit on one line. The nickname is bold, with the raw description after it. The memo shows only in the row tooltip.
+- Rows highlight on hover, and selected Review rows stay highlighted.
+- Each line of a split transaction now has a visible Category label.
+- A faint, still emerald glow now sits at the top of every page and screen.
+- Backups are now one zip file holding the database and the attachments folder, so attachments are backed up from the start. Older `.db` backups still list and restore. **Restore from file…** accepts both, and a restore replaces both the data and the attachments.
+- Transactions can now carry attached pictures (PNG, JPEG) and PDFs, such as receipts. Open a row and use **Attach…**; click a file to view it, or open it in the system viewer. A paperclip marks rows with attachments. Backups include them, and reverting an import, deleting an account or erasing Zeni deletes the files too.
+
 ## 10.3.0
 
 - Discount is a new built-in Spending category for coupons and discounts taken off a purchase. It is locked like Sales tax and Tip, can be picked for transactions and nickname defaults, and marks your model build out of date.
