@@ -793,7 +793,7 @@ mod tests {
             assert_eq!(file.kind, BackupKind::Manual);
             assert_eq!(mode(path), 0o600);
             assert_eq!(file.size_bytes, fs::metadata(path).unwrap().len());
-            run(validate(path)).unwrap();
+            run(validate(&extract_db(&f, path))).unwrap();
         }
         let listed: Vec<_> = run(list(&f.state))
             .unwrap()
@@ -812,7 +812,7 @@ mod tests {
         let path = run(pre_update(&pool, &db_path, &SystemClock)).unwrap();
         assert_eq!(path.parent(), Some(f.folder().as_path()));
         assert_eq!(mode(&path), 0o600);
-        run(validate(&path)).unwrap();
+        run(validate(&extract_db(&f, &path))).unwrap();
         assert_eq!(f.backups().len(), 1);
         assert_eq!(f.backups()[0].1, BackupKind::PreUpdate);
         prune(&f.folder(), 0).unwrap();
@@ -839,10 +839,11 @@ mod tests {
         .unwrap();
         let file = f.back_up();
         run(tx.commit()).unwrap();
-        run(validate(Path::new(&file.path))).unwrap();
+        let extracted = extract_db(&f, Path::new(&file.path));
+        run(validate(&extracted)).unwrap();
         let copy = run(SqlitePool::connect_with(
             SqliteConnectOptions::new()
-                .filename(&file.path)
+                .filename(&extracted)
                 .read_only(true),
         ))
         .unwrap();
@@ -1247,7 +1248,7 @@ mod tests {
         assert_eq!(message(f.restore(RestoreSource::PickedFile)), not_zeni);
 
         let damaged = f.dir.join("damaged.db");
-        let mut bytes = fs::read(&good.path).unwrap();
+        let mut bytes = fs::read(extract_db(&f, Path::new(&good.path))).unwrap();
         bytes[4096..].fill(0x55);
         fs::write(&damaged, bytes).unwrap();
         run(pick(&f.state, damaged)).unwrap();
@@ -1310,7 +1311,9 @@ mod tests {
     }
 
     fn broken_backup(f: &Fixture) -> BackupFile {
-        let broken = f.back_up();
+        let mut broken = f.back_up();
+        let extracted = extract_db(f, Path::new(&broken.path));
+        broken.path = extracted.display().to_string();
         let options = SqliteConnectOptions::new().filename(&broken.path);
         let pool = run(SqlitePool::connect_with(options)).unwrap();
         run(sqlx::query(
@@ -1422,7 +1425,14 @@ mod tests {
 
     fn valid_copy(f: &Fixture, name: &str) -> PathBuf {
         let path = f.dir.join(name);
-        fs::copy(&f.back_up().path, &path).unwrap();
+        fs::write(&path, zeni_db_bytes(f)).unwrap();
+        path
+    }
+
+    fn extract_db(f: &Fixture, archive: &Path) -> PathBuf {
+        let name = archive.file_name().unwrap().to_string_lossy();
+        let path = f.dir.join(format!("extracted-{name}.db"));
+        fs::write(&path, zip_entry(archive, "zeni.db")).unwrap();
         path
     }
 
@@ -1584,15 +1594,18 @@ mod tests {
             run(sqlx::query_as(numbers).fetch_all(&f.pool())).unwrap();
         for (name, _) in f.backups() {
             let path = f.folder().join(&name);
+            let extracted = extract_db(&f, &path);
             let copy = run(SqlitePool::connect_with(
-                SqliteConnectOptions::new().filename(&path).read_only(true),
+                SqliteConnectOptions::new()
+                    .filename(&extracted)
+                    .read_only(true),
             ))
             .unwrap();
             let stored: Vec<(Vec<u8>, Vec<u8>)> =
                 run(sqlx::query_as(numbers).fetch_all(&copy)).unwrap();
             run(copy.close());
             assert_eq!(stored, live, "{name}");
-            let bytes = fs::read(&path).unwrap();
+            let bytes = fs::read(&extracted).unwrap();
             for plain in [&b"123456789012"[..], b"011000015"] {
                 assert!(
                     !bytes.windows(plain.len()).any(|window| window == plain),
