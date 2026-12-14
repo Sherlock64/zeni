@@ -1,6 +1,6 @@
 # Backing up and restoring Zeni
 
-Zeni copies its database to backup files. You can restore any of them to replace your current data. Manage backups in Settings > Backups.
+Zeni copies its database and its attachments folder into backup files. You can restore any of them to replace your current data. Manage backups in Settings > Backups.
 
 Backup files are not encrypted. Keep them somewhere private: [what is in a backup](security.md#backups).
 
@@ -12,7 +12,13 @@ To use another folder, such as a USB drive or a synced folder, click **Change fo
 
 ## File names and kinds
 
-Each backup is one file named `zeni-YYYYMMDD-HHMMSS-<kind>.db`, stamped with your local date and time, for example `zeni-20261115-140322-daily.db`. Only you can read it (mode 0600).
+Each backup is one zip archive named `zeni-YYYYMMDD-HHMMSS-<kind>.zip`, stamped with your local date and time, for example `zeni-20261115-140322-daily.zip`. Only you can read it (mode 0600). Any file manager can open it.
+
+The archive holds `zeni.db` (compressed) and an `attachments/` folder with every attached file, stored as it is. The folder is empty until you attach files.
+
+Backups made by earlier versions of Zeni are `zeni-YYYYMMDD-HHMMSS-<kind>.db` files that hold the database only. They still appear in the list and restore as before.
+
+A backup holds every attachment, so backups grow as you attach files. If disk space runs short, lower **Automatic backups to keep**.
 
 | Kind in the file name | Shown as | Made when |
 |---|---|---|
@@ -23,7 +29,7 @@ Each backup is one file named `zeni-YYYYMMDD-HHMMSS-<kind>.db`, stamped with you
 | `pre-update` | Before update | A newer Zeni starts on older data, just before it migrates. Never deleted ([install.md](install.md#update)). |
 | `safety` | Safety copy | You restore a backup, just before Zeni replaces your data. |
 
-Zeni lists only files in the backup folder that follow this naming pattern. It ignores other files there.
+Zeni lists only `.zip` and `.db` files in the backup folder that follow this naming pattern. It ignores other files there.
 
 ## Automatic backups
 
@@ -33,7 +39,7 @@ Zeni lists only files in the backup folder that follow this naming pattern. It i
 
 ## How many backups Zeni keeps
 
-Daily, before-revert and before-account-delete backups are automatic. Zeni keeps the newest 14 of them together and deletes older ones. Zeni never deletes manual backups, safety copies or before-update backups. Remove them yourself when you no longer need them.
+Daily, before-revert and before-account-delete backups are automatic. Zeni keeps the newest 14 of them together, counting old `.db` files and archives alike, and deletes older ones. Zeni never deletes manual backups, safety copies or before-update backups. Remove them yourself when you no longer need them.
 
 To change the number, enter a value from 1 to 365 in **Automatic backups to keep** and click **Save**. Zeni deletes extra automatic backups right away.
 
@@ -47,21 +53,21 @@ Click **Back up now**. Zeni shows the path of the new file. You can back up at a
 
 Restoring replaces all your current data with the backup. Zeni must be unlocked.
 
-1. In Settings > Backups, under **Restore**, click **Restore** next to a backup. To restore a file from somewhere else, click **Restore from file…** and pick it.
+1. In Settings > Backups, under **Restore**, click **Restore** next to a backup. To restore a file from somewhere else, click **Restore from file…** and pick a `.zip` or `.db` file.
 2. Read the confirmation and click **Replace my data**.
 
 Zeni then:
 
 1. Checks the file. It refuses a damaged file, a file that isn't a Zeni backup, and a backup from a newer version of Zeni. Nothing changes.
 2. Writes a safety copy of your current data to the backup folder. If it can't, Zeni restores nothing.
-3. Replaces your data with the backup. A backup from an older version of Zeni is updated to the current version. If the restored data won't open, Zeni puts your previous data back from the safety copy.
+3. Replaces your data and your attachments folder with the backup. Restoring an old `.db` backup, which holds no attachments, empties the attachments folder. A backup from an older version of Zeni is updated to the current version. If the restored data won't open, Zeni puts your previous data back from the safety copy.
 4. Locks and reads its security status again. If your keyring still holds the key the backup uses, Zeni opens on the restored data without asking for anything.
 
 A safety copy is a backup like any other. You can restore it later from the list.
 
 ## Undo restore
 
-If Zeni shows the unlock screen after a restore, it also offers **Undo restore**. Undo restore puts back the data you had before the restore, from the safety copy. The safety copy stays in the backup folder.
+If Zeni shows the unlock screen after a restore, it also offers **Undo restore**. Undo restore puts back the data and attachments you had before the restore, from the safety copy. The safety copy stays in the backup folder.
 
 Undo restore is available only until you close Zeni or restore again. If Zeni opened on the restored data, or the button is gone, restore the safety copy from the list instead.
 

@@ -31,7 +31,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - It picks the account: an OFX/QFX file's number via `accounts::find_by_number`, else the chosen one, else `NeedsAccount`.
   - It also does dedupe, cross-format suspects, the balance check and revert.
 - `transactions.rs` (paged list query)
-- `backup.rs` (`VACUUM INTO` backups, retention, daily, pre-revert and pre-delete backups, validated restore with a safety copy, undo restore)
+- `backup.rs` (zip backups of a `VACUUM INTO` copy and the attachments folder, `.db` and `.zip` names, retention, daily, pre-revert and pre-delete backups, validated restore with a safety copy, undo restore)
 - `nicknames.rs` (matching engine, rule CRUD, stale setting)
   - Import commit calls `match_import`.
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
@@ -189,7 +189,7 @@ flowchart LR
   subgraph Data["Where data lives"]
     DB[("SQLite zeni.db<br/>raw imports: imports, raw_transactions (never updated)<br/>derived: accounts, CSV layouts, nicknames, categories, model builds, settings")]
     OSK[("OS keyring<br/>Secret Service: data key")]
-    BK[("Backup folder<br/>timestamped zeni.db copies")]
+    BK[("Backup folder<br/>timestamped zip archives")]
     OL[("Ollama on this computer<br/>127.0.0.1:port")]
     GH[("GitHub Releases<br/>daily update check, the only call outside this computer")]
   end
@@ -305,12 +305,12 @@ sequenceDiagram
   participant BK as Backup folder
   User->>UI: Back up now (also daily, before a revert and before an account delete)
   UI->>BE: back_up_now
-  BE->>BK: VACUUM INTO a timestamped copy, apply retention
+  BE->>BK: zip a VACUUM INTO copy with the attachments, apply retention
   User->>UI: Restore a backup
   UI->>BE: pick_restore_file, restore_backup
-  BE->>BE: validate the file
+  BE->>BE: validate the file (zip or old .db)
   BE->>BK: safety copy of the current database
-  BE->>DB: swap in the restored database, then lock
+  BE->>DB: swap in the restored attachments and database, then lock
   BE-->>UI: unlock screen if the keyring lacks its key, with Undo restore
 ```
 
