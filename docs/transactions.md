@@ -61,6 +61,21 @@ If the lines don't add up to the bank amount, the row shows a warning with the *
 - Deleting a category moves its lines to the replacement, or leaves them uncategorized.
 - Reverting an import or deleting an account removes the lines.
 
+## Attachments
+
+Attach receipts, such as a photo or a PDF, to a transaction. Zeni keeps its own copy of each file.
+
+- Open a row and pick **Attach…** under **Attachments**. Choose one or more files.
+- Zeni accepts JPEG, PNG and PDF files up to 20 MB each.
+  - Zeni checks the file's content, not only its name. A renamed text file is refused.
+  - Zeni attaches the files it accepts and lists each refused file with the reason.
+- A paperclip marks a row that has attachments.
+- Click a file to view it. Use the zoom buttons to zoom. A PDF opens page by page, with **Previous page** and **Next page**.
+- **Open in system viewer** opens the file in your default app.
+- To remove a file, use its remove button and confirm. Zeni deletes its copy. The original stays where it is.
+- Reverting an import, deleting an account or erasing Zeni deletes the attached files.
+- Backups include the files. Restoring a backup brings back the files it holds. Security notes: [security.md](security.md).
+
 ## Keyboard and screen readers
 
 Each filter has a label, and **Sort by** is a menu you can open with the keyboard. Column headers that sort are buttons, and the active header says whether the sort is ascending or descending.

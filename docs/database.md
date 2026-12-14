@@ -124,6 +124,20 @@ Added in `0008_transfer_links.sql`. Behaviour: [importing.md](importing.md#trans
 - `app_meta.transfer_scan_done`: `1` once the Transfers page scan has checked every row. Absent means not yet. Zeni writes it after the last batch only, so a cancelled scan runs again.
 - Raw rows are never changed. A restore brings the links back with the database.
 
+## Attachments
+
+Added in `0013_attachments.sql`.
+
+- `attachments`: one row per attached file. Columns:
+  - `raw_transaction_id`: `ON DELETE CASCADE`, indexed. A revert or an account delete removes the rows.
+  - `name`: the file's name when attached.
+  - `kind`: `image` or `pdf`.
+  - `extension`: the stored file's extension.
+  - `size_bytes`: the file size.
+- The file is `attachments/<id>.<extension>` next to `zeni.db`. The database holds no file content.
+- Zeni deletes the files when it removes the rows, and all of them on erase.
+- Raw rows are never changed. Backups hold the folder with the database.
+
 ## Transaction lines
 
 Added in `0012_transaction_lines.sql`.

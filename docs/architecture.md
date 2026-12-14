@@ -55,6 +55,10 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
     - It dismisses a suggested link.
   - `list` reads the lines back.
   - `ledger.rs` computes the Discrepancy. Nothing stores it.
+- `attachments.rs` (attach, list, read, open and remove receipt files)
+  - It checks each file's content type and the 20 MB limit before it copies the file into the `attachments/` folder.
+  - Revert, account delete and erase call it to delete the files.
+  - `backup.rs` uses its `folder`.
 - `transfers.rs` (transfer links)
   - Pure `plan` matching.
   - `match_import`, the import step, runs inside the import transaction.
@@ -89,6 +93,8 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `pages/transfers.tsx` is the Transfers page: tabs for Suggested, Linked, Unlinked and Dismissed, Link and Unlink buttons, and the scan's progress or waiting state from `hooks/use-job-status.ts`
   - Suggested loads more as you scroll, the other tabs page
 - `components/transfer-search.tsx` is the Search tab of the Transfers page: the Sent and Received selection card and the search table that links a hand-picked pair
+- `components/transaction-attachments.tsx` is the Attachments section of an open Transactions row (Attach…, file list, remove)
+  - `attachment-viewer-dialog.tsx` shows a file with zoom and PDF paging (`lib/pdf.ts`, `hooks/use-attachment-url.ts`)
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page
