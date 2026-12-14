@@ -148,7 +148,7 @@ fn place(temp: &Path, target: &Path) -> std::io::Result<bool> {
 }
 
 fn attachments_dir(db_path: &Path) -> PathBuf {
-    data_dir(db_path).join(ATTACHMENTS)
+    crate::attachments::folder(db_path)
 }
 
 fn zip_error(error: zip::result::ZipError) -> AppError {

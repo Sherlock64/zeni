@@ -2,17 +2,19 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::keyring::SecretService;
 use crate::types::{
-    Account, AccountDeleteCounts, AccountNumbers, AppError, AppInfo, AppState, BackupFile,
-    BackupSettings, BuildPreview, BuildRequest, Category, ChooseImportAccountRequest,
-    CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow,
-    DeleteAccountRequest, DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
+    Account, AccountDeleteCounts, AccountNumbers, AppError, AppInfo, AppState, AttachFilesRequest,
+    AttachFilesResult, Attachment, AttachmentRequest, BackupFile, BackupSettings, BuildPreview,
+    BuildRequest, Category, ChooseImportAccountRequest, CommitImportRequest,
+    ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow, DeleteAccountRequest,
+    DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
     DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
-    JobStatus, LinkTransferRowsRequest, ListTransactionLinesRequest, ListTransferLinksRequest,
-    MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname, NicknameSettings,
-    OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
+    JobStatus, LinkTransferRowsRequest, ListAttachmentsRequest, ListTransactionLinesRequest,
+    ListTransferLinksRequest, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname,
+    NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
     ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
     RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
     SaveTransactionLinesRequest, SecurityStatus, SetAllowOverWindowRequest,
@@ -26,9 +28,9 @@ use crate::types::{
     UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
-    accounts, backup, builds, categories, categorize, csv_layouts, db, imports, jobs, lines,
-    nicknames, ollama, overlay, release_notes, review, security, spending, startup, transactions,
-    transfers, updates,
+    accounts, attachments, backup, builds, categories, categorize, csv_layouts, db, imports, jobs,
+    lines, nicknames, ollama, overlay, release_notes, review, security, spending, startup,
+    transactions, transfers, updates,
 };
 
 async fn picked(
@@ -475,6 +477,72 @@ pub async fn set_transaction_category(
     request: SetTransactionCategoryRequest,
 ) -> Result<(), AppError> {
     overlay::set_category(&state, request).await
+}
+
+#[tauri::command]
+pub async fn list_attachments(
+    state: State<'_, AppState>,
+    request: ListAttachmentsRequest,
+) -> Result<Vec<Attachment>, AppError> {
+    attachments::list(&state, request).await
+}
+
+#[tauri::command]
+pub async fn attach_files(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: AttachFilesRequest,
+) -> Result<AttachFilesResult, AppError> {
+    security::pool(&state)?;
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    app.dialog()
+        .file()
+        .add_filter("Pictures and PDFs", &["png", "jpg", "jpeg", "pdf"])
+        .pick_files(move |files| {
+            let _ = sender.try_send(files);
+        });
+    let files = receiver.recv().await.flatten().unwrap_or_default();
+    let paths: Vec<PathBuf> = files
+        .into_iter()
+        .filter_map(|file| file.into_path().ok())
+        .collect();
+    if paths.is_empty() {
+        return Ok(AttachFilesResult {
+            attached: Vec::new(),
+            refused: Vec::new(),
+        });
+    }
+    attachments::attach(&state, request.transaction_id, paths).await
+}
+
+#[tauri::command]
+pub async fn remove_attachment(
+    state: State<'_, AppState>,
+    request: AttachmentRequest,
+) -> Result<(), AppError> {
+    attachments::remove(&state, request).await
+}
+
+#[tauri::command]
+pub async fn read_attachment(
+    state: State<'_, AppState>,
+    request: AttachmentRequest,
+) -> Result<tauri::ipc::Response, AppError> {
+    attachments::read(&state, request)
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+pub async fn open_attachment(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: AttachmentRequest,
+) -> Result<(), AppError> {
+    let path = attachments::path_of(&state, request).await?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|_| AppError::NotFound("Couldn't open the file in a viewer.".into()))
 }
 
 #[tauri::command]

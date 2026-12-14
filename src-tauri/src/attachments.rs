@@ -1,36 +1,243 @@
-use std::path::PathBuf;
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
 
+use sqlx::{Row, SqliteConnection};
+
+use crate::db;
 use crate::types::{
-    AppError, AppState, AttachFilesResult, Attachment, AttachmentRequest, ListAttachmentsRequest,
+    AppError, AppState, AttachFilesResult, Attachment, AttachmentKind, AttachmentRequest,
+    ListAttachmentsRequest, RefusedAttachment,
 };
 
+const LIMIT: u64 = 20 * 1024 * 1024;
+const FOLDER: &str = "attachments";
+
+pub fn folder(db_path: &Path) -> PathBuf {
+    db_path.parent().unwrap_or(Path::new(".")).join(FOLDER)
+}
+
+fn no_attachment() -> AppError {
+    AppError::NotFound("That attachment no longer exists.".into())
+}
+
+fn kind_name(kind: AttachmentKind) -> &'static str {
+    match kind {
+        AttachmentKind::Image => "image",
+        AttachmentKind::Pdf => "pdf",
+    }
+}
+
+fn from_row(row: &sqlx::sqlite::SqliteRow) -> Attachment {
+    Attachment {
+        id: row.get("id"),
+        transaction_id: row.get("raw_transaction_id"),
+        name: row.get("name"),
+        kind: if row.get::<String, _>("kind") == "pdf" {
+            AttachmentKind::Pdf
+        } else {
+            AttachmentKind::Image
+        },
+        size_bytes: row.get::<i64, _>("size_bytes").unsigned_abs(),
+    }
+}
+
 pub async fn list(
-    _state: &AppState,
-    _request: ListAttachmentsRequest,
+    state: &AppState,
+    request: ListAttachmentsRequest,
 ) -> Result<Vec<Attachment>, AppError> {
-    todo!()
+    let (pool, _) = db::current(state)?;
+    let rows = sqlx::query(
+        "SELECT id, raw_transaction_id, name, kind, size_bytes FROM attachments
+         WHERE raw_transaction_id = ? ORDER BY id",
+    )
+    .bind(request.transaction_id)
+    .fetch_all(&pool)
+    .await?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
+fn classify(name: &str, bytes: &[u8]) -> Result<(AttachmentKind, String), &'static str> {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let (kind, magic): (_, &[u8]) = match ext.as_str() {
+        "png" => (AttachmentKind::Image, b"\x89PNG\r\n\x1a\n"),
+        "jpg" | "jpeg" => (AttachmentKind::Image, b"\xff\xd8\xff"),
+        "pdf" => (AttachmentKind::Pdf, b"%PDF-"),
+        _ => return Err("Only pictures (PNG, JPEG) and PDFs can be attached."),
+    };
+    if bytes.starts_with(magic) {
+        Ok((kind, ext))
+    } else {
+        Err("The file's contents don't match its type.")
+    }
+}
+
+fn read_limited(path: &Path) -> Result<Vec<u8>, &'static str> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|_| "Couldn't read the file.")?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("That file is over 20 MB.");
+    }
+    Ok(bytes)
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(bytes)
+}
+
+async fn store(
+    pool: &sqlx::SqlitePool,
+    dir: &Path,
+    transaction_id: i64,
+    name: &str,
+    bytes: &[u8],
+) -> Result<Attachment, String> {
+    let (kind, ext) = classify(name, bytes).map_err(str::to_string)?;
+    let failed = || "Couldn't store the file.".to_string();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO attachments (raw_transaction_id, name, kind, extension, size_bytes)
+         VALUES (?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(transaction_id)
+    .bind(name)
+    .bind(kind_name(kind))
+    .bind(&ext)
+    .bind(bytes.len() as i64)
+    .fetch_one(pool)
+    .await
+    .map_err(|_| failed())?;
+    if write_private(&dir.join(format!("{id}.{ext}")), bytes).is_err() {
+        let _ = sqlx::query("DELETE FROM attachments WHERE id = ?")
+            .bind(id)
+            .execute(pool)
+            .await;
+        return Err(failed());
+    }
+    Ok(Attachment {
+        id,
+        transaction_id,
+        name: name.to_string(),
+        kind,
+        size_bytes: bytes.len() as u64,
+    })
 }
 
 pub async fn attach(
-    _state: &AppState,
-    _transaction_id: i64,
-    _paths: Vec<PathBuf>,
+    state: &AppState,
+    transaction_id: i64,
+    paths: Vec<PathBuf>,
 ) -> Result<AttachFilesResult, AppError> {
-    todo!()
+    let (pool, db_path) = db::current(state)?;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM raw_transactions WHERE id = ?")
+        .bind(transaction_id)
+        .fetch_optional(&pool)
+        .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound(
+            "That transaction no longer exists.".into(),
+        ));
+    }
+    let dir = folder(&db_path);
+    DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    let mut result = AttachFilesResult {
+        attached: Vec::new(),
+        refused: Vec::new(),
+    };
+    for path in paths {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let stored = match read_limited(&path) {
+            Ok(bytes) => store(&pool, &dir, transaction_id, &name, &bytes).await,
+            Err(reason) => Err(reason.to_string()),
+        };
+        match stored {
+            Ok(attachment) => result.attached.push(attachment),
+            Err(reason) => result.refused.push(RefusedAttachment { name, reason }),
+        }
+    }
+    Ok(result)
 }
 
-pub async fn remove(_state: &AppState, _request: AttachmentRequest) -> Result<(), AppError> {
-    todo!()
+pub async fn path_of(state: &AppState, request: AttachmentRequest) -> Result<PathBuf, AppError> {
+    let (pool, db_path) = db::current(state)?;
+    let ext: String = sqlx::query_scalar("SELECT extension FROM attachments WHERE id = ?")
+        .bind(request.attachment_id)
+        .fetch_optional(&pool)
+        .await?
+        .ok_or_else(no_attachment)?;
+    Ok(folder(&db_path).join(format!("{}.{ext}", request.attachment_id)))
 }
 
-pub async fn read(_state: &AppState, _request: AttachmentRequest) -> Result<Vec<u8>, AppError> {
-    todo!()
+pub async fn remove(state: &AppState, request: AttachmentRequest) -> Result<(), AppError> {
+    let id = request.attachment_id;
+    let path = path_of(state, request).await?;
+    let (pool, _) = db::current(state)?;
+    sqlx::query("DELETE FROM attachments WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await?;
+    let _ = fs::remove_file(path);
+    Ok(())
 }
 
-pub async fn path_of(_state: &AppState, _request: AttachmentRequest) -> Result<PathBuf, AppError> {
-    todo!()
+pub async fn read(state: &AppState, request: AttachmentRequest) -> Result<Vec<u8>, AppError> {
+    let path = path_of(state, request).await?;
+    fs::read(path).map_err(|_| AppError::NotFound("The attached file is missing.".into()))
 }
 
+pub async fn files_of_import(
+    conn: &mut SqliteConnection,
+    import_id: i64,
+) -> Result<Vec<String>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT t.id || '.' || t.extension FROM attachments t
+         JOIN raw_transactions r ON r.id = t.raw_transaction_id WHERE r.import_id = ?",
+    )
+    .bind(import_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub async fn files_of_account(
+    conn: &mut SqliteConnection,
+    account_id: i64,
+) -> Result<Vec<String>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT t.id || '.' || t.extension FROM attachments t
+         JOIN raw_transactions r ON r.id = t.raw_transaction_id WHERE r.account_id = ?",
+    )
+    .bind(account_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+pub fn delete_files(state: &AppState, names: &[String]) {
+    if let Ok((_, db_path)) = db::current(state) {
+        let dir = folder(&db_path);
+        for name in names {
+            let _ = fs::remove_file(dir.join(name));
+        }
+    }
+}
+
+pub fn delete_all(state: &AppState) {
+    if let Ok((_, db_path)) = db::current(state) {
+        let _ = fs::remove_dir_all(folder(&db_path));
+    }
+}
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -312,7 +519,8 @@ mod tests {
     fn reverting_an_import_deletes_its_files_but_the_safety_backup_keeps_them() {
         let db = TestDb::unlocked("att-revert");
         let (import_id, ids) = imported(&db);
-        let other = db.row().insert();
+        let savings = db.add_account(crate::testkit::fixture_savings());
+        let other = db.row().account(savings).insert();
         let doomed = one(&db, ids[0], "a.png", PNG);
         let safe = one(&db, other, "b.pdf", PDF);
 

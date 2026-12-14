@@ -342,6 +342,8 @@ export type TransactionLinesProps = { row: Transaction; startSplit?: boolean };
 
 export type TransactionAttachmentsProps = { row: Transaction };
 
+export type LoadedAttachment = { id: number; bytes?: ArrayBuffer; pages?: string[]; error?: unknown; pdfFailed?: boolean };
+
 export type AttachmentViewerDialogProps = { attachment: Attachment | null; onClose: () => void };
 
 export type LineDraft = { key: number; name: string; amount: string; categoryId: number | null };

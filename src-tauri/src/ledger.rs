@@ -110,6 +110,7 @@ pub async fn rows(
              e.reviewed AS "reviewed!: bool", e.note AS "note?: String",
              la.name AS "linked_account?: String",
              (SELECT COUNT(*) FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "line_count!: u32",
+             (SELECT COUNT(*) FROM attachments t WHERE t.raw_transaction_id = r.id) AS "attachment_count!: u32",
              (SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE abs(r.amount_cents) - SUM(l.amount_cents) END
               FROM transaction_lines l WHERE l.raw_transaction_id = r.id) AS "discrepancy_cents!: Cents"
            FROM raw_transactions r
@@ -200,7 +201,7 @@ pub async fn rows(
                 note: row.note,
                 linked_account: row.linked_account,
                 line_count: row.line_count,
-                attachment_count: 0,
+                attachment_count: row.attachment_count,
                 discrepancy_cents: row.discrepancy_cents,
             },
             bank_category: row.bank_category,

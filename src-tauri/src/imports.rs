@@ -13,7 +13,9 @@ use crate::types::{
     PendingImport, PendingStep, PriorBalance, RevertImportRequest, ReviewRow, RowPlan,
     SaveCsvLayoutRequest, SuspectedDuplicate,
 };
-use crate::{accounts, backup, csv_import, csv_layouts, nicknames, ofx, security, transfers};
+use crate::{
+    accounts, attachments, backup, csv_import, csv_layouts, nicknames, ofx, security, transfers,
+};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const PREVIEW_ROWS: usize = 5;
@@ -642,6 +644,7 @@ pub async fn list(state: &AppState) -> Result<Vec<ImportRecord>, AppError> {
 pub async fn revert(state: &AppState, request: RevertImportRequest) -> Result<(), AppError> {
     backup::before_revert(state).await?;
     let mut tx = security::pool(state)?.begin().await?;
+    let files = attachments::files_of_import(&mut tx, request.import_id).await?;
     sqlx::query("DELETE FROM raw_transactions WHERE import_id = ?")
         .bind(request.import_id)
         .execute(&mut *tx)
@@ -655,6 +658,7 @@ pub async fn revert(state: &AppState, request: RevertImportRequest) -> Result<()
         return Err(AppError::NotFound("That import no longer exists.".into()));
     }
     tx.commit().await?;
+    attachments::delete_files(state, &files);
     Ok(())
 }
 

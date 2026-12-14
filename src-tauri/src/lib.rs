@@ -1,5 +1,4 @@
 mod accounts;
-#[allow(dead_code)]
 mod attachments;
 mod backup;
 mod builds;
@@ -128,6 +127,11 @@ pub fn run() {
             commands::reorder_categories,
             commands::delete_category,
             commands::set_transaction_category,
+            commands::list_attachments,
+            commands::attach_files,
+            commands::remove_attachment,
+            commands::read_attachment,
+            commands::open_attachment,
             commands::list_transaction_lines,
             commands::save_transaction_lines,
             commands::set_transactions_category,
