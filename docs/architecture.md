@@ -97,6 +97,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `pages/categories.tsx` (list, drag reorder, with `category-form.tsx` and `category-delete-dialog.tsx`)
   - `pages/review.tsx` (with `components/review-group-section.tsx` and `review-row.tsx`)
   - `components/categorize-dialog.tsx` and `category-select.tsx` (set a category and note)
+  - `components/category-pill.tsx` (the pill that shows a category name, with the Needs review mark)
   - `categorize-actions.tsx` and `categorize-banner.tsx` (Categorize now, Recategorize all, job banner on Transactions)
   - `ollama-card.tsx` (Settings, with `model-builds-section.tsx` and `auto-categorize-switch.tsx`)
   - `hooks/use-job-status.ts` (polls `job_status`)

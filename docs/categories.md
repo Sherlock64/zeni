@@ -38,7 +38,7 @@ While a categorize run is going, every edit control on the page is disabled with
 2. Choose **Categorize…**.
 3. Pick a category, add a note of up to 500 characters, and click **Save**.
 
-The row shows the category with a marker for who set it: **You**, **Nickname** or **Model**. A dot on a model row means you have not reviewed it. A note icon shows the note on hover. Search also matches notes.
+The row shows the category with a marker for who set it: **You**, **Nickname** or **Model**. An unreviewed model pick has a dashed category pill with a "Needs review" tooltip. A note icon shows the note on hover. Search also matches notes.
 
 A row in a linked transfer shows **Account transfer** with a **Linked to <account>** badge instead of the marker. You can't change its category. The dialog says so and doesn't save, notes included. Changing many rows at once skips linked rows. Remove the link before you categorize the row again.
 
