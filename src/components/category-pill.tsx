@@ -7,6 +7,7 @@ export function CategoryPill({ name, needsReview, className }: CategoryPillProps
   const pill = (
     <span
       data-slot="category-pill"
+      title={needsReview ? undefined : name}
       className={cn(
         "inline-flex max-w-full min-w-0 items-center rounded-4xl border px-2 py-0.5 text-xs font-medium",
         needsReview && "border-dashed border-warning",

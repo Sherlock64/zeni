@@ -172,19 +172,19 @@ export function TransactionsPage() {
                         aria-expanded={open?.id === row.id}
                         onClick={(event) => !(event.target as HTMLElement).closest("button, [data-note]") && toggle(row)}
                         onKeyDown={(event) => event.key === "Enter" && event.target === event.currentTarget && toggle(row)}
-                        className="hover:bg-muted/30 has-aria-expanded:bg-muted/30 data-[state=selected]:bg-muted/50 select-auto [&_td]:py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        className="hover:bg-muted/30 has-aria-expanded:bg-muted/30 select-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         onContextMenu={(event) => (opener.current = event.currentTarget)}
                         onFocus={(event) => event.target === event.currentTarget && setTooltipRow(row.id)}
                         onBlur={() => setTooltipRow(null)}
                       >
                         <TableCell className="py-1 tabular-nums">{formatDate(row.postedDate)}</TableCell>
-                        <TableCell className="w-full max-w-0">
+                        <TableCell className="py-1 w-full max-w-0">
                           <div className="flex items-center gap-2">
                           <Tooltip open={tooltipRow === row.id} onOpenChange={(open) => setTooltipRow(open ? row.id : null)}>
                             <TooltipTrigger asChild>
                               <div className="w-fit max-w-full min-w-0 shrink">
                                 <p className="flex items-baseline gap-2">
-                                  <span className="truncate font-medium">{row.nickname ?? row.description}</span>
+                                  <span className={cn("font-medium", row.nickname ? "shrink-0" : "truncate")}>{row.nickname ?? row.description}</span>
                                   {row.nickname && <span className="truncate text-muted-foreground">{row.description}</span>}
                                 </p>
                                 {row.memo && <p className="sr-only">{row.memo}</p>}
@@ -219,13 +219,13 @@ export function TransactionsPage() {
                           )}
                           </div>
                         </TableCell>
-                        <TableCell className="hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
+                        <TableCell className="py-1 hidden max-w-24 truncate lg:table-cell 2xl:max-w-32" title={row.accountName}>
                           {row.accountName}
                         </TableCell>
                         {showType && (
-                          <TableCell className="hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
+                          <TableCell className="py-1 hidden text-muted-foreground 2xl:table-cell">{row.transactionType}</TableCell>
                         )}
-                        <TableCell className="max-w-64">
+                        <TableCell className="py-1 max-w-64">
                           <div className="flex min-w-0 max-w-64 items-center gap-1">
                             <Button
                               variant="ghost"
@@ -273,7 +273,7 @@ export function TransactionsPage() {
                           {formatCents(row.amountCents)}
                         </TableCell>
                         {showBalance && (
-                          <TableCell className="hidden text-right tabular-nums lg:table-cell">
+                          <TableCell className="py-1 hidden text-right tabular-nums lg:table-cell">
                             {row.runningBalanceCents !== null && formatCents(row.runningBalanceCents)}
                           </TableCell>
                         )}

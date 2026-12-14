@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { Label } from "@/components/ui/label";
 import { CategorySelect } from "@/components/category-select";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/text-field";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listTransactionLines, saveTransactionLines } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
