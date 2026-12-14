@@ -618,3 +618,27 @@ test("Looks good (all N) before Show more marks every row in the group reviewed,
   expect(await screen.findByRole("heading", { name: "Nothing to review." })).toBeTruthy();
   expect(unreviewed()).toEqual([]);
 });
+
+test("a group heading shows its category as a pill", async () => {
+  backend.set("review_groups", [groceries]);
+  renderPage();
+  const region = await screen.findByRole("region", { name: "Groceries (2)" });
+  const heading = within(region).getByRole("heading", { level: 2 });
+  expect(within(heading).getByText("Groceries").closest("[data-slot='category-pill']")).toBeTruthy();
+});
+
+test("review rows are compact and highlight on hover and selection", async () => {
+  backend.set("review_groups", [groceries]);
+  renderPage();
+  const region = await screen.findByRole("region", { name: "Groceries (2)" });
+  const tr = within(region).getAllByRole("row")[1];
+  expect(tr.className).toContain("hover:bg-muted/30");
+  expect(tr.className).toContain("data-[state=selected]:bg-muted/50");
+});
+
+test("a review row's category control shows the category as a pill", async () => {
+  backend.set("review_groups", [groceries]);
+  renderPage();
+  const control = await screen.findByRole("combobox", { name: "Category for GREENLEAF MARKET #42" });
+  expect(control.querySelector("[data-slot='category-pill']")).toBeTruthy();
+});

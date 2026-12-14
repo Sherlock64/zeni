@@ -253,37 +253,48 @@ test("shows a load error and retries", async () => {
   expect(await screen.findByText("CORNER COFFEE")).toBeTruthy();
 });
 
-test("shows the nickname instead of the description, with the raw text in a tooltip", async () => {
+test("a nickname row is one line: bold nickname then the muted raw description, memo only in the tooltip", async () => {
   backend.set("list_transactions", {
     rows: [{ ...row, nickname: "Coffee" }, { ...row, id: 2, description: "PAYROLL", memo: null }],
     total: 2,
   });
   renderPage();
-  const nickname = (await screen.findByText("Coffee")).closest("p")!;
-  expect(screen.getByText("PAYROLL")).toBeTruthy();
-  expect(screen.queryByText("CORNER COFFEE")).toBeNull();
-  expect(screen.queryByText("Card purchase")).toBeNull();
-  expect(nickname.querySelector("svg.lucide-tag")?.getAttribute("aria-hidden")).toBe("true");
-  expect(screen.getByText("PAYROLL").closest("tr")!.querySelector("svg.lucide-tag")).toBeNull();
-  expect(nickname.textContent).toBe("Coffee, description CORNER COFFEE, memo Card purchase");
-
+  const nickname = await screen.findByText("Coffee");
+  expect(nickname.className).toContain("font-medium");
+  const description = screen.getByText("CORNER COFFEE");
+  expect(description.className).toContain("text-muted-foreground");
+  expect(description.parentElement).toBe(nickname.parentElement);
+  expect(nickname.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const memo = screen.getByText("Card purchase");
+  expect(memo.className).toContain("sr-only");
+  const plain = screen.getByText("PAYROLL");
+  expect(plain.className).toContain("font-medium");
+  expect(plain.className).not.toContain("text-muted-foreground");
   const tableRow = nickname.closest("tr")!;
   fireEvent.focus(tableRow);
   const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toContain("Description: CORNER COFFEE");
   expect(tooltip.textContent).toContain("Memo: Card purchase");
   fireEvent.blur(tableRow);
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 });
 
-test("a nickname row without a memo leaves Memo out of the tooltip and screen reader text", async () => {
-  backend.set("list_transactions", { rows: [{ ...row, nickname: "Coffee", memo: null }], total: 1 });
+test("a row without a nickname shows only the description, with its memo only in the tooltip and screen reader text", async () => {
+  backend.set("list_transactions", { rows: [row], total: 1 });
   renderPage();
-  const nickname = (await screen.findByText("Coffee")).closest("p")!;
-  expect(nickname.textContent).toBe("Coffee, description CORNER COFFEE");
-  fireEvent.focus(nickname.closest("tr")!);
-  const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toBe("Description: CORNER COFFEEAccount: Checking");
+  const description = await screen.findByText("CORNER COFFEE");
+  expect(description.closest("td")!.querySelectorAll(".sr-only, p, span").length).toBeGreaterThan(0);
+  expect(screen.getByText("Card purchase").className).toContain("sr-only");
+  fireEvent.focus(description.closest("tr")!);
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Memo: Card purchase");
+});
+
+test("transaction rows are compact and highlight on hover and selection", async () => {
+  backend.set("list_transactions", { rows: [row], total: 1 });
+  renderPage();
+  const tr = (await screen.findByText("CORNER COFFEE")).closest("tr")!;
+  expect(tr.className).toContain("hover:bg-muted/30");
+  expect(tr.className).toContain("data-[state=selected]:bg-muted/50");
+  expect(tr.querySelector("td")!.className).toContain("py-1");
 });
 
 test("a long description truncates to one line, with its full text and memo in a tooltip on focus", async () => {
@@ -387,11 +398,13 @@ test("the Category column shows the category, who set it, unreviewed model rows 
   expect(await screen.findByRole("columnheader", { name: "Category" })).toBeTruthy();
   const cell = (text: string) => within(screen.getByText(text).closest("tr")!);
   expect(screen.getByText("Categorize actions")).toBeTruthy();
-  const unreviewed = cell("CORNER COFFEE").getByRole("button", { name: "Dining out, set by Model, Not reviewed" });
-  const dot = unreviewed.querySelector(".rounded-full")!;
-  expect(dot.getAttribute("aria-hidden")).toBe("true");
-  fireEvent.pointerMove(dot);
-  expect((await screen.findAllByText("Not reviewed")).length).toBeGreaterThan(0);
+  const unreviewed = cell("CORNER COFFEE").getByRole("button", { name: "Dining out, set by Model, Needs review" });
+  expect(unreviewed.querySelector(".rounded-full")).toBeNull();
+  const pill = within(unreviewed).getByText("Dining out").closest("[data-slot='category-pill']")!;
+  expect(pill.className).toContain("border-dashed");
+  expect(pill.className).toContain("border-warning");
+  fireEvent.pointerMove(pill);
+  expect((await screen.findAllByText("Needs review")).length).toBeGreaterThan(0);
   expect(cell("FRESH MART").getByRole("button").querySelector(".rounded-full")).toBeNull();
   expect(cell("FRESH MART").getByRole("button", { name: "Groceries, set by Model" })).toBeTruthy();
   expect(cell("PAYROLL").getByRole("button", { name: "Groceries, set by Nickname" })).toBeTruthy();

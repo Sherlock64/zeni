@@ -319,3 +319,9 @@ test("the category description keeps its help as the field's description, with a
   expect(described).toContain("A clear description helps the model pick this category.");
   expect(screen.getByRole("button", { name: "About Description" })).toBeTruthy();
 });
+
+test("each category row shows its name as a pill", async () => {
+  renderPage();
+  const name = await screen.findByText("Groceries", { selector: "[data-slot='category-pill'] *, [data-slot='category-pill']" });
+  expect(name.closest("li")).toBeTruthy();
+});
