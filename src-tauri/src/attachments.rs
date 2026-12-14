@@ -1,6 +1,6 @@
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use sqlx::{Row, SqliteConnection};
@@ -150,7 +150,7 @@ pub async fn attach(
         ));
     }
     let dir = folder(&db_path);
-    DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    db::create_private_dir(&dir)?;
     let mut result = AttachFilesResult {
         attached: Vec::new(),
         refused: Vec::new(),
@@ -173,7 +173,9 @@ pub async fn attach(
 
 pub async fn path_of(state: &AppState, request: AttachmentRequest) -> Result<PathBuf, AppError> {
     let (pool, db_path) = db::current(state)?;
-    let ext: String = sqlx::query_scalar("SELECT extension FROM attachments WHERE id = ?")
+    let ext: String = sqlx::query_scalar(
+        "SELECT extension FROM attachments WHERE id = ? AND extension IN ('png', 'jpg', 'jpeg', 'pdf')",
+    )
         .bind(request.attachment_id)
         .fetch_optional(&pool)
         .await?
@@ -204,7 +206,8 @@ pub async fn files_of_import(
 ) -> Result<Vec<String>, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT t.id || '.' || t.extension FROM attachments t
-         JOIN raw_transactions r ON r.id = t.raw_transaction_id WHERE r.import_id = ?",
+         JOIN raw_transactions r ON r.id = t.raw_transaction_id
+         WHERE r.import_id = ? AND t.extension IN ('png', 'jpg', 'jpeg', 'pdf')",
     )
     .bind(import_id)
     .fetch_all(conn)
@@ -217,7 +220,8 @@ pub async fn files_of_account(
 ) -> Result<Vec<String>, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT t.id || '.' || t.extension FROM attachments t
-         JOIN raw_transactions r ON r.id = t.raw_transaction_id WHERE r.account_id = ?",
+         JOIN raw_transactions r ON r.id = t.raw_transaction_id
+         WHERE r.account_id = ? AND t.extension IN ('png', 'jpg', 'jpeg', 'pdf')",
     )
     .bind(account_id)
     .fetch_all(conn)

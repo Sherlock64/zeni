@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileTextIcon, ImageIcon, PaperclipIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { FileTextIcon, PaperclipIcon, XIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AttachmentViewerDialog } from "@/components/attachment-viewer-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,11 +15,29 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { attachFiles, listAttachments, removeAttachment } from "@/lib/commands";
+import { useAttachmentUrl } from "@/hooks/use-attachment-url";
+import { attachFiles, listAttachments, readAttachment, removeAttachment } from "@/lib/commands";
+import { formatSize } from "@/lib/backup-format";
 import { invalidate } from "@/lib/query-keys";
 import type { Attachment } from "@/types/bindings/Attachment";
 import type { RefusedAttachment } from "@/types/bindings/RefusedAttachment";
-import type { TransactionAttachmentsProps } from "@/types/ui";
+import type { AttachmentThumbnailProps, TransactionAttachmentsProps } from "@/types/ui";
+
+function AttachmentThumbnail({ attachment }: AttachmentThumbnailProps) {
+  const [bytes, setBytes] = useState<ArrayBuffer>();
+  useEffect(() => {
+    let live = true;
+    readAttachment({ attachmentId: attachment.id }).then(
+      (data) => live && setBytes(data),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [attachment.id]);
+  const url = useAttachmentUrl(bytes);
+  return url ? <img src={url} alt={attachment.name} aria-hidden="true" className="size-8 rounded object-cover" /> : <span className="size-8 rounded bg-muted" aria-hidden="true" />;
+}
 
 export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
   const queryClient = useQueryClient();
@@ -68,8 +86,9 @@ export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
         {stored.data.map((file) => (
           <li key={file.id} className="flex items-center rounded-md border">
             <Button variant="ghost" aria-label={`Open ${file.name}`} onClick={() => setViewing(file)}>
-              {file.kind === "pdf" ? <FileTextIcon aria-hidden="true" /> : <ImageIcon aria-hidden="true" />}
+              {file.kind === "pdf" ? <FileTextIcon aria-hidden="true" /> : <AttachmentThumbnail attachment={file} />}
               <span className="max-w-48 truncate">{file.name}</span>
+              <span className="text-muted-foreground">{formatSize(file.sizeBytes)}</span>
             </Button>
             <Button
               variant="ghost"
@@ -128,7 +147,7 @@ export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">Remove {removing?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>Zeni deletes its copy of the file. The original stays where it is.</AlertDialogDescription>
+            <AlertDialogDescription>Zeni deletes its copy of the file. The original stays where it is. Earlier backups keep their copy.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel aria-disabled={remove.isPending}>Cancel</AlertDialogCancel>

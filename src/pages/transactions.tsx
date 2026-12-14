@@ -221,9 +221,7 @@ export function TransactionsPage() {
                           {row.attachmentCount > 0 && (
                             <span className="shrink-0 text-muted-foreground">
                               <PaperclipIcon aria-hidden="true" className="size-4" />
-                              <span className="sr-only">
-                                {row.attachmentCount} {row.attachmentCount === 1 ? "attachment" : "attachments"}
-                              </span>
+                              <span className="sr-only">Has attachments</span>
                             </span>
                           )}
                           </div>
