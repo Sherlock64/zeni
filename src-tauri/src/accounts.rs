@@ -623,7 +623,7 @@ mod tests {
         assert_eq!(categories(), categories_before);
         let backups = backup_files(&db);
         assert_eq!(backups.len(), 1, "{backups:?}");
-        assert!(backups[0].ends_with("-pre-delete.db"), "{backups:?}");
+        assert!(backups[0].ends_with("-pre-delete.zip"), "{backups:?}");
     }
 
     #[test]

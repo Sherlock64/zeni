@@ -752,8 +752,14 @@ mod tests {
             parse_name("zeni-20261115-140322-pre-revert.db"),
             Some((BackupKind::PreRevert, "2026-11-15 14:03:22".into()))
         );
+        assert_eq!(
+            parse_name("zeni-20261115-140322-pre-revert.zip"),
+            Some((BackupKind::PreRevert, "2026-11-15 14:03:22".into()))
+        );
         for (kind, name) in KINDS {
             let file = format!("zeni-20260101-000000-{name}.db");
+            assert_eq!(parse_name(&file).map(|parsed| parsed.0), Some(kind));
+            let file = format!("zeni-20260101-000000-{name}.zip");
             assert_eq!(parse_name(&file).map(|parsed| parsed.0), Some(kind));
         }
         for name in [
@@ -763,6 +769,10 @@ mod tests {
             "zeni-2026111a-140322-manual.db",
             "zeni-20261115_140322-manual.db",
             "zeni-20261115-140322-manual.db.tmp",
+            "zeni-20261115-140322-manual.zip.tmp",
+            "zeni-20261115-140322-manual.tar",
+            "zeni-20261115-140322-weekly.zip",
+            "../zeni-20261115-140322-manual.zip",
             "../zeni-20261115-140322-manual.db",
             "zeni-20261115-14032é-manual.db",
         ] {
@@ -1596,5 +1606,461 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == manual.file_name)
         );
+    }
+
+    fn attachments(f: &Fixture) -> PathBuf {
+        f.dir.join("attachments")
+    }
+
+    fn put_attachment(f: &Fixture, rel: &str, bytes: &[u8]) {
+        let path = attachments(f).join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+
+    fn live_attachments(f: &Fixture) -> Vec<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            let Ok(entries) = fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries {
+                let entry = entry.unwrap();
+                let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+                if entry.path().is_dir() {
+                    walk(&entry.path(), &format!("{name}/"), out);
+                } else {
+                    out.push(name);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&attachments(f), "", &mut out);
+        out.sort();
+        out
+    }
+
+    fn zip_names(path: &Path) -> Vec<String> {
+        let archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn zip_entry(path: &Path, name: &str) -> Vec<u8> {
+        use std::io::Read;
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        bytes
+    }
+
+    fn build_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .unix_permissions(0o777);
+        for (name, bytes) in entries {
+            if name.ends_with('/') {
+                writer.add_directory(*name, options).unwrap();
+            } else {
+                writer.start_file(*name, options).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+        }
+        writer.finish().unwrap();
+    }
+
+    fn old_db(f: &Fixture, name: &str) -> PathBuf {
+        let path = f.folder().join(name);
+        fs::create_dir_all(f.folder()).unwrap();
+        run(sqlx::query("VACUUM INTO ?")
+            .bind(path.to_str().unwrap())
+            .execute(&f.pool()))
+        .unwrap();
+        path
+    }
+
+    fn zeni_db_bytes(f: &Fixture) -> Vec<u8> {
+        zip_entry(Path::new(&f.back_up().path), "zeni.db")
+    }
+
+    fn pick_and_restore(f: &Fixture, path: &Path) -> Result<(), AppError> {
+        run(pick(&f.state, path.to_path_buf())).unwrap();
+        f.restore(RestoreSource::PickedFile)
+    }
+
+    #[test]
+    fn every_backup_kind_is_one_zip_with_the_database_and_attachments() {
+        let f = fixture("zip-kinds");
+        f.setup(PASSWORD, "Checking");
+        let manual = f.back_up();
+        let (pool, db_path) = db::current(&f.state).unwrap();
+        let update = run(pre_update(&pool, &db_path, &SystemClock)).unwrap();
+        run(before_revert(&f.state)).unwrap();
+        run(before_delete(&f.state)).unwrap();
+        run(daily_backup(&f.state));
+        f.restore(by_name(&manual)).unwrap();
+
+        let mut kinds: Vec<_> = f.backups().into_iter().map(|(_, kind)| kind).collect();
+        kinds.sort_by_key(|kind| kind_name(*kind));
+        kinds.dedup();
+        let mut every: Vec<_> = KINDS.iter().map(|(kind, _)| *kind).collect();
+        every.sort_by_key(|kind| kind_name(*kind));
+        assert_eq!(kinds, every);
+        assert!(update.to_string_lossy().ends_with("-pre-update.zip"));
+        for (name, kind) in f.backups() {
+            assert!(
+                name.ends_with(&format!("-{}.zip", kind_name(kind))),
+                "{name}"
+            );
+            let path = f.folder().join(&name);
+            assert_eq!(&fs::read(&path).unwrap()[..2], b"PK", "{name}");
+            assert_eq!(zip_names(&path), ["attachments/", "zeni.db"], "{name}");
+            assert_eq!(&zip_entry(&path, "zeni.db")[..15], b"SQLite format 3");
+        }
+    }
+
+    #[test]
+    fn a_backup_holds_every_attachment_stored_as_is() {
+        let f = fixture("zip-files");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "a.pdf", b"%PDF one");
+        put_attachment(&f, "2026/b.png", b"png two");
+        let file = f.back_up();
+        let path = Path::new(&file.path);
+        assert_eq!(
+            zip_names(path),
+            [
+                "attachments/",
+                "attachments/2026/b.png",
+                "attachments/a.pdf",
+                "zeni.db"
+            ]
+        );
+        assert_eq!(zip_entry(path, "attachments/a.pdf"), b"%PDF one");
+        assert_eq!(zip_entry(path, "attachments/2026/b.png"), b"png two");
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        assert_eq!(
+            archive.by_name("attachments/a.pdf").unwrap().compression(),
+            zip::CompressionMethod::Stored
+        );
+        assert_eq!(
+            archive.by_name("zeni.db").unwrap().compression(),
+            zip::CompressionMethod::Deflated
+        );
+    }
+
+    #[test]
+    fn restore_replaces_both_the_database_and_the_attachments() {
+        let f = fixture("zip-restore");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "keep.pdf", b"old keep");
+        put_attachment(&f, "dir/gone.png", b"old gone");
+        let old = f.back_up();
+        fs::remove_file(attachments(&f).join("dir/gone.png")).unwrap();
+        fs::write(attachments(&f).join("keep.pdf"), b"changed").unwrap();
+        put_attachment(&f, "new.pdf", b"new");
+        f.account("Savings");
+
+        f.restore(by_name(&old)).unwrap();
+        assert_eq!(f.accounts(), ["Checking"]);
+        assert_eq!(live_attachments(&f), ["dir/gone.png", "keep.pdf"]);
+        assert_eq!(
+            fs::read(attachments(&f).join("keep.pdf")).unwrap(),
+            b"old keep"
+        );
+        assert!(!f.dir.join(".zeni-attachments-old").exists());
+    }
+
+    #[test]
+    fn the_safety_copy_and_undo_cover_the_attachments() {
+        let f = fixture("zip-undo");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "then.pdf", b"then");
+        let old = f.back_up();
+        fs::remove_file(attachments(&f).join("then.pdf")).unwrap();
+        put_attachment(&f, "now.pdf", b"now");
+        f.account("Savings");
+
+        f.restore(by_name(&old)).unwrap();
+        assert_eq!(live_attachments(&f), ["then.pdf"]);
+        let safety = f.undo_path().unwrap();
+        assert!(safety.to_string_lossy().ends_with("-safety.zip"));
+        assert_eq!(zip_entry(&safety, "attachments/now.pdf"), b"now");
+
+        run(undo_restore(&f.state)).unwrap();
+        assert_eq!(f.accounts(), ["Checking", "Savings"]);
+        assert_eq!(live_attachments(&f), ["now.pdf"]);
+        assert!(!f.dir.join(".zeni-attachments-old").exists());
+    }
+
+    #[test]
+    fn restore_into_a_missing_attachments_folder_creates_it_private() {
+        let f = fixture("zip-missing");
+        f.setup(PASSWORD, "Checking");
+        let old = f.back_up();
+        assert!(!attachments(&f).exists());
+        f.restore(by_name(&old)).unwrap();
+        assert!(attachments(&f).is_dir());
+        assert_eq!(mode(&attachments(&f)), 0o700);
+        assert_eq!(live_attachments(&f), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_failed_swap_puts_the_attachments_back() {
+        let f = fixture("zip-swap-fail");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "then.pdf", b"then");
+        let old = f.back_up();
+        fs::remove_file(attachments(&f).join("then.pdf")).unwrap();
+        put_attachment(&f, "now.pdf", b"now");
+        let shm = f.dir.join("zeni.db-shm");
+        fs::create_dir(&shm).unwrap();
+        fs::write(shm.join("x"), b"").unwrap();
+
+        let error = message(f.restore(by_name(&old)));
+        assert!(error.ends_with(UNCHANGED), "{error}");
+        let (safety, _) = f
+            .backups()
+            .into_iter()
+            .find(|(_, kind)| *kind == BackupKind::Safety)
+            .unwrap();
+        assert_eq!(
+            zip_entry(&f.folder().join(safety), "attachments/now.pdf"),
+            b"now"
+        );
+        assert_eq!(live_attachments(&f), ["now.pdf"]);
+        assert_eq!(fs::read(attachments(&f).join("now.pdf")).unwrap(), b"now");
+        assert!(!f.dir.join(".zeni-attachments-old").exists());
+    }
+
+    #[test]
+    fn restore_rejects_hostile_foreign_and_damaged_archives_and_changes_nothing() {
+        let f = fixture("zip-reject");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "live.pdf", b"live");
+        let db = zeni_db_bytes(&f);
+        let archive = f.dir.join("pick.zip");
+
+        build_zip(&archive, &[("zeni.db", &db), ("attachments/", b"")]);
+        f.account("Savings");
+        let control = pick_and_restore(&f, &archive);
+        assert!(control.is_ok(), "{control:?}");
+        assert_eq!(f.accounts(), ["Checking"]);
+        f.unlock(PASSWORD).unwrap();
+        f.account("Savings");
+        let undo_before = f.undo_path();
+
+        let escaped = f.dir.parent().unwrap().join("escaped.txt");
+        let _ = fs::remove_file(&escaped);
+        for hostile in [
+            "../escaped.txt",
+            "attachments/../../escaped.txt",
+            "/tmp/zeni-escaped.txt",
+            "other/file.txt",
+        ] {
+            build_zip(
+                &archive,
+                &[("zeni.db", &db), (hostile, b"evil"), ("attachments/", b"")],
+            );
+            assert!(pick_and_restore(&f, &archive).is_err(), "{hostile}");
+            assert!(!escaped.exists(), "{hostile}");
+            assert!(!Path::new("/tmp/zeni-escaped.txt").exists());
+        }
+
+        build_zip(&archive, &[("notes.txt", b"hello")]);
+        assert_eq!(
+            message(pick_and_restore(&f, &archive)),
+            format!("That file isn't a Zeni backup.{UNCHANGED}")
+        );
+
+        build_zip(&archive, &[("zeni.db", &db)]);
+        let mut bytes = fs::read(&archive).unwrap();
+        bytes.truncate(bytes.len() - 40);
+        fs::write(&archive, bytes).unwrap();
+        assert_eq!(
+            message(pick_and_restore(&f, &archive)),
+            format!("That file is damaged, so it can't be restored.{UNCHANGED}")
+        );
+
+        assert_eq!(f.accounts(), ["Checking", "Savings"]);
+        assert_eq!(live_attachments(&f), ["live.pdf"]);
+        assert_eq!(f.undo_path(), undo_before);
+        assert!(security::session_key(&f.state).is_ok());
+    }
+
+    #[test]
+    fn a_zip_holding_a_newer_database_is_rejected() {
+        let f = fixture("zip-newer");
+        f.setup(PASSWORD, "Checking");
+        let newer = f.dir.join("newer.db");
+        fs::write(&newer, zeni_db_bytes(&f)).unwrap();
+        let pool = run(SqlitePool::connect_with(
+            SqliteConnectOptions::new().filename(&newer),
+        ))
+        .unwrap();
+        run(sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+             VALUES (99999, 'future', TRUE, x'00', 0)",
+        )
+        .execute(&pool))
+        .unwrap();
+        run(pool.close());
+        let archive = f.dir.join("newer.zip");
+        build_zip(&archive, &[("zeni.db", &fs::read(&newer).unwrap())]);
+        assert_eq!(
+            message(pick_and_restore(&f, &archive)),
+            format!(
+                "That backup is from a newer version of Zeni. Update Zeni, then restore it.{UNCHANGED}"
+            )
+        );
+        assert_eq!(f.backups().len(), 1);
+        assert_eq!(f.undo_path(), None);
+    }
+
+    #[test]
+    fn an_old_db_backup_still_lists_picks_and_restores() {
+        let f = fixture("old-db");
+        f.setup(PASSWORD, "Checking");
+        let old = old_db(&f, "zeni-20200101-000000-manual.db");
+        f.account("Savings");
+        put_attachment(&f, "a.pdf", b"a");
+
+        let listed = run(list(&f.state)).unwrap();
+        assert!(
+            listed
+                .iter()
+                .any(|file| file.file_name == "zeni-20200101-000000-manual.db"
+                    && file.kind == BackupKind::Manual)
+        );
+        let picked = run(pick(&f.state, old.clone())).unwrap();
+        assert_eq!(picked.kind, BackupKind::Manual);
+        f.restore(RestoreSource::Backup {
+            file_name: "zeni-20200101-000000-manual.db".into(),
+        })
+        .unwrap();
+        assert_eq!(f.accounts(), ["Checking"]);
+        assert!(
+            f.undo_path()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-safety.zip")
+        );
+        assert!(attachments(&f).is_dir());
+        assert_eq!(mode(&attachments(&f)), 0o700);
+        assert_eq!(live_attachments(&f), Vec::<String>::new());
+    }
+
+    #[test]
+    fn restoring_an_old_db_empties_the_attachments_folder() {
+        let f = fixture("old-db-empties");
+        f.setup(PASSWORD, "Checking");
+        let old = old_db(&f, "zeni-20200101-000000-daily.db");
+        put_attachment(&f, "a.pdf", b"a");
+        put_attachment(&f, "sub/b.png", b"b");
+        f.restore(RestoreSource::Backup {
+            file_name: old.file_name().unwrap().to_string_lossy().into_owned(),
+        })
+        .unwrap();
+        assert_eq!(live_attachments(&f), Vec::<String>::new());
+        let safety = f.undo_path().unwrap();
+        assert_eq!(zip_entry(&safety, "attachments/sub/b.png"), b"b");
+        run(undo_restore(&f.state)).unwrap();
+        assert_eq!(live_attachments(&f), ["a.pdf", "sub/b.png"]);
+    }
+
+    #[test]
+    fn pick_and_restore_accept_a_zip_and_a_db_with_any_name() {
+        let f = fixture("pick-any");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "a.pdf", b"a");
+        let zip_copy = f.dir.join("my backup (copy).zip");
+        fs::copy(f.back_up().path, &zip_copy).unwrap();
+        let db_copy = f.dir.join("Old Zeni.db");
+        fs::write(&db_copy, zip_entry(&zip_copy, "zeni.db")).unwrap();
+        f.account("Savings");
+        fs::remove_file(attachments(&f).join("a.pdf")).unwrap();
+
+        let picked = run(pick(&f.state, zip_copy.clone())).unwrap();
+        assert_eq!(picked.file_name, "my backup (copy).zip");
+        assert_eq!(picked.kind, BackupKind::Other);
+        f.restore(RestoreSource::PickedFile).unwrap();
+        assert_eq!(f.accounts(), ["Checking"]);
+        assert_eq!(live_attachments(&f), ["a.pdf"]);
+
+        f.unlock(PASSWORD).unwrap();
+        f.account("Savings");
+        let picked = run(pick(&f.state, db_copy)).unwrap();
+        assert_eq!(picked.file_name, "Old Zeni.db");
+        f.restore(RestoreSource::PickedFile).unwrap();
+        assert_eq!(f.accounts(), ["Checking"]);
+        assert_eq!(live_attachments(&f), Vec::<String>::new());
+    }
+
+    #[test]
+    fn archives_are_private_and_restored_attachments_are_0700_with_0600_files() {
+        let f = fixture("zip-modes");
+        f.setup(PASSWORD, "Checking");
+        let file = f.back_up();
+        assert_eq!(mode(Path::new(&file.path)), 0o600);
+        let db = zip_entry(Path::new(&file.path), "zeni.db");
+
+        let archive = f.dir.join("open-modes.zip");
+        build_zip(
+            &archive,
+            &[
+                ("zeni.db", &db),
+                ("attachments/", b""),
+                ("attachments/sub/", b""),
+                ("attachments/sub/a.pdf", b"a"),
+                ("attachments/b.png", b"b"),
+            ],
+        );
+        pick_and_restore(&f, &archive).unwrap();
+        assert_eq!(live_attachments(&f), ["b.png", "sub/a.pdf"]);
+        assert_eq!(mode(&attachments(&f)), 0o700);
+        assert_eq!(mode(&attachments(&f).join("sub")), 0o700);
+        assert_eq!(mode(&attachments(&f).join("sub/a.pdf")), 0o600);
+        assert_eq!(mode(&attachments(&f).join("b.png")), 0o600);
+        assert_eq!(mode(&f.dir.join("zeni.db")), 0o600);
+    }
+
+    #[test]
+    fn retention_counts_old_db_files_and_archives_together() {
+        let dir = db::temp_dir("backup-prune-mixed");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let kept = [
+            "zeni-20261113-090000-daily.zip",
+            "zeni-20261112-090000-pre-revert.db",
+            "zeni-20261101-090000-manual.zip",
+            "zeni-20261102-090000-safety.db",
+        ];
+        let pruned = [
+            "zeni-20261111-090000-daily.zip",
+            "zeni-20261110-090000-pre-delete.db",
+            "zeni-20261109-090000-daily.db",
+        ];
+        for name in kept.iter().chain(&pruned) {
+            fs::write(dir.join(name), b"").unwrap();
+        }
+        prune(&dir, 2).unwrap();
+        let mut left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        let mut expected: Vec<_> = kept.iter().map(|name| name.to_string()).collect();
+        expected.sort();
+        assert_eq!(left, expected);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

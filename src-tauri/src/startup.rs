@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(backups.len(), 1);
         let name = backups[0].file_name().unwrap().to_str().unwrap();
         assert!(
-            name.starts_with("zeni-") && name.ends_with("-pre-update.db"),
+            name.starts_with("zeni-") && name.ends_with("-pre-update.zip"),
             "{name}"
         );
         assert_eq!(migrations_in(&backups[0]), migration_count() - 1);
