@@ -85,4 +85,11 @@
   html {
     @apply font-sans;
   }
+  main {
+    background-image: radial-gradient(ellipse 50% 100% at 50% 0, rgb(16 185 129 / 0.1), transparent);
+    background-size: 80rem 16rem;
+    background-position: top center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
 }
