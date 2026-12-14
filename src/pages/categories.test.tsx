@@ -325,3 +325,10 @@ test("each category row shows its name as a pill", async () => {
   const name = await screen.findByText("Groceries", { selector: "[data-slot='category-pill'] *, [data-slot='category-pill']" });
   expect(name.closest("li")).toBeTruthy();
 });
+
+test("a category row's pill name is readable in full through its title", async () => {
+  renderPage();
+  await screen.findByText("Groceries", { selector: "[data-slot='category-pill'] *, [data-slot='category-pill']" });
+  const pill = document.querySelector("li [data-slot='category-pill'][title='Groceries']");
+  expect(pill).toBeTruthy();
+});

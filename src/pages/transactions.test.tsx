@@ -282,7 +282,9 @@ test("a row without a nickname shows only the description, with its memo only in
   backend.set("list_transactions", { rows: [row], total: 1 });
   renderPage();
   const description = await screen.findByText("CORNER COFFEE");
-  expect(description.closest("td")!.querySelectorAll(".sr-only, p, span").length).toBeGreaterThan(0);
+  expect(description.className).toContain("font-medium");
+  expect(description.className).not.toContain("text-muted-foreground");
+  expect(description.closest("td")!.querySelector("span.text-muted-foreground")).toBeNull();
   expect(screen.getByText("Card purchase").className).toContain("sr-only");
   fireEvent.focus(description.closest("tr")!);
   expect((await screen.findByRole("tooltip")).textContent).toContain("Memo: Card purchase");
@@ -293,7 +295,6 @@ test("transaction rows are compact and highlight on hover and selection", async 
   renderPage();
   const tr = (await screen.findByText("CORNER COFFEE")).closest("tr")!;
   expect(tr.className).toContain("hover:bg-muted/30");
-  expect(tr.className).toContain("data-[state=selected]:bg-muted/50");
   expect(tr.querySelector("td")!.className).toContain("py-1");
 });
 

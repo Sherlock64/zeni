@@ -32,3 +32,8 @@ test("a plain pill has no tooltip", () => {
   fireEvent.pointerMove(screen.getByText("Groceries"));
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
+
+test("a plain pill carries its name as a title so truncated names stay readable", () => {
+  render(<CategoryPill name="Groceries" />);
+  expect(screen.getByText("Groceries").closest("[data-slot='category-pill']")!.getAttribute("title")).toBe("Groceries");
+});

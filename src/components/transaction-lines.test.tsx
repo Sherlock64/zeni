@@ -338,5 +338,6 @@ test("each line's category select has a visible Category label", async () => {
   const label = screen.getByText("Category", { selector: "label" });
   expect(label.className).not.toContain("sr-only");
   expect(label.getAttribute("for")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Line 1 category" }).id).toBe(label.getAttribute("for"));
   expect(label.closest("div")!.className).toContain("flex-col");
 });
