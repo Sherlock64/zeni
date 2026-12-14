@@ -2343,4 +2343,84 @@ mod tests {
         assert_eq!(left, expected);
         fs::remove_dir_all(&dir).unwrap();
     }
+
+    fn shrink_declared_size(path: &Path, entry: &str, declared: u32) {
+        let mut bytes = fs::read(path).unwrap();
+        let u32_at = |bytes: &[u8], at: usize| {
+            u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
+        };
+        let mut patched = false;
+        let mut at = 0;
+        while at + 46 <= bytes.len() {
+            if bytes[at..at + 4] == [0x50, 0x4b, 0x01, 0x02] {
+                let name_len = u16::from_le_bytes([bytes[at + 28], bytes[at + 29]]) as usize;
+                if &bytes[at + 46..at + 46 + name_len] == entry.as_bytes() {
+                    let local = u32_at(&bytes, at + 42);
+                    bytes[at + 24..at + 28].copy_from_slice(&declared.to_le_bytes());
+                    bytes[local + 22..local + 26].copy_from_slice(&declared.to_le_bytes());
+                    patched = true;
+                }
+            }
+            at += 1;
+        }
+        assert!(patched, "{entry}");
+        fs::write(path, bytes).unwrap();
+    }
+
+    fn dir_listing(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn restore_refuses_archives_that_inflate_beyond_their_declared_size() {
+        let f = fixture("zip-inflate");
+        f.setup(PASSWORD, "Checking");
+        put_attachment(&f, "live.pdf", b"live");
+        let db = zeni_db_bytes(&f);
+        let zeros = vec![0u8; 8 * 1024 * 1024];
+        let archive = f.dir.join("bomb.zip");
+        let deflated = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let write = |entries: &[(&str, &[u8])]| {
+            use std::io::Write;
+            let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+            for (name, bytes) in entries {
+                writer.start_file(*name, deflated).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            writer.finish().unwrap();
+        };
+        f.account("Savings");
+        let damaged = |error: String| {
+            assert!(
+                error.contains("That file is damaged, so it can't be restored."),
+                "{error}"
+            );
+            assert!(error.ends_with(UNCHANGED), "{error}");
+        };
+        write(&[("zeni.db", &db), ("attachments/big.bin", &zeros)]);
+        let before = dir_listing(&f.dir);
+        shrink_declared_size(&archive, "attachments/big.bin", 1000);
+        damaged(message(pick_and_restore(&f, &archive)));
+
+        write(&[("zeni.db", &db)]);
+        shrink_declared_size(&archive, "zeni.db", 1000);
+        damaged(message(pick_and_restore(&f, &archive)));
+
+        assert_eq!(f.accounts(), ["Checking", "Savings"]);
+        assert_eq!(live_attachments(&f), ["live.pdf"]);
+        assert_eq!(dir_listing(&f.dir), before);
+        assert_eq!(f.undo_path(), None);
+        assert!(security::session_key(&f.state).is_ok());
+
+        write(&[("zeni.db", &db), ("attachments/big.bin", &zeros)]);
+        pick_and_restore(&f, &archive).unwrap();
+        assert_eq!(f.accounts(), ["Checking"]);
+        assert_eq!(live_attachments(&f), ["big.bin"]);
+    }
 }
