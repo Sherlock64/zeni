@@ -14,23 +14,23 @@ use crate::types::{
     DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
     JobStatus, LinkTransferRowsRequest, ListAttachmentsRequest, ListTransactionLinesRequest,
     ListTransferLinksRequest, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname,
-    NicknameSettings, OllamaSettings, OllamaStatus, RecoverRequest, RecoveryCodes, ReleaseNotes,
-    ReorderCategoriesRequest, RestoreBackupRequest, RevealAccountNumbersRequest,
-    RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest, SaveNicknameRuleRequest,
-    SaveTransactionLinesRequest, SecurityStatus, SetAllowOverWindowRequest,
-    SetAutoCategorizeRequest, SetBackupRetentionRequest, SetBaseModelRequest,
-    SetExamplesPerCategoryRequest, SetOllamaPortRequest, SetTransactionCategoryRequest,
-    SetTransactionsCategoryRequest, SetUpdateChecksRequest, SetupRequest, SetupResponse,
-    SpendingQuery, SpendingSummary, StartCategorizeRequest, StartModelDownloadRequest, Startup,
-    StartupStatus, TransactionLine, TransactionPage, TransactionQuery, TransferLinkList,
-    TransferLinkRequest, TransferScan, TransferSettings, UnlockRequest, UpdateAccountRequest,
-    UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
-    UpdateNicknameRuleRequest, UpdateStatus,
+    NicknameSettings, OllamaSettings, OllamaStatus, ReadReceiptPageRequest, ReceiptPage,
+    RecoverRequest, RecoveryCodes, ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest,
+    RevealAccountNumbersRequest, RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest,
+    SaveNicknameRuleRequest, SaveTransactionLinesRequest, SecurityStatus,
+    SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
+    SetBaseModelRequest, SetExamplesPerCategoryRequest, SetOllamaPortRequest,
+    SetReceiptModelRequest, SetTransactionCategoryRequest, SetTransactionsCategoryRequest,
+    SetUpdateChecksRequest, SetupRequest, SetupResponse, SpendingQuery, SpendingSummary,
+    StartCategorizeRequest, StartModelDownloadRequest, Startup, StartupStatus, TransactionLine,
+    TransactionPage, TransactionQuery, TransferLinkList, TransferLinkRequest, TransferScan,
+    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest,
+    UpdateCsvLayoutRequest, UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
     accounts, attachments, backup, builds, categories, categorize, csv_layouts, db, imports, jobs,
-    lines, nicknames, ollama, overlay, release_notes, review, security, spending, startup,
-    transactions, transfers, updates,
+    lines, nicknames, ollama, overlay, receipts, release_notes, review, security, spending,
+    startup, transactions, transfers, updates,
 };
 
 async fn picked(
@@ -588,6 +588,22 @@ pub async fn set_base_model(
     request: SetBaseModelRequest,
 ) -> Result<OllamaSettings, AppError> {
     ollama::set_base_model(&state, request).await
+}
+
+#[tauri::command]
+pub async fn set_receipt_model(
+    state: State<'_, AppState>,
+    request: SetReceiptModelRequest,
+) -> Result<OllamaSettings, AppError> {
+    ollama::set_receipt_model(&state, request).await
+}
+
+#[tauri::command]
+pub async fn read_receipt_page(
+    state: State<'_, AppState>,
+    request: ReadReceiptPageRequest,
+) -> Result<Option<ReceiptPage>, AppError> {
+    receipts::read_receipt_page(&state, request).await
 }
 
 #[tauri::command]

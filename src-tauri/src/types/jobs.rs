@@ -11,6 +11,7 @@ pub enum JobKind {
     Download,
     Build,
     TransferScan,
+    ReceiptRead,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

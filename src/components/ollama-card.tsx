@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { AutoCategorizeSwitch } from "@/components/auto-categorize-switch";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { ModelBuildsSection } from "@/components/model-builds-section";
+import { formatSize, ReceiptModelPicker, RecommendedList, sameModel } from "@/components/receipt-model-section";
 import { TextField } from "@/components/text-field";
 import {
   AlertDialog,
@@ -14,7 +15,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -28,8 +28,6 @@ import { ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
 import { invalidate, JOB_STATUS_KEY, OLLAMA_SETTINGS_KEY } from "@/lib/query-keys";
 import type { RecommendedModel } from "@/types/bindings/RecommendedModel";
 
-const sameModel = (a: string, b: string) => a.replace(/:latest$/, "") === b.replace(/:latest$/, "");
-const formatSize = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 const modelOf = (label: string) => label.replace(/^Download /, "");
 
 export function OllamaCard() {
@@ -150,6 +148,8 @@ export function OllamaCard() {
 
   const installed = status.data?.installed ?? [];
   const recommended = status.data?.recommended ?? [];
+  const receiptRecommended = status.data?.receiptRecommended ?? [];
+  const forReceipts = (name?: string) => receiptRecommended.some((m) => m.name === name);
   const baseModel = settings.data?.baseModel ?? null;
   const picked = baseModel ? (installed.find((model) => sameModel(model.name, baseModel))?.name ?? "") : "";
   const pullCommand = `ollama pull ${recommended[0]?.name ?? "phi4-mini"}`;
@@ -257,6 +257,7 @@ export function OllamaCard() {
                 {saveModel.isError && <CommandErrorAlert title="Couldn't save the base model" error={saveModel.error} />}
               </div>
             )}
+            {status.isSuccess && status.data.reachable && <ReceiptModelPicker installed={installed} />}
             <AutoCategorizeSwitch />
           </div>
         </div>
@@ -295,32 +296,26 @@ export function OllamaCard() {
                   {runningJobLabel(running)}
                 </p>
               )}
-              <ul className="flex flex-col divide-y rounded-lg border">
-                {recommended.map((model) => (
-                  <li key={model.name} className="flex items-center justify-between gap-4 px-4 py-3">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm">{model.name}</span>
-                        <span className="text-sm text-muted-foreground">{formatSize(model.sizeBytes)}</span>
-                        {model.installed && <Badge variant="secondary">Installed</Badge>}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{model.note}</p>
-                    </div>
-                    {status.data.reachable && !model.installed && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Download ${model.name}`}
-                        aria-disabled={Boolean(running) || download.isPending}
-                        aria-describedby={downloading ? `${busyId}-progress-label` : running ? busyId : undefined}
-                        onClick={(event) => askDownload(model, event.currentTarget)}
-                      >
-                        Download
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <RecommendedList
+                models={recommended}
+                canDownload={status.data.reachable}
+                busy={Boolean(running) || download.isPending}
+                describedBy={downloading ? `${busyId}-progress-label` : running ? busyId : undefined}
+                onAsk={askDownload}
+              />
+            </section>
+
+            <section aria-labelledby={`${busyId}-receipt-heading`} className="flex flex-col gap-3">
+              <h3 id={`${busyId}-receipt-heading`} className="text-sm font-medium">
+                Recommended receipt models
+              </h3>
+              <RecommendedList
+                models={receiptRecommended}
+                canDownload={status.data.reachable}
+                busy={Boolean(running) || download.isPending}
+                describedBy={downloading ? `${busyId}-progress-label` : running ? busyId : undefined}
+                onAsk={askDownload}
+              />
             </section>
           </>
         )}
@@ -352,7 +347,7 @@ export function OllamaCard() {
           {outcome && !outcome.error
             ? outcome.cancelled
               ? `Cancelled the download of ${modelOf(outcome.label)}.`
-              : `Downloaded ${modelOf(outcome.label)}. It's now your base model.`
+              : `Downloaded ${modelOf(outcome.label)}. It's now your ${forReceipts(modelOf(outcome.label)) ? "receipt" : "base"} model.`
             : ""}
         </p>
         {outcome?.error && (
@@ -377,7 +372,7 @@ export function OllamaCard() {
               Download {toDownload?.name} ({toDownload && formatSize(toDownload.sizeBytes)})?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Ollama downloads it in the background while Zeni is open. When it finishes, it becomes your base model.
+              Ollama downloads it in the background while Zeni is open. When it finishes, it becomes your {forReceipts(toDownload?.name) ? "receipt" : "base"} model.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

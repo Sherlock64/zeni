@@ -61,6 +61,9 @@ import type { SetBackupRetentionRequest } from "@/types/bindings/SetBackupRetent
 import type { SetBaseModelRequest } from "@/types/bindings/SetBaseModelRequest";
 import type { SetExamplesPerCategoryRequest } from "@/types/bindings/SetExamplesPerCategoryRequest";
 import type { SetAllowOverWindowRequest } from "@/types/bindings/SetAllowOverWindowRequest";
+import type { ReadReceiptPageRequest } from "@/types/bindings/ReadReceiptPageRequest";
+import type { ReceiptPage } from "@/types/bindings/ReceiptPage";
+import type { SetReceiptModelRequest } from "@/types/bindings/SetReceiptModelRequest";
 import type { SetOllamaPortRequest } from "@/types/bindings/SetOllamaPortRequest";
 import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransactionCategoryRequest";
 import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
@@ -197,6 +200,10 @@ export const setTransactionsCategory = (request: SetTransactionsCategoryRequest)
 export const ollamaSettings = () => call<OllamaSettings>("ollama_settings");
 export const setOllamaPort = (request: SetOllamaPortRequest) => call<OllamaSettings>("set_ollama_port", { request });
 export const setBaseModel = (request: SetBaseModelRequest) => call<OllamaSettings>("set_base_model", { request });
+export const setReceiptModel = (request: SetReceiptModelRequest) =>
+  call<OllamaSettings>("set_receipt_model", { request });
+export const readReceiptPage = (request: ReadReceiptPageRequest) =>
+  call<ReceiptPage | null>("read_receipt_page", { request });
 export const setAutoCategorize = (request: SetAutoCategorizeRequest) =>
   call<OllamaSettings>("set_auto_categorize", { request });
 export const setExamplesPerCategory = (request: SetExamplesPerCategoryRequest) =>

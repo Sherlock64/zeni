@@ -2,4 +2,4 @@
 import type { InstalledModel } from "./InstalledModel";
 import type { RecommendedModel } from "./RecommendedModel";
 
-export type OllamaStatus = { reachable: boolean, version: string | null, installed: Array<InstalledModel>, recommended: Array<RecommendedModel>, };
+export type OllamaStatus = { reachable: boolean, version: string | null, installed: Array<InstalledModel>, recommended: Array<RecommendedModel>, receiptRecommended: Array<RecommendedModel>, };

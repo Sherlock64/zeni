@@ -4,6 +4,7 @@ export function runningJobLabel({ kind, label }: RunningJob) {
   if (kind === "build") return `${label.replace(/^Build /, "Building ")}…`;
   if (kind === "download") return `${label.replace(/^Download /, "Downloading ")}…`;
   if (kind === "transferScan") return "Scanning for transfers…";
+  if (kind === "receiptRead") return "Reading a receipt…";
   return "Categorizing…";
 }
 

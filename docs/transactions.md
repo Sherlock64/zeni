@@ -76,6 +76,22 @@ Attach receipts, such as a photo or a PDF, to a transaction. Zeni keeps its own 
 - Reverting an import, deleting an account or erasing Zeni deletes the attached files.
 - Backups include the files. Restoring a backup brings back the files it holds. Security notes: [security.md](security.md).
 
+## AI fill
+
+AI fill reads a receipt attachment and fills the lines of a split. It needs Ollama running and a [receipt model](categories.md#connect-ollama).
+
+- Open a row and pick **AI fill** next to an attachment.
+  - Without a receipt model, the button is disabled and says to pick one in Settings, Ollama.
+- The status shows "Reading <file>…" with **Stop**. Stop ends the read at once.
+- The lines appear in the split editor as a draft. Check them, then pick **Save**. Nothing is stored before that.
+  - Each item takes the row's category.
+  - Sales tax, Tip and Discount lines take their own categories.
+- If the row already has lines in the editor, Zeni asks "Replace the lines?" first.
+- A PDF is read page by page. Each page after the first adds its lines to the draft.
+- If a photo's amounts don't add up, Zeni reads it again upside down and keeps the better result.
+- Zeni copies the amounts as printed. It never calculates them. Check each line against the receipt.
+- A failed read shows "Couldn't read the receipt" with the reason. Only one Ollama job runs at a time.
+
 ## Keyboard and screen readers
 
 Each filter has a label, and **Sort by** is a menu you can open with the keyboard. Column headers that sort are buttons, and the active header says whether the sort is ascending or descending.

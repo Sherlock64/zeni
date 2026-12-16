@@ -408,6 +408,8 @@ pub struct FakeOllama {
     pub installed: Vec<(&'static str, u64)>,
     pub window: u32,
     pub chat: Option<&'static str>,
+    pub read: Option<&'static str>,
+    pub hold_read: bool,
     pub create_error: Option<&'static str>,
     pub hold_create: Option<Arc<Notify>>,
     pub hold_pull: bool,
@@ -470,6 +472,26 @@ impl OllamaClient for FakeOllama {
         let body = json!({ "model": model, "system": system, "user": user, "format": schema });
         self.record("POST /api/chat", body)?;
         self.chat
+            .map(str::to_string)
+            .ok_or_else(|| AppError::Ollama("Ollama said: not found".into()))
+    }
+
+    async fn read_image(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        image: &str,
+        schema: Value,
+    ) -> Result<String, AppError> {
+        let body = json!({
+            "model": model, "system": system, "user": user, "images": [image], "format": schema
+        });
+        self.record("POST /api/chat", body)?;
+        if self.hold_read {
+            std::future::pending::<()>().await;
+        }
+        self.read
             .map(str::to_string)
             .ok_or_else(|| AppError::Ollama("Ollama said: not found".into()))
     }

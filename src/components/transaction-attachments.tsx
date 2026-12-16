@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileTextIcon, PaperclipIcon, XIcon } from "lucide-react";
+import { FileTextIcon, PaperclipIcon, SparklesIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AttachmentViewerDialog } from "@/components/attachment-viewer-dialog";
 import { CommandErrorAlert } from "@/components/command-error-alert";
@@ -39,7 +39,7 @@ function AttachmentThumbnail({ attachment }: AttachmentThumbnailProps) {
   return url ? <img src={url} alt={attachment.name} aria-hidden="true" className="size-8 rounded object-cover" /> : <span className="size-8 rounded bg-muted" aria-hidden="true" />;
 }
 
-export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
+export function TransactionAttachments({ row, fill }: TransactionAttachmentsProps) {
   const queryClient = useQueryClient();
   const [viewing, setViewing] = useState<Attachment | null>(null);
   const [removing, setRemoving] = useState<Attachment | null>(null);
@@ -90,6 +90,18 @@ export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
               <span className="max-w-48 truncate">{file.name}</span>
               <span className="text-muted-foreground">{formatSize(file.sizeBytes)}</span>
             </Button>
+            {fill && (
+              <Button
+                variant="ghost"
+                aria-label={`AI fill ${file.name}`}
+                aria-disabled={fill.hint || fill.reading !== null}
+                aria-describedby={fill.hint ? `ai-fill-hint-${row.id}` : undefined}
+                onClick={() => !fill.hint && fill.reading === null && fill.onFill(file)}
+              >
+                <SparklesIcon aria-hidden="true" />
+                AI fill
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -127,6 +139,11 @@ export function TransactionAttachments({ row }: TransactionAttachmentsProps) {
         </Button>
       </div>
       {body}
+      {fill?.hint && (
+        <p id={`ai-fill-hint-${row.id}`} className="text-sm text-muted-foreground">
+          Pick a receipt model in Settings → Ollama to use AI fill.
+        </p>
+      )}
       {remove.isError && <CommandErrorAlert title="Couldn't remove the file" error={remove.error} />}
       {attach.isError && <CommandErrorAlert title="Couldn't attach files" error={attach.error} />}
       {refused.length > 0 && (

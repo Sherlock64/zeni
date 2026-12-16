@@ -50,6 +50,8 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Categorizer**: the backend that picks a category for a row. The Ollama one is `OllamaCategorizer` (`categorize.rs`).
 - **Base model**: the installed Ollama model chosen in Settings.
 - **Model build**: an Ollama model `zeni-<number>` made from the base model, the category list and reviewed examples (`model_builds`).
+- **Receipt model**: the installed Ollama model chosen in Settings to read receipt pictures (`app_meta` `ollama_receipt_model`). It is separate from the base model.
+- **AI fill**: reads a receipt attachment with the receipt model and puts the lines in the split editor as a draft. Nothing is stored until the user saves ([transactions.md](transactions.md#ai-fill)).
 - **Active build**: the model build used for categorizing. With none, Zeni uses the base model.
 - **Categorize run**: one background "Categorize now", "Recategorize all" or post-import pass.
 - **Categorize step**: the decision after each Ollama reply in a categorize run (`CategorizeStep`: save, retry, couldn't categorize or stop), from the pure `categorize::step`. It is a step, not a plan, because each depends on the last reply (#152).

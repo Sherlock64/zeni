@@ -94,6 +94,22 @@ pub fn parse_amount(text: &str, style: AmountStyle) -> Result<Cents, AmountError
     }
 }
 
+pub fn parse_printed(text: &str) -> Result<Cents, AmountError> {
+    let marks = ['.', ','];
+    let Some(last) = text.rfind(marks) else {
+        return parse_amount(text, AmountStyle::Csv);
+    };
+    let (head, tail) = (&text[..last], &text[last + 1..]);
+    let head: String = head.chars().filter(|c| !marks.contains(c)).collect();
+    let decimal = matches!(tail.len(), 1 | 2);
+    let normalized = if decimal {
+        format!("{head}.{tail}")
+    } else {
+        format!("{head}{tail}")
+    };
+    parse_amount(&normalized, AmountStyle::Csv)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +235,41 @@ mod tests {
                 Err(NotAnAmount),
                 "{text}"
             );
+        }
+    }
+
+    proptest! {
+        #![proptest_config(proptest_config(2000))]
+
+        #[test]
+        fn any_text_parses_printed_without_panicking(text in any::<String>()) {
+            let _ = parse_printed(&text);
+        }
+
+        #[test]
+        fn formatted_cents_parse_back_as_printed(cents in -i64::MAX..=i64::MAX) {
+            let text = Cents::new(cents).to_string();
+            prop_assert_eq!(parse_printed(&text), Ok(Cents::new(cents)));
+        }
+    }
+
+    #[test]
+    fn printed_amounts_parse_as_printed() {
+        for (text, expected) in [
+            ("1.234,56", 123_456),
+            ("1,234.56", 123_456),
+            ("3,50", 350),
+            ("3.50", 350),
+            ("12", 1200),
+            ("-1,00", -100),
+            ("$3.50", 350),
+            ("-$1.25", -125),
+            ("0,05", 5),
+        ] {
+            assert_eq!(parse_printed(text), Ok(Cents::new(expected)), "{text}");
+        }
+        for text in ["", "abc", "-", "$", "1,2,3x"] {
+            assert!(parse_printed(text).is_err(), "{text:?}");
         }
     }
 }

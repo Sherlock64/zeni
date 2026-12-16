@@ -7,8 +7,8 @@ import type { OllamaSettings } from "@/types/bindings/OllamaSettings";
 import type { OllamaStatus } from "@/types/bindings/OllamaStatus";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
 
-const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
-const reachable: OllamaStatus = { reachable: true, version: "0.12.6", installed: [{ name: "phi4-mini:latest", sizeBytes: 1 }], recommended: [] };
+const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false, receiptModel: null };
+const reachable: OllamaStatus = { reachable: true, version: "0.12.6", installed: [{ name: "phi4-mini:latest", sizeBytes: 1 }], recommended: [], receiptRecommended: [] };
 const builds: ModelBuild[] = [
   { id: 2, name: "zeni-2", baseModel: "phi4-mini", createdAt: "2026-11-10 19:22:04", exampleCount: 41, active: true, outOfDate: false },
   { id: 1, name: "zeni-1", baseModel: "qwen2.5:3b", createdAt: "2026-11-03 08:15:47", exampleCount: 1, active: false, outOfDate: true },

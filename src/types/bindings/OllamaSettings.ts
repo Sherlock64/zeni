@@ -20,4 +20,8 @@ examplesPerCategory: number,
 /**
  * `app_meta` `build_over_window`, "1" or "0", absent means off: builds use every example.
  */
-allowOverWindow: boolean, };
+allowOverWindow: boolean, 
+/**
+ * `app_meta` `ollama_receipt_model`; `None` until one is picked.
+ */
+receiptModel: string | null, };
