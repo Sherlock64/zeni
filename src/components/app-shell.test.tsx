@@ -695,3 +695,18 @@ test("key presses leave a pane opened by the expand button open with hover expan
   await settle();
   expect(pane()).not.toBeNull();
 });
+
+test("bare modifier keys leave a pane opened by hovering open, and Ctrl+B pressed in a page field closes it", async () => {
+  const field = await focusStaleDaysField();
+  hoverRail();
+  wait(300);
+
+  for (const key of ["Shift", "Alt", "Meta", "Control"]) {
+    fireEvent.keyDown(field, { key, [`${key === "Control" ? "ctrl" : key.toLowerCase()}Key`]: true });
+    expect(pane()).not.toBeNull();
+  }
+  fireEvent.keyDown(field, { key: "b", ctrlKey: true });
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+});
