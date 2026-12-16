@@ -8,10 +8,15 @@ import { backend, deferred, never, renderWithClient, settle } from "@/test-setup
 vi.mock("@/components/auto-categorize-switch", () => ({ AutoCategorizeSwitch: () => <span>auto-categorize switch</span> }));
 vi.mock("@/components/model-builds-section", () => ({ ModelBuildsSection: () => null }));
 
-const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
+const settings: OllamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false, receiptModel: null };
 const recommended = [
   { name: "phi4-mini", sizeBytes: 2491876774, note: "Best pick.", installed: true },
   { name: "qwen2.5:3b", sizeBytes: 1929912432, note: "Smallest download.", installed: false },
+];
+const receiptRecommended = [
+  { name: "qwen3.5:4b", sizeBytes: 3400000000, note: "Default pick.", installed: false },
+  { name: "qwen3-vl:4b-instruct", sizeBytes: 3300000000, note: "Alternative reader.", installed: false },
+  { name: "ministral-3:3b", sizeBytes: 3000000000, note: "Smallest download.", installed: false },
 ];
 const reachable: OllamaStatus = {
   reachable: true,
@@ -21,8 +26,15 @@ const reachable: OllamaStatus = {
     { name: "zeni-2:latest", sizeBytes: 2491877102 },
   ],
   recommended,
+  receiptRecommended,
 };
-const unreachable: OllamaStatus = { reachable: false, version: null, installed: [], recommended: recommended.map((m) => ({ ...m, installed: false })) };
+const unreachable: OllamaStatus = {
+  reachable: false,
+  version: null,
+  installed: [],
+  recommended: recommended.map((m) => ({ ...m, installed: false })),
+  receiptRecommended: receiptRecommended.map((m) => ({ ...m, installed: false })),
+};
 const idle: JobStatus = { running: null, last: null, waiting: null };
 const downloading: JobStatus = { running: { kind: "download", label: "Download qwen2.5:3b", done: 500_000_000, total: 1929912432 }, last: null, waiting: null };
 const finished = (outcome: Partial<NonNullable<JobStatus["last"]>>): JobStatus => ({
@@ -366,4 +378,27 @@ test("the port has an info icon for the local-only note and keeps the default po
   expect(document.getElementById(infoId)?.textContent).toBe("Zeni only talks to Ollama on this computer.");
   expect(icon.closest("[hidden]")).toBeNull();
   expect(screen.getByText("Default port: 11434.").closest("[hidden]")).toBeNull();
+});
+
+test("a picker saves the receipt model and the list downloads one", async () => {
+  backend.set("ollama_status", { ...reachable, installed: [...reachable.installed, { name: "qwen3.5:4b", sizeBytes: 3400000000 }] });
+  backend.set("start_model_download", { running: { kind: "download", label: "Download ministral-3:3b", done: 0, total: 3000000000 }, last: null, waiting: null });
+  renderCard();
+  await screen.findByText("Ollama 0.12.6 is running.");
+  const picker = await screen.findByRole("combobox", { name: "Receipt model" });
+  expect(picker.textContent).not.toContain("qwen3.5:4b");
+  fireEvent.click(picker);
+  fireEvent.keyDown(screen.getByRole("option", { name: "qwen3.5:4b" }), { key: "Enter" });
+  await waitFor(() => expect((backend.get("ollama_settings") as OllamaSettings).receiptModel).toBe("qwen3.5:4b"));
+  expect((backend.get("ollama_settings") as OllamaSettings).baseModel).toBe("phi4-mini");
+  expect(screen.getByRole("combobox", { name: "Base model" }).textContent).toBe("phi4-mini:latest");
+
+  const list = within(screen.getByRole("region", { name: "Recommended receipt models" }));
+  expect(list.getByText("qwen3.5:4b")).toBeTruthy();
+  expect(list.getByText("qwen3-vl:4b-instruct")).toBeTruthy();
+  expect(list.getByText("ministral-3:3b")).toBeTruthy();
+  fireEvent.click(list.getByRole("button", { name: "Download ministral-3:3b" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Download ministral-3:3b (3.0 GB)?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(await screen.findByRole("progressbar", { name: "Downloading ministral-3:3b (0.0 GB of 3.0 GB)" })).toBeTruthy();
 });

@@ -10,12 +10,13 @@ use crate::types::{
     AppError, AppState, InstalledModel, JobCtx, JobKind, JobOutcome, JobStatus, Ollama,
     OllamaSettings, OllamaStatus, RecommendedModel, SetAllowOverWindowRequest,
     SetAutoCategorizeRequest, SetBaseModelRequest, SetExamplesPerCategoryRequest,
-    SetOllamaPortRequest, StartModelDownloadRequest,
+    SetOllamaPortRequest, SetReceiptModelRequest, StartModelDownloadRequest,
 };
 use crate::{jobs, security};
 
 const PORT_KEY: &str = "ollama_port";
 const BASE_MODEL_KEY: &str = "ollama_base_model";
+pub(crate) const RECEIPT_MODEL_KEY: &str = "ollama_receipt_model";
 const AUTO_KEY: &str = "auto_categorize";
 const EXAMPLES_KEY: &str = "build_examples";
 const OVER_WINDOW_KEY: &str = "build_over_window";
@@ -27,6 +28,7 @@ const MAX_LINE: usize = 1 << 20;
 const MAX_BODY: usize = 8 << 20;
 pub const CHAT_TIMEOUT: &str =
     "Ollama didn't answer within 2 minutes. Restart Ollama and try again.";
+pub const CUT_OFF: &str = "Ollama cut the answer off at its context limit.";
 const CHAT_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 120 });
 
 const RECOMMENDED: [(&str, u64, &str); 3] = [
@@ -67,6 +69,7 @@ async fn load_settings(pool: &SqlitePool) -> Result<OllamaSettings, AppError> {
             .filter(|count| (1..=MAX_EXAMPLES).contains(count))
             .unwrap_or(DEFAULT_EXAMPLES),
         allow_over_window: meta(pool, OVER_WINDOW_KEY).await?.as_deref() == Some("1"),
+        receipt_model: None,
     })
 }
 
@@ -120,6 +123,21 @@ async fn set_base_model_with<C: OllamaClient>(
         .ok_or_else(|| AppError::NotFound("That model isn't installed.".into()))?;
     save_base_model(&pool, &model.name).await?;
     load_settings(&pool).await
+}
+
+pub async fn set_receipt_model(
+    state: &AppState,
+    request: SetReceiptModelRequest,
+) -> Result<OllamaSettings, AppError> {
+    set_receipt_model_with(state, request, Ollama::at).await
+}
+
+async fn set_receipt_model_with<C: OllamaClient>(
+    _state: &AppState,
+    _request: SetReceiptModelRequest,
+    _connect: impl FnOnce(u16) -> C,
+) -> Result<OllamaSettings, AppError> {
+    todo!()
 }
 
 pub async fn set_auto_categorize(
@@ -184,6 +202,7 @@ async fn status_with<C: OllamaClient>(
         version,
         installed,
         recommended,
+        receipt_recommended: Vec::new(),
     })
 }
 
@@ -235,6 +254,14 @@ pub trait OllamaClient: Send + Sync + 'static {
         model: &str,
         system: &str,
         user: &str,
+        schema: Value,
+    ) -> impl Future<Output = Result<String, AppError>> + Send;
+    fn read_image(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        image: &str,
         schema: Value,
     ) -> impl Future<Output = Result<String, AppError>> + Send;
     fn create(
@@ -463,6 +490,17 @@ impl OllamaClient for Ollama {
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| AppError::Ollama("Ollama said: no message in its reply.".into()))
+    }
+
+    async fn read_image(
+        &self,
+        _model: &str,
+        _system: &str,
+        _user: &str,
+        _image: &str,
+        _schema: Value,
+    ) -> Result<String, AppError> {
+        todo!()
     }
 
     async fn create(&self, body: &Value, ctx: &JobCtx) -> Result<(), AppError> {
@@ -901,6 +939,102 @@ mod tests {
         assert_eq!(run(settings(&f.state)).unwrap().base_model, None);
     }
 
+    fn installed_receipt() -> FakeOllama {
+        FakeOllama {
+            installed: vec![("qwen3.5:4b", 3400000000), ("phi4-mini:latest", 2491876774)],
+            ..FakeOllama::default()
+        }
+    }
+
+    #[test]
+    fn receipt_model_is_absent_then_set_to_an_installed_model_only() {
+        let f = fixture("receipt-model");
+        assert_eq!(run(settings(&f.state)).unwrap().receipt_model, None);
+        let ollama = installed_receipt();
+        let error = run(set_receipt_model_with(
+            &f.state,
+            SetReceiptModelRequest {
+                name: "ministral-3:3b".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap_err();
+        assert_eq!(
+            error_json(error),
+            json!({ "kind": "NotFound", "message": "That model isn't installed." })
+        );
+        assert_eq!(run(settings(&f.state)).unwrap().receipt_model, None);
+        let saved = run(set_receipt_model_with(
+            &f.state,
+            SetReceiptModelRequest {
+                name: "phi4-mini".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap();
+        assert_eq!(saved.receipt_model.as_deref(), Some("phi4-mini:latest"));
+        assert_eq!(
+            run(settings(&f.state)).unwrap().receipt_model.as_deref(),
+            Some("phi4-mini:latest")
+        );
+    }
+
+    #[test]
+    fn setting_the_receipt_model_keeps_the_active_build() {
+        let f = fixture("receipt-model-build");
+        let saved = run(set_receipt_model_with(
+            &f.state,
+            SetReceiptModelRequest {
+                name: "qwen3.5:4b".into(),
+            },
+            installed_receipt().connect(),
+        ))
+        .unwrap();
+        assert_eq!(saved.receipt_model.as_deref(), Some("qwen3.5:4b"));
+        assert_eq!(saved.base_model, None);
+        assert_eq!(f.active_builds(), 1);
+    }
+
+    #[test]
+    fn status_lists_the_three_receipt_models_with_installed_flags() {
+        let f = fixture("status-receipt");
+        let status = run(status_with(&f.state, installed_receipt().connect())).unwrap();
+        let listed: Vec<_> = status
+            .receipt_recommended
+            .iter()
+            .map(|model| (model.name.as_str(), model.installed))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("qwen3.5:4b", true),
+                ("qwen3-vl:4b-instruct", false),
+                ("ministral-3:3b", false),
+            ]
+        );
+        assert!(status.receipt_recommended.iter().all(|m| m.size_bytes > 0));
+    }
+
+    #[test]
+    fn a_finished_receipt_download_sets_the_receipt_model_not_the_base_model() {
+        let f = fixture("download-receipt");
+        let ollama = FakeOllama::default();
+        run(start_download_with(
+            &f.state,
+            StartModelDownloadRequest {
+                name: "qwen3.5:4b".into(),
+            },
+            ollama.connect(),
+        ))
+        .unwrap();
+        run(jobs::wait(&f.state.jobs));
+        assert_eq!(jobs::status(&f.state.jobs).last.unwrap().error, None);
+        let loaded = run(settings(&f.state)).unwrap();
+        assert_eq!(loaded.receipt_model.as_deref(), Some("qwen3.5:4b"));
+        assert_eq!(loaded.base_model, None);
+        assert_eq!(f.active_builds(), 1);
+    }
+
     fn installed_two() -> FakeOllama {
         FakeOllama {
             installed: vec![("phi4-mini:latest", 2491876774), ("llama3:8b", 7)],
@@ -1320,6 +1454,79 @@ mod adapter_tests {
                 })
             )
         );
+    }
+
+    #[test]
+    fn read_image_sends_the_picture_think_off_schema_and_returns_the_content() {
+        let server = stub(|_| {
+            reply(
+                200,
+                &[
+                    json!({ "message": { "role": "assistant", "content": "{\"items\":[]}" }, "done": true, "done_reason": "stop" }),
+                ],
+            )
+        });
+        let ollama = Ollama { port: server.port };
+        let schema = json!({ "type": "object" });
+        let content = run(ollama.read_image(
+            "qwen3.5:4b",
+            "Read it.",
+            "Here.",
+            "iVBORw0KGgo=",
+            schema.clone(),
+        ))
+        .unwrap();
+        assert_eq!(content, "{\"items\":[]}");
+        assert_eq!(
+            server.requests.lock().unwrap()[0],
+            (
+                "POST /api/chat".to_string(),
+                json!({
+                    "model": "qwen3.5:4b",
+                    "messages": [
+                        { "role": "system", "content": "Read it." },
+                        { "role": "user", "content": "Here.", "images": ["iVBORw0KGgo="] },
+                    ],
+                    "stream": false,
+                    "think": false,
+                    "format": schema,
+                    "options": { "temperature": 0 },
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn an_answer_cut_off_at_the_context_limit_is_an_error_naming_it() {
+        let server = stub(|_| {
+            reply(
+                200,
+                &[
+                    json!({ "message": { "role": "assistant", "content": "{\"items\":[{" }, "done": true, "done_reason": "length" }),
+                ],
+            )
+        });
+        let ollama = Ollama { port: server.port };
+        match run(ollama.read_image("qwen3.5:4b", "Read it.", "Here.", "iVBORw0KGgo=", json!({}))) {
+            Err(AppError::Ollama(message)) => {
+                assert_eq!(message, CUT_OFF);
+                assert!(message.contains("context limit"));
+                assert_ne!(message, CHAT_TIMEOUT);
+            }
+            other => panic!("expected a cut-off error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_read_ollama_never_answers_times_out_with_the_restart_hint() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let ollama = Ollama {
+            port: listener.local_addr().unwrap().port(),
+        };
+        match run(ollama.read_image("qwen3.5:4b", "Read it.", "Here.", "iVBORw0KGgo=", json!({}))) {
+            Err(AppError::Ollama(message)) => assert_eq!(message, CHAT_TIMEOUT),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
     }
 
     #[test]

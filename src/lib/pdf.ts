@@ -22,3 +22,7 @@ export async function renderPdf(bytes: ArrayBuffer): Promise<string[]> {
   }
   return pages;
 }
+
+export async function* renderPdfPageImages(_bytes: ArrayBuffer): AsyncGenerator<string> {
+  throw new Error("todo");
+}

@@ -389,7 +389,12 @@ const recommended = [
   { name: "qwen2.5:3b", sizeBytes: 1929912432, note: "Smallest download: 46 of 52 right, about 0.4 s a row.", installed: false },
   { name: "gemma3:4b", sizeBytes: 3350272403, note: "Slower alternative: 44 of 52 right, about 1.8 s a row.", installed: false },
 ];
-const ollamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false };
+const receiptRecommended = [
+  { name: "qwen3.5:4b", sizeBytes: 3400000000, note: "Default pick: reads rotated and long receipts.", installed: false },
+  { name: "qwen3-vl:4b-instruct", sizeBytes: 3300000000, note: "Alternative reader.", installed: false },
+  { name: "ministral-3:3b", sizeBytes: 3000000000, note: "Smallest download.", installed: false },
+];
+const ollamaSettings = { port: 11434, baseModel: "phi4-mini", autoCategorize: true, examplesPerCategory: 5, allowOverWindow: false, receiptModel: null };
 const idleJob = { running: null, last: null, waiting: null };
 const categorizing = { running: { kind: "categorizeNow", label: "Categorize now", done: 18, total: 42 }, last: null };
 
@@ -404,6 +409,7 @@ Object.assign(fixtures, {
   ollama_settings: ollamaSettings,
   set_ollama_port: ollamaSettings,
   set_base_model: ollamaSettings,
+  set_receipt_model: ollamaSettings,
   set_auto_categorize: ollamaSettings,
   set_examples_per_category: ollamaSettings,
   set_allow_over_window: ollamaSettings,
@@ -415,6 +421,7 @@ Object.assign(fixtures, {
       { name: "zeni-2:latest", sizeBytes: 2491877102 },
     ],
     recommended,
+    receiptRecommended,
   },
   start_model_download: { running: { kind: "download", label: "Download qwen2.5:3b", done: 0, total: 1929912432 }, last: null },
   job_status: idleJob,
@@ -495,7 +502,7 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
     downloaded: { job_status: { running: null, last: { kind: "download", label: "Download qwen2.5:3b", cancelled: false, error: null, summary: null } } },
   },
   ollama: {
-    unreachable: { ollama_status: { reachable: false, version: null, installed: [], recommended: recommended.map((model) => ({ ...model, installed: false })) } },
+    unreachable: { ollama_status: { reachable: false, version: null, installed: [], recommended: recommended.map((model) => ({ ...model, installed: false })), receiptRecommended: receiptRecommended.map((model) => ({ ...model, installed: false })) } },
     noModel: { ollama_settings: { ...ollamaSettings, baseModel: null } },
     autoOff: { ollama_settings: { ...ollamaSettings, autoCategorize: false } },
   },

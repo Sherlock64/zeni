@@ -22,6 +22,7 @@ mod nicknames;
 mod ofx;
 mod ollama;
 mod overlay;
+mod receipts;
 mod release_notes;
 mod review;
 mod security;

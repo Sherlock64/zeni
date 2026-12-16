@@ -41,6 +41,7 @@ import type { SetAutoCategorizeRequest } from "@/types/bindings/SetAutoCategoriz
 import type { SetBackupRetentionRequest } from "@/types/bindings/SetBackupRetentionRequest";
 import type { SetBaseModelRequest } from "@/types/bindings/SetBaseModelRequest";
 import type { SetExamplesPerCategoryRequest } from "@/types/bindings/SetExamplesPerCategoryRequest";
+import type { SetReceiptModelRequest } from "@/types/bindings/SetReceiptModelRequest";
 import type { SetOllamaPortRequest } from "@/types/bindings/SetOllamaPortRequest";
 import type { SetTransactionCategoryRequest } from "@/types/bindings/SetTransactionCategoryRequest";
 import type { SetTransactionsCategoryRequest } from "@/types/bindings/SetTransactionsCategoryRequest";
@@ -492,6 +493,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   const ollamaSetters: Record<string, (value: never) => Partial<OllamaSettings>> = {
     set_ollama_port: (request: SetOllamaPortRequest) => ({ port: request.port }),
     set_base_model: (request: SetBaseModelRequest) => ({ baseModel: request.name }),
+    set_receipt_model: (request: SetReceiptModelRequest) => ({ receiptModel: request.name }),
     set_auto_categorize: (request: SetAutoCategorizeRequest) => ({ autoCategorize: request.enabled }),
     set_examples_per_category: (request: SetExamplesPerCategoryRequest) => ({ examplesPerCategory: request.count }),
     set_allow_over_window: (request: SetAllowOverWindowRequest) => ({ allowOverWindow: request.enabled }),

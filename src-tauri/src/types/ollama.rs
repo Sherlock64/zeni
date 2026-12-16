@@ -15,6 +15,8 @@ pub struct OllamaSettings {
     pub examples_per_category: u32,
     /// `app_meta` `build_over_window`, "1" or "0", absent means off: builds use every example.
     pub allow_over_window: bool,
+    /// `app_meta` `ollama_receipt_model`; `None` until one is picked.
+    pub receipt_model: Option<String>,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -29,6 +31,14 @@ pub struct SetOllamaPortRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SetBaseModelRequest {
+    /// An installed model; ":latest" equals no tag.
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetReceiptModelRequest {
     /// An installed model; ":latest" equals no tag.
     pub name: String,
 }
@@ -96,6 +106,7 @@ pub struct OllamaStatus {
     pub version: Option<String>,
     pub installed: Vec<InstalledModel>,
     pub recommended: Vec<RecommendedModel>,
+    pub receipt_recommended: Vec<RecommendedModel>,
 }
 
 #[derive(Debug, Deserialize, TS)]
