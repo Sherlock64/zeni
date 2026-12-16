@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TransactionDetails } from "@/components/transaction-details";
 import { renderPdfPageImages } from "@/lib/pdf";
@@ -332,4 +333,24 @@ test("Stop pressed while a PDF page is still rendering makes no read and ends th
   expect(screen.queryByText(/Reading/)).toBeNull();
   expect(screen.queryByLabelText("Line 1 name")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("after a fill and Cancel, opening Split into lines again starts from one blank line and none of the read lines", async () => {
+  reading(() => full);
+  const { client, rerender } = renderDetails();
+  await fill("AI fill receipt.png");
+  await screen.findByLabelText("Line 1 name");
+  press("Cancel");
+  await screen.findByText("Not split");
+  rerender(
+    <QueryClientProvider client={client}>
+      <TransactionDetails row={row} startSplit />
+    </QueryClientProvider>,
+  );
+  await screen.findByLabelText("Line 1 name");
+  await settle();
+  expect(line(1)).toEqual(["", ""]);
+  expect(screen.queryByLabelText("Line 2 name")).toBeNull();
+  expect(screen.queryByDisplayValue("Milk")).toBeNull();
+  expect(screen.queryByDisplayValue("Coupon")).toBeNull();
 });
