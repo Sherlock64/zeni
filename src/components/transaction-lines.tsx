@@ -36,7 +36,7 @@ export function TransactionLines({ row, startSplit, fills, onLineCount }: Transa
     },
   });
 
-  const [applied, setApplied] = useState(0);
+  const [applied, setApplied] = useState(() => Math.max(0, ...(fills ?? []).map((fill) => fill.seq)));
   const fresh = (fills ?? []).filter((fill) => fill.seq > applied);
   if (fresh.length) {
     setApplied(fresh[fresh.length - 1].seq);

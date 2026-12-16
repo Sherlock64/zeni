@@ -21,6 +21,17 @@ export function useReceiptFill(row: Transaction, lineCount: number) {
   const seq = useRef(0);
   const stopped = useRef(false);
   const active = useRef(false);
+  const inFlight = useRef(false);
+
+  const read = useCallback(async (image: string) => {
+    if (stopped.current) return null;
+    inFlight.current = true;
+    try {
+      return await readReceiptPage({ image });
+    } finally {
+      inFlight.current = false;
+    }
+  }, []);
 
   const push = useCallback(
     (page: ReceiptPage, replace: boolean) => {
@@ -45,15 +56,15 @@ export function useReceiptFill(row: Transaction, lineCount: number) {
         const bytes = await readAttachment({ attachmentId: attachment.id });
         if (attachment.kind === "pdf") {
           for await (const image of renderPdfPageImages(bytes)) {
-            const page = await readReceiptPage({ image });
+            const page = await read(image);
             if (!page || stopped.current) break;
             add(page);
           }
         } else {
           const image = await prepareImage(bytes);
-          let page = await readReceiptPage({ image });
-          if (page && !page.addsUp && !stopped.current) {
-            const again = await readReceiptPage({ image: await turnUpsideDown(image) });
+          let page = await read(image);
+          if (page && !page.addsUp) {
+            const again = await read(await turnUpsideDown(image));
             page = again && again.addsUp ? again : again ? page : null;
           }
           if (page && !stopped.current) add(page);
@@ -65,7 +76,7 @@ export function useReceiptFill(row: Transaction, lineCount: number) {
         setReading(null);
       }
     },
-    [push],
+    [push, read],
   );
 
   const request = useCallback(
@@ -81,7 +92,7 @@ export function useReceiptFill(row: Transaction, lineCount: number) {
 
   const stop = useCallback(() => {
     stopped.current = true;
-    cancelJob().catch(() => undefined);
+    if (inFlight.current) cancelJob().catch(() => undefined);
   }, []);
 
   useEffect(
