@@ -6,13 +6,21 @@ Change how large text is and how the app is laid out. Both choices apply to the 
 
 In **Settings > Appearance > Text size**, pick 90%, 100% (default), 115%, 130% or 150%.
 
+A window 1200 pixels wide or less, or 720 pixels high or less, shows text at 100% at most.
+
+- 115%, 130% and 150% are greyed out, and a hint says to make the window bigger.
+- A saved size above 100% stays saved. It returns when the window grows.
+- If you pick a size in that window, it replaces the saved one.
+
 Shortcuts:
 
 - Ctrl+= or Ctrl++: bigger
 - Ctrl+-: smaller
 - Ctrl+0: back to 100%
 
-Each shortcut moves one step along the list above and saves the result.
+Ctrl+= and Ctrl+- move one step along the list above. A shortcut that changes the size saves it.
+
+In a small window, Ctrl+= stops at 100%. Ctrl+- and Ctrl+0 replace a saved larger size.
 
 ## Navigation
 

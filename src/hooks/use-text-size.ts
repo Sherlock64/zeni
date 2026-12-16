@@ -4,7 +4,9 @@ import type { TextSize } from "@/types/ui";
 export const TEXT_SIZES: readonly TextSize[] = [90, 100, 115, 130, 150];
 const STORAGE_KEY = "zeni.textSize";
 const listeners = new Set<() => void>();
+let chosen: TextSize = 100;
 let current: TextSize = 100;
+let max: TextSize = 150;
 
 function loadTextSize(): TextSize {
   try {
@@ -15,14 +17,16 @@ function loadTextSize(): TextSize {
   }
 }
 
-function apply(size: TextSize) {
-  current = size;
-  document.documentElement.style.fontSize = size === 100 ? "" : `${size}%`;
+function apply() {
+  max = window.innerWidth <= 1200 || window.innerHeight <= 720 ? 100 : 150;
+  current = chosen > max ? max : chosen;
+  document.documentElement.style.fontSize = current === 100 ? "" : `${current}%`;
   listeners.forEach((listener) => listener());
 }
 
 export function setTextSize(size: TextSize) {
-  apply(size);
+  chosen = size;
+  apply();
   try {
     localStorage.setItem(STORAGE_KEY, String(size));
   } catch {
@@ -31,7 +35,8 @@ export function setTextSize(size: TextSize) {
 
 function step(by: number) {
   const index = TEXT_SIZES.indexOf(current) + by;
-  setTextSize(TEXT_SIZES[Math.min(Math.max(index, 0), TEXT_SIZES.length - 1)]);
+  const next = TEXT_SIZES[Math.min(Math.max(index, 0), TEXT_SIZES.length - 1)];
+  if (next !== current && next <= max) setTextSize(next);
 }
 
 function onKeyDown(event: KeyboardEvent) {
@@ -44,17 +49,23 @@ function onKeyDown(event: KeyboardEvent) {
 }
 
 export function initTextSize() {
-  apply(loadTextSize());
+  chosen = loadTextSize();
+  apply();
+  window.removeEventListener("resize", apply);
+  window.addEventListener("resize", apply);
   window.removeEventListener("keydown", onKeyDown);
   window.addEventListener("keydown", onKeyDown);
 }
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useTextSize(): TextSize {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => current,
-  );
+  return useSyncExternalStore(subscribe, () => current);
+}
+
+export function useMaxTextSize(): TextSize {
+  return useSyncExternalStore(subscribe, () => max);
 }
