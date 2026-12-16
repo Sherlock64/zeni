@@ -644,3 +644,54 @@ test.each(keyboardClose)("%s with the pointer away from the rail leaves the next
   wait(300);
   expect(pane()).not.toBeNull();
 });
+
+test("closing a pane opened by hovering with nothing focused keeps focus off the expand button", async () => {
+  await renderWithHoverOn();
+  act(() => (document.activeElement as HTMLElement).blur());
+  expect(document.activeElement).toBe(document.body);
+
+  hoverRail();
+  wait(300);
+  fireEvent.pointerLeave(screen.getByRole("dialog"));
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(document.body);
+});
+
+async function focusStaleDaysField() {
+  localStorage.setItem("zeni.hoverExpand", "true");
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
+  const field = await screen.findByLabelText("Flag nicknames as stale after (days)");
+  await settle();
+  act(() => field.focus());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  return field;
+}
+
+test.each(["1", "Tab"])("pressing %s in a page field closes a pane opened by hovering and keeps focus in the field", async (key) => {
+  const field = await focusStaleDaysField();
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+
+  expect(fireEvent.keyDown(field, { key })).toBe(true);
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(field);
+});
+
+test("key presses leave a pane opened by the expand button open with hover expand on", async () => {
+  const field = await focusStaleDaysField();
+  vi.useRealTimers();
+  const open = await openPane();
+
+  fireEvent.keyDown(within(open).getByRole("button", { name: "Collapse navigation" }), { key: "Tab" });
+  fireEvent.keyDown(field, { key: "1" });
+  await settle();
+  expect(pane()).not.toBeNull();
+});
