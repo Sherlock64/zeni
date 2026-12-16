@@ -1,5 +1,10 @@
 # Changelog
 
+## 11.1.0
+
+- Added AI fill: next to a receipt attachment, **AI fill** reads the receipt and puts its items, tax, tip and discounts in the split editor as a draft. Nothing is stored until you save.
+- Added a receipt model picker and three recommended receipt models, with downloads, to the Ollama card in Settings.
+
 ## 11.0.0
 
 - Zeni now has its own dark look: near-black background, emerald buttons and focus ring, and thin borders.
