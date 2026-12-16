@@ -38,7 +38,7 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
       if (event.key === "b" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         setOpen((open) => !open);
-      } else if (openedByHover.current && !(event.target as Element).closest('[data-slot="sheet-content"]')) {
+      } else if (openedByHover.current && !["Control", "Meta", "Shift", "Alt"].includes(event.key) && !(event.target as Element).closest('[data-slot="sheet-content"]')) {
         setOpen(false);
       }
     }
