@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -26,7 +26,9 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
   const hover = useHoverExpand();
   const rail = useRef<HTMLDivElement>(null);
   const timer = useRef<number>(undefined);
-  const clickedOverRail = useRef(false);
+  const openedByHover = useRef(false);
+  const pointerX = useRef<number>(undefined);
+  const awaitingLeave = useRef(false);
   const right = side === "right";
   const OpenIcon = right ? PanelRightOpenIcon : PanelLeftOpenIcon;
   const CloseIcon = right ? PanelRightCloseIcon : PanelLeftCloseIcon;
@@ -41,20 +43,37 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!open) {
+      const box = rail.current?.getBoundingClientRect();
+      const x = pointerX.current;
+      awaitingLeave.current = box !== undefined && x !== undefined && x >= box.left && x < box.right;
+    }
+    return () => clearTimeout(timer.current);
+  }, [open]);
 
-  function onRailEnter() {
-    if (hover && !clickedOverRail.current) timer.current = window.setTimeout(() => setOpen(true), 200);
+  function trackPointer({ clientX }: PointerEvent) {
+    pointerX.current = clientX;
   }
 
-  function onRailLeave() {
+  function onRailEnter(event: PointerEvent) {
+    trackPointer(event);
+    if (!hover || awaitingLeave.current) return;
+    timer.current = window.setTimeout(() => {
+      openedByHover.current = true;
+      setOpen(true);
+    }, 200);
+  }
+
+  function onRailLeave(event: PointerEvent) {
+    trackPointer(event);
     clearTimeout(timer.current);
-    clickedOverRail.current = false;
+    awaitingLeave.current = false;
   }
 
-  function onPaneClick({ clientX, detail }: MouseEvent) {
-    const box = rail.current?.getBoundingClientRect();
-    clickedOverRail.current = detail > 0 && box !== undefined && clientX >= box.left && clientX < box.right;
+  function onPaneLeave() {
+    pointerX.current = undefined;
+    if (hover) setOpen(false);
   }
 
   const pages = items.map(({ to, label, icon: Icon }) => {
@@ -68,6 +87,7 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
         ref={rail}
         data-slot="nav-rail"
         onPointerEnter={onRailEnter}
+        onPointerMove={trackPointer}
         onPointerLeave={onRailLeave}
         onPointerDown={() => clearTimeout(timer.current)}
         className={`sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:w-[calc(3.5rem+1px)] ${right ? "group-data-[inset=false]:border-l" : "group-data-[inset=false]:border-r"}`}
@@ -111,8 +131,13 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
         side={side}
         showCloseButton={false}
         aria-describedby={undefined}
-        onPointerLeave={() => hover && setOpen(false)}
-        onClickCapture={onPaneClick}
+        onPointerEnter={trackPointer}
+        onPointerMove={trackPointer}
+        onPointerLeave={onPaneLeave}
+        onOpenAutoFocus={(event) => {
+          if (openedByHover.current) event.preventDefault();
+          openedByHover.current = false;
+        }}
         className="gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground data-[side=left]:w-64 data-[side=right]:w-64"
         onCloseAutoFocus={(event) => {
           if (document.querySelector("main")?.contains(document.activeElement)) event.preventDefault();
