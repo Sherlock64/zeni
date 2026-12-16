@@ -26,15 +26,14 @@ describe("primary colour", () => {
   });
 
   it("falls back to emerald for a missing, unknown or unreadable value", () => {
-    const emerald = ["", EMERALD];
     initPrimaryColor();
-    expect(emerald).toContain(primary());
+    expect(primary()).toBe(EMERALD);
 
     localStorage.setItem("zeni.primaryColor", VIOLET);
     initPrimaryColor();
     localStorage.setItem("zeni.primaryColor", "#123456");
     initPrimaryColor();
-    expect(emerald).toContain(primary());
+    expect(primary()).toBe(EMERALD);
 
     localStorage.setItem("zeni.primaryColor", VIOLET);
     initPrimaryColor();
@@ -42,7 +41,7 @@ describe("primary colour", () => {
       throw new Error("blocked");
     });
     initPrimaryColor();
-    expect(emerald).toContain(primary());
+    expect(primary()).toBe(EMERALD);
   });
 
   it("still applies a colour when saving throws", () => {
