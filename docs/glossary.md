@@ -93,3 +93,9 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Port**: a trait in front of something outside the app, with a fake for tests: `Keyring`, `Categorizer`, `OllamaClient` (`ollama.rs`), `ReleaseSource` (`updates.rs`) (#218) and `Clock` (`clock.rs`: the local date and time; `testkit::FixedClock` in tests) (#217).
 - **Fake backend**: `src/lib/fake-backend.ts`, the one in-memory stand-in for the Rust commands that UI tests and snapshots share. It starts from the snapshot fixtures and keeps state, so a write shows up in the next read. `src/test-setup.ts` installs a fresh one for every UI test (#220).
 
+
+## Screen layout
+
+- **Rail**: the narrow column of icons on the left that opens each page (`components/nav-rail.tsx`).
+- **Navigation pane**: the panel with page names that opens over the page from the rail.
+- **Inset page**: the setting, on by default, that shows the page as a rounded pane beside the rail ([text-size.md](text-size.md#inset-page)).

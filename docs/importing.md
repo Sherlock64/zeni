@@ -156,7 +156,7 @@ Reverting an import or deleting an account removes the links it had. Linking onl
 
 ### The Transfers page
 
-The **Transfers** page (in the sidebar, after Review) lists every pair with its amount and both sides (account, date and description). Its tabs are **Suggested**, **Linked**, **Unlinked** and **Dismissed**, each with a count, and **Search**, which has no count.
+The **Transfers** page (in the rail, after Review) lists every pair with its amount and both sides (account, date and description). Its tabs are **Suggested**, **Linked**, **Unlinked** and **Dismissed**, each with a count, and **Search**, which has no count.
 
 - **Suggested** pairs have a **Link** button (the pair becomes linked) and an **Unlink** button (it becomes unlinked). Suggested pairs load as you scroll.
 - **Linked** pairs have an **Unlink** button.
