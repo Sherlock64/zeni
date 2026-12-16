@@ -4,10 +4,16 @@ import { initTextSize } from "@/hooks/use-text-size";
 
 const root = document.documentElement;
 
+function resize(innerWidth: number, innerHeight: number) {
+  Object.assign(window, { innerWidth, innerHeight });
+  fireEvent(window, new Event("resize"));
+}
+
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   root.style.fontSize = "";
+  resize(1920, 1080);
 });
 
 describe("initTextSize", () => {
@@ -72,5 +78,36 @@ describe("initTextSize", () => {
     });
     fireEvent.keyDown(window, { key: "=", ctrlKey: true });
     expect(root.style.fontSize).toBe("115%");
+  });
+
+  it("shows 100% in a small window and the saved size again when it grows", () => {
+    localStorage.setItem("zeni.textSize", "150");
+    resize(1200, 720);
+    initTextSize();
+    expect(root.style.fontSize).toBe("");
+    resize(1920, 1080);
+    expect(root.style.fontSize).toBe("150%");
+    resize(1200, 1080);
+    expect(root.style.fontSize).toBe("");
+    resize(1920, 720);
+    expect(root.style.fontSize).toBe("");
+    resize(1201, 721);
+    expect(root.style.fontSize).toBe("150%");
+    expect(localStorage.getItem("zeni.textSize")).toBe("150");
+  });
+
+  it("Ctrl+= stops at 100% in the smallest window", () => {
+    resize(1200, 720);
+    localStorage.setItem("zeni.textSize", "90");
+    initTextSize();
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    expect(root.style.fontSize).toBe("");
+    expect(localStorage.getItem("zeni.textSize")).toBe("100");
+    localStorage.setItem("zeni.textSize", "150");
+    initTextSize();
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    expect(root.style.fontSize).toBe("");
+    expect(localStorage.getItem("zeni.textSize")).toBe("150");
   });
 });

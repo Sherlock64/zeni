@@ -9,8 +9,14 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
+function resize(innerWidth: number, innerHeight: number) {
+  Object.assign(window, { innerWidth, innerHeight });
+  fireEvent(window, new Event("resize"));
+}
+
 beforeEach(() => {
   localStorage.clear();
+  resize(1920, 1080);
   initTextSize();
 });
 
@@ -44,4 +50,17 @@ it("has an info icon on the title and the radio group stays described by the sho
   screen.getByRole("button", { name: "About Text size" });
   const group = screen.getByRole("radiogroup", { name: "Text size" });
   expect(document.getElementById(group.getAttribute("aria-describedby")!)?.textContent).toMatch(/Ctrl\+= or Ctrl\+\+ makes text bigger/);
+});
+
+it("greys out sizes above 100% in the smallest window", () => {
+  const disabled = () =>
+    screen.getAllByRole<HTMLButtonElement>("radio").filter((radio) => radio.disabled).map((radio) => radio.getAttribute("value"));
+  render(<TextSizeCard />);
+  expect(screen.queryByText(/window/i)).toBeNull();
+  act(() => resize(1200, 720));
+  expect(disabled()).toEqual(["115", "130", "150"]);
+  screen.getByText(/window/i);
+  act(() => resize(1920, 1080));
+  expect(disabled()).toEqual([]);
+  expect(screen.queryByText(/window/i)).toBeNull();
 });
