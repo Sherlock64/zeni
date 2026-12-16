@@ -7,7 +7,9 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 - Works at every window size from 1200x720 up to 1920x1080.
   - Nothing is clipped.
   - The page never scrolls sideways.
-- Works at every text size (90% to 150%), including 150% at the smallest window.
+- Works at every text size the window allows.
+  - A window 1200px wide or less, or 720px high or less, allows 90% and 100%.
+  - A bigger window allows 90% to 150%.
 - Pages sit in `Page`, which centres content and caps its width.
 - Below the `lg` width, wide tables switch to a stacked list (see Transactions).
 
