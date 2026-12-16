@@ -39,7 +39,11 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - It reads the `effective_categories` view.
 - `ollama.rs` (`OllamaClient` port, settings, status, download)
   - The client talks to Ollama on `127.0.0.1` only.
-- `jobs.rs` (the single job slot polled through `job_status`, shared by Ollama jobs and the transfer scan)
+  - `read_image` sends one picture with a JSON schema. It also holds the receipt model list and `set_receipt_model`.
+- `receipts.rs` (`read_receipt_page`: reads one receipt picture as a job and returns lines)
+  - It parses amounts with `money::parse_printed` and checks that the lines add up.
+  - It stores nothing. The UI keeps the lines as a draft.
+- `jobs.rs` (the single job slot polled through `job_status`, shared by Ollama jobs, receipt reads and the transfer scan)
   - `start_when_free` queues one job as `waiting` until the slot frees.
   - A cancel signal stops the in-flight Ollama request at once.
   - Restore awaits the job and drops a waiting job.
@@ -106,6 +110,9 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `components/category-pill.tsx` (the pill that shows a category name, with the Needs review mark)
   - `categorize-actions.tsx` and `categorize-banner.tsx` (Categorize now, Recategorize all, job banner on Transactions)
   - `ollama-card.tsx` (Settings, with `model-builds-section.tsx` and `auto-categorize-switch.tsx`)
+  - `receipt-model-section.tsx` (receipt model picker and recommended list in the Ollama card)
+  - `transaction-details.tsx` (the open row: lines, attachments, AI fill status and the replace confirm) with `hooks/use-receipt-fill.ts` (reads a file page by page, stop, retry upside down)
+  - `lib/receipt-image.ts` and `lib/pdf.ts` (scale a picture, render PDF pages)
   - `hooks/use-job-status.ts` (polls `job_status`)
 - `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
 - `pages/startup-problem.tsx` (backup failed, newer data) with `hooks/use-startup-status.ts`

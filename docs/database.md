@@ -102,6 +102,7 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
 - `app_meta` keys:
   - `ollama_port` (absent means 11434)
   - `ollama_base_model` (absent means none)
+  - `ollama_receipt_model` (the model that reads receipts for AI fill; absent means none)
   - `auto_categorize` (absent means on, `0` off)
   - `build_examples` (examples per category, 1-20). Absent means 5.
   - `build_over_window` (`1` builds use every example past Ollama's window, `0` trims to it). Absent means off.

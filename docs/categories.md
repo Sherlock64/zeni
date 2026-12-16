@@ -55,7 +55,9 @@ Open **Settings** and find the **Ollama** card.
 - **Port**: the port Ollama listens on. The default is 11434. Enter 1 to 65535.
 - **Status**: shows whether Ollama is running and its version. When it is not reachable, the card says so and every other part of Zeni keeps working.
 - **Base model**: the installed model that categorizes. Pick one from the list. If none is installed, the card shows an `ollama pull <model>` command you can copy.
+- **Receipt model**: the installed model that reads receipts for [AI fill](transactions.md#ai-fill). Pick a vision model from the list. It is separate from the base model, and picking one keeps the active build.
 - **Recommended models**: pick one that is not installed and confirm "Download <model> (<size>)?". A progress bar with **Cancel** shows the download, and Cancel stops it at once. The bar comes back if you leave and reopen Settings. A finished download becomes your base model.
+- **Recommended receipt models**: the same download flow for `qwen3.5:4b` (about 3.3 GB, the default pick), `qwen3-vl:4b-instruct` (about 3.3 GB) and `ministral-3:3b` (about 3 GB, the smallest). A finished download becomes your receipt model.
 
 | Model | Download | What to expect on the sample files |
 |---|---|---|
@@ -65,7 +67,7 @@ Open **Settings** and find the **Ollama** card.
 
 Picking a base model switches off the active [model build](#model-builds).
 
-Only one Ollama job runs at a time: a categorize run, a download or a build. Starting another says which one is running.
+Only one Ollama job runs at a time: a categorize run, a download, a build or a receipt read. Starting another says which one is running.
 
 ## Categorize now and Recategorize all
 
