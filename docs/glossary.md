@@ -96,7 +96,8 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 
 ## Screen layout
 
-- **Rail**: the narrow column of icons on the left that opens each page (`components/nav-rail.tsx`).
+- **Rail**: the narrow column of icons at the side of the window that opens each page (`components/nav-rail.tsx`).
 - **Navigation pane**: the panel with page names that opens over the page from the rail.
 - **Primary colour**: the colour of primary buttons, the active nav item, focus rings, the aurora and the in-app logo. The user picks a preset ([text-size.md](text-size.md#primary-colour)).
+- **Sidebar position**: the setting that puts the rail and the navigation pane on the left (default) or right ([text-size.md](text-size.md#sidebar-position)).
 - **Inset page**: the setting, on by default, that shows the page as a rounded pane beside the rail ([text-size.md](text-size.md#inset-page)).

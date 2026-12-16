@@ -24,13 +24,17 @@ In a small window, Ctrl+= stops at 100%. Ctrl+- and Ctrl+0 replace a saved large
 
 ## Navigation
 
-The rail of icons on the left opens each page. Point at a page icon, or move to it with Tab, to see its name. The Zeni logo opens Transactions.
+The rail of icons at the side of the window opens each page. Point at a page icon, or move to it with Tab, to see its name. The Zeni logo opens Transactions.
 
 To see the names beside the icons, press **Expand navigation** or Ctrl+B. The navigation pane opens over the page. It closes when you:
 
 - pick a page
 - press **Collapse navigation**, Ctrl+B or Escape
 - click outside the pane
+
+## Sidebar position
+
+In **Settings > Appearance > Layout > Position**, pick Left (default) or Right. The rail and the navigation pane move to that side.
 
 ## Inset page
 
