@@ -9,7 +9,10 @@ import type { ReleaseNotes } from "@/types/bindings/ReleaseNotes";
 
 vi.mock("@/components/backup-card", () => ({ BackupCard: () => null }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-beforeEach(() => backend.on("app_info", never).set("list_transactions", { rows: [], total: 0 }).set("unreviewed_count", 0));
+beforeEach(() => {
+  localStorage.clear();
+  backend.on("app_info", never).set("list_transactions", { rows: [], total: 0 }).set("unreviewed_count", 0);
+});
 
 window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 window.scrollTo = () => {};
@@ -21,7 +24,31 @@ function renderApp(history = createMemoryHistory({ initialEntries: ["/"] })) {
 
 const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
 
-test("redirects to Transactions and navigates with the sidebar", async () => {
+const PAGES = ["Transactions", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
+
+function rail() {
+  const element = document.querySelector<HTMLElement>('[data-slot="nav-rail"]');
+  expect(element).not.toBeNull();
+  return element!;
+}
+const railNav = () => within(within(rail()).getByRole("navigation", { name: "Main" }));
+const insetPage = () => document.querySelector('[data-inset]:not([data-inset="false"]) main');
+const expandButton = () => screen.getByRole("button", { name: "Expand navigation" });
+const paneGone = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+const insetSwitch = () => screen.findByRole("switch", { name: "Inset page" });
+
+async function renderHome() {
+  renderApp();
+  await screen.findByRole("heading", { level: 1, name: "Transactions" });
+  await settle();
+}
+
+async function openPane() {
+  fireEvent.click(expandButton());
+  return screen.findByRole("dialog");
+}
+
+test("redirects to Transactions and navigates with the rail", async () => {
   renderApp();
   expect(await screen.findByRole("heading", { level: 1, name: "Transactions" })).toBeTruthy();
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
@@ -47,7 +74,7 @@ test("a link to a setting keeps focus on its heading when arriving from another 
   expect(document.activeElement).toBe(heading);
 });
 
-test("the sidebar's Settings link opens Appearance", async () => {
+test("the rail's Settings link opens Appearance", async () => {
   renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
   const nav = within(await screen.findByRole("navigation", { name: "Main" }));
   await waitFor(() => expect(selectedTab()).toBe("Data"));
@@ -56,7 +83,7 @@ test("the sidebar's Settings link opens Appearance", async () => {
   await waitFor(() => expect(selectedTab()).toBe("Appearance"));
 });
 
-test("opens Transfers from the sidebar", async () => {
+test("opens Transfers from the rail", async () => {
   renderApp();
   const nav = within(await screen.findByRole("navigation", { name: "Main" }));
   fireEvent.click(nav.getByRole("link", { name: "Transfers" }));
@@ -64,28 +91,21 @@ test("opens Transfers from the sidebar", async () => {
   expect(nav.getByRole("link", { name: "Transfers" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("lists the pages in order and opens Nicknames", async () => {
-  renderApp();
-  await screen.findByRole("heading", { level: 1, name: "Transactions" });
-  await settle();
-  const nav = within(screen.getByRole("navigation", { name: "Main" }));
-  expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
-    "Transactions",
-    "Review",
-    "Transfers",
-    "Nicknames",
-    "Categories",
-    "Accounts",
-    "Settings",
-  ]);
-  expect(document.querySelector("[data-sidebar=menu-badge]")).toBeNull();
+test("lists every page on the rail, in order, named and reachable by keyboard", async () => {
+  await renderHome();
+  const links = railNav().getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(PAGES);
+  for (const link of links) {
+    expect(link.getAttribute("tabindex")).not.toBe("-1");
+    expect(link.closest("[inert]")).toBeNull();
+  }
 
-  fireEvent.click(nav.getByRole("link", { name: "Nicknames" }));
+  fireEvent.click(railNav().getByRole("link", { name: "Nicknames" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Nicknames" })).toBeTruthy();
-  expect(nav.getByRole("link", { name: "Nicknames" }).getAttribute("aria-current")).toBe("page");
+  expect(railNav().getByRole("link", { name: "Nicknames" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("opens Review and Categories from the sidebar", async () => {
+test("opens Review and Categories from the rail", async () => {
   renderApp();
   await screen.findByRole("heading", { level: 1, name: "Transactions" });
   const nav = within(screen.getByRole("navigation", { name: "Main" }));
@@ -99,24 +119,21 @@ test("opens Review and Categories from the sidebar", async () => {
   expect(nav.getByRole("link", { name: "Categories" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("shows the unreviewed count as a badge on Review", async () => {
+test("shows the unreviewed count on the Review rail icon", async () => {
   backend.set("unreviewed_count", 3);
-  renderApp();
-  const nav = within(await screen.findByRole("navigation", { name: "Main" }));
-  const link = await nav.findByRole("link", { name: "Review, 3 unreviewed" });
-  const badge = link.closest("li")?.querySelector("[data-sidebar=menu-badge]");
-  expect(badge?.textContent).toBe("3");
-  expect(badge?.getAttribute("aria-hidden")).toBe("true");
+  await renderHome();
+  expect(railNav().getByRole("link", { name: "Review, 3 unreviewed" })).toBeTruthy();
+  expect(within(rail()).getByText("3").closest('[aria-hidden="true"]')).not.toBeNull();
 });
 
-test("shows no Review badge when the count fails", async () => {
-  backend.fail("unreviewed_count", { kind: "Locked", message: "Unlock Zeni first." });
-  renderApp();
-  await screen.findByRole("heading", { level: 1, name: "Transactions" });
-  await settle();
-  const nav = within(screen.getByRole("navigation", { name: "Main" }));
-  expect(nav.getByRole("link", { name: "Review" })).toBeTruthy();
-  expect(document.querySelector("[data-sidebar=menu-badge]")).toBeNull();
+test.each([
+  ["there is nothing to review", () => backend.set("unreviewed_count", 0)],
+  ["the count fails", () => backend.fail("unreviewed_count", { kind: "Locked", message: "Unlock Zeni first." })],
+])("shows no number on the Review rail icon when %s", async (_, arrange) => {
+  arrange();
+  await renderHome();
+  expect(railNav().getByRole("link", { name: "Review" })).toBeTruthy();
+  expect(rail().textContent).not.toMatch(/\d/);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -130,35 +147,108 @@ test("lists Accounts between Nicknames and Settings and opens the page", async (
   expect(nav.getByRole("link", { name: "Accounts" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("shows the app icon next to the name in the sidebar header", async () => {
-  renderApp();
-  await screen.findByRole("heading", { level: 1, name: "Transactions" });
-  const header = document.querySelector("[data-sidebar=header]") as HTMLElement;
-  expect(header).not.toBeNull();
+test("starts with the rail and the inset page, whatever the old sidebar cookie says", async () => {
+  document.cookie = "sidebar_state=false; path=/";
+  onTestFinished(() => void (document.cookie = "sidebar_state=; path=/; max-age=0"));
+  await renderHome();
+  expect(rail().closest("[inert]")).toBeNull();
+  expect(document.querySelector('[data-slot="nav-rail"] ~ main')).not.toBeNull();
+  expect(insetPage()).not.toBeNull();
+});
 
-  const icon = header.querySelector("img");
-  expect(icon).not.toBeNull();
+test("focusing a rail icon shows its page name in a tooltip", async () => {
+  await renderHome();
+  for (const name of PAGES) {
+    const link = railNav().getByRole("link", { name });
+    act(() => link.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe(name);
+    act(() => link.blur());
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  }
+});
+
+test("the Zeni logo on the rail opens Transactions", async () => {
+  renderApp(createMemoryHistory({ initialEntries: ["/settings"] }));
+  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  const logo = within(rail()).getByRole("link", { name: "Zeni, go to Transactions" });
+  const icon = logo.querySelector("img");
   expect(icon?.getAttribute("src")).toContain("zeni-icon.svg");
   expect(icon?.getAttribute("alt")).toBe("");
   expect(icon?.getAttribute("aria-hidden")).toBe("true");
-  expect(within(header).queryByRole("img")).toBeNull();
-  expect(within(header).getByText("Zeni")).toBeTruthy();
-  expect(within(header).queryByText("Z")).toBeNull();
+
+  fireEvent.click(logo);
+  expect(await screen.findByRole("heading", { level: 1, name: "Transactions" })).toBeTruthy();
 });
 
-test("collapsing the sidebar takes its links out of the tab order", async () => {
-  renderApp();
-  const toggle = await screen.findByRole("button", { name: "Toggle Sidebar" });
-  const link = screen.getByRole("link", { name: "Settings" });
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(link.closest("[inert]")).toBeNull();
+test("the expand button opens the named pane, and picking a page closes it and focuses the heading", async () => {
+  await renderHome();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const pane = within(await openPane());
+  for (const name of PAGES) {
+    const link = pane.getByRole("link", { name });
+    expect(link.textContent).toBe(name);
+    expect(link.querySelector("svg")).not.toBeNull();
+  }
 
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(link.closest("[inert]")).not.toBeNull();
-  const icon = document.querySelector("[data-sidebar=header] img");
-  expect(icon).not.toBeNull();
-  expect(icon?.closest("[inert]")).not.toBeNull();
+  fireEvent.click(pane.getByRole("link", { name: "Settings" }));
+  const heading = await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+test.each([
+  ["the collapse button", (pane: HTMLElement) => fireEvent.click(within(pane).getByRole("button", { name: "Collapse navigation" }))],
+  ["Escape", (pane: HTMLElement) => fireEvent.keyDown(pane, { key: "Escape" })],
+])("%s closes the pane and returns focus to the expand button", async (_, close) => {
+  await renderHome();
+  close(await openPane());
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(expandButton()));
+});
+
+test("picking the current page closes the pane and keeps focus on the expand button", async () => {
+  await renderHome();
+  const pane = within(await openPane());
+  fireEvent.click(pane.getByRole("link", { name: "Transactions" }));
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(expandButton());
+});
+
+test.each([
+  ["Ctrl+B", { ctrlKey: true }],
+  ["Meta+B", { metaKey: true }],
+])("%s opens and closes the pane", async (_, modifier) => {
+  await renderHome();
+  const press = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "b", ...modifier });
+  press();
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  press();
+  await paneGone();
+});
+
+test("the Inset page switch is on by default, and turning it off removes the inset", async () => {
+  renderApp(createMemoryHistory({ initialEntries: ["/settings"] }));
+  const control = await insetSwitch();
+  expect(control.getAttribute("aria-checked")).toBe("true");
+  expect(insetPage()).not.toBeNull();
+
+  fireEvent.click(control);
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  expect(insetPage()).toBeNull();
+  expect(localStorage.getItem("zeni.insetPage")).toBe("false");
+
+  fireEvent.click(control);
+  expect(control.getAttribute("aria-checked")).toBe("true");
+  expect(insetPage()).not.toBeNull();
+});
+
+test("keeps the inset page off after a restart", async () => {
+  localStorage.setItem("zeni.insetPage", "false");
+  renderApp(createMemoryHistory({ initialEntries: ["/settings"] }));
+  expect((await insetSwitch()).getAttribute("aria-checked")).toBe("false");
+  expect(rail()).toBeTruthy();
+  expect(insetPage()).toBeNull();
 });
 
 test("blocks the app with a full-page screen when the database fails to open", async () => {
@@ -190,20 +280,6 @@ test("keeps the shell usable when app info fails for another reason", async () =
   expect(screen.queryByText("Zeni couldn't open its database")).toBeNull();
 });
 
-test("on a narrow window, picking a page closes the sidebar sheet and focuses the new page", async () => {
-  vi.spyOn(window, "innerWidth", "get").mockReturnValue(500);
-  renderApp();
-  await screen.findByRole("heading", { level: 1, name: "Transactions" });
-
-  fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-  const sheet = await screen.findByRole("dialog");
-  fireEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
-
-  const settingsHeading = await screen.findByRole("heading", { level: 1, name: "Settings" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(settingsHeading));
-});
-
 test("shows a loading screen while the security status loads", async () => {
   backend.on("security_status", never);
   renderApp();
@@ -211,7 +287,7 @@ test("shows a loading screen while the security status loads", async () => {
   expect(screen.queryByRole("navigation")).toBeNull();
 });
 
-test("shows first-run setup without the sidebar when setup is needed", async () => {
+test("shows first-run setup without the rail when setup is needed", async () => {
   backend.set("security_status", { state: "needsSetup", defaultOwner: "sam" });
   renderApp();
   expect(await screen.findByRole("heading", { level: 1, name: "Set up Zeni" })).toBeTruthy();
