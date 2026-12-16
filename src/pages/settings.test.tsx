@@ -44,7 +44,7 @@ test("shows the five tabs in order with Appearance selected, under the new descr
 });
 
 test.each([
-  ["Appearance", ["Text size", "Layout"]],
+  ["Appearance", ["Text size", "Layout", "Primary colour"]],
   ["Data", ["Backups", "CSV layouts", "Transfers", "Nicknames"]],
   ["AI", ["Ollama"]],
   ["Security", ["Security"]],

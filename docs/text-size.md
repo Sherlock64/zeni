@@ -1,6 +1,6 @@
-# Text size and layout
+# Text size, layout and colour
 
-Change how large text is and how the app is laid out. Both choices apply to the whole app. Zeni saves them on this computer.
+Change how large text is, how the app is laid out and its primary colour. Each choice applies to the whole app. Zeni saves them on this computer.
 
 ## Text size
 
@@ -35,3 +35,17 @@ To see the names beside the icons, press **Expand navigation** or Ctrl+B. The na
 ## Inset page
 
 **Settings > Appearance > Layout > Inset page** shows the page as a rounded pane beside the rail. It is on by default. Turn it off to let the page fill the window.
+
+## Primary colour
+
+In **Settings > Appearance > Primary colour**, pick Emerald (default), Teal, Sky, Blue, Violet, Pink or Lime. The change shows at once.
+
+The colour applies to:
+
+- primary buttons
+- the active page icon and name
+- focus rings
+- the glow at the top of each page
+- the Zeni logo in the app
+
+The window and taskbar icon stay emerald.
