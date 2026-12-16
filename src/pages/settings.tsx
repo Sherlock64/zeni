@@ -7,6 +7,7 @@ import { BackupCard } from "@/components/backup-card";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
 import { TransfersCard } from "@/components/transfers-card";
+import { LayoutCard } from "@/components/layout-card";
 import { OllamaCard } from "@/components/ollama-card";
 import { InfoHint } from "@/components/info-hint";
 import { Page } from "@/components/page";
@@ -82,6 +83,7 @@ export function SettingsPage() {
         </TabsList>
         <TabsContent value="appearance" className={panel}>
           <TextSizeCard />
+          <LayoutCard />
         </TabsContent>
         <TabsContent value="data" className={panel}>
           <BackupCard />

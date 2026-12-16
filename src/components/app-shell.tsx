@@ -1,29 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useLocation, useRouterState } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { CategorizeBanner } from "@/components/categorize-banner";
 import { CommandErrorAlert } from "@/components/command-error-alert";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-  useSidebar,
-} from "@/components/ui/sidebar";
+import { NavRail } from "@/components/nav-rail";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PendingReleaseNotes } from "@/components/release-notes-dialog";
 import { UpdateBanner } from "@/components/update-banner";
 import { useAppInfo } from "@/hooks/use-app-info";
+import { useInsetPage } from "@/hooks/use-inset-page";
 import { useSecurityStatus } from "@/hooks/use-security-status";
 import { useStartupStatus } from "@/hooks/use-startup-status";
 import { unreviewedCount } from "@/lib/commands";
@@ -32,7 +19,6 @@ import { SetupPage } from "@/pages/setup";
 import { StartupProblemPage } from "@/pages/startup-problem";
 import { UnlockPage } from "@/pages/unlock";
 import type { GateScreenProps } from "@/types/ui";
-import zeniIcon from "../../src-tauri/icons/zeni-icon.svg?no-inline";
 
 const navItems = [
   { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
@@ -146,65 +132,22 @@ export function AppShell() {
     );
   }
 
-  return (
-    <SidebarProvider>
-      <AppLayout />
-    </SidebarProvider>
-  );
+  return <AppLayout />;
 }
 
 function AppLayout() {
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const { isMobile, open, openMobile, setOpenMobile, state } = useSidebar();
+  const inset = useInsetPage();
   const unreviewed = useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount }).data ?? 0;
 
   return (
-    <>
-      <Sidebar inert={!isMobile && state === "collapsed"}>
-        <SidebarHeader>
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <img src={zeniIcon} alt="" aria-hidden="true" className="size-7" />
-            <span className="text-base font-semibold tracking-tight">Zeni</span>
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <nav aria-label="Main">
-                <SidebarMenu>
-                  {navItems.map(({ to, label, icon: Icon }) => {
-                    const badge = to === "/review" && unreviewed > 0 ? unreviewed : null;
-                    return (
-                      <SidebarMenuItem key={to}>
-                        <SidebarMenuButton asChild isActive={pathname === to} className="data-active:[&_svg]:text-sidebar-primary">
-                          <Link
-                            to={to}
-                            onClick={() => isMobile && setOpenMobile(false)}
-                            aria-label={badge ? `${label}, ${badge} unreviewed` : undefined}
-                          >
-                            <Icon aria-hidden="true" />
-                            <span>{label}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                        {badge && <SidebarMenuBadge aria-hidden="true">{badge}</SidebarMenuBadge>}
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </nav>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-      <SidebarInset className="min-w-0">
-        <header className="flex h-12 items-center border-b px-2">
-          <SidebarTrigger aria-expanded={isMobile ? openMobile : open} />
-        </header>
+    <div data-inset={inset} className="group flex min-h-svh w-full data-[inset=true]:bg-sidebar">
+      <NavRail items={navItems} unreviewed={unreviewed} />
+      <main className="relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:my-2 group-data-[inset=true]:mr-2 group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm">
         <UpdateBanner />
         <CategorizeBanner />
         <Outlet />
         <PendingReleaseNotes />
-      </SidebarInset>
-    </>
+      </main>
+    </div>
   );
 }

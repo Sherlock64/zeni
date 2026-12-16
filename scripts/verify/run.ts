@@ -69,7 +69,8 @@ try {
   await saved.click();
   await (await browser.$("button=Continue")).click();
 
-  await (await browser.$("a=Transactions")).click();
+  const openPage = async (page: string) => (await browser.$(`nav[aria-label=Main] a[aria-label^="${page}"]`)).click();
+  await openPage("Transactions");
   await (await browser.$("button=Import file")).click();
   await (await browser.$("button=Choose file")).click();
   const picker = ["search", "--sync", "--onlyvisible", "--name", "Open File", "windowfocus", "--sync"];
@@ -87,7 +88,7 @@ try {
     const label = `${size.width}x${size.height}`;
     for (const page of PAGES) {
       const started = Date.now();
-      await (await browser.$(`a=${page}`)).click();
+      await openPage(page);
       await (await browser.$("main h1")).waitForExist({ timeout: 30000 });
       await browser.waitUntil(async () => (await browser.execute(() => document.querySelectorAll("[role=progressbar], [data-slot=skeleton]").length)) === 0, { timeout: 30000 });
       report.timings.push({ page, size: label, ms: Date.now() - started });
