@@ -116,6 +116,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `lib/receipt-image.ts` and `lib/pdf.ts` (scale a picture, render PDF pages)
   - `hooks/use-job-status.ts` (polls `job_status`)
 - `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
+- `components/primary-color-card.tsx` (Settings) with `hooks/use-primary-color.ts` (the presets, sets `--primary`, localStorage `zeni.primaryColor`)
 - `components/layout-card.tsx` (Settings, the Inset page switch) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`)
 - `pages/startup-problem.tsx` (backup failed, newer data) with `hooks/use-startup-status.ts`
 - `components/update-banner.tsx` with `hooks/use-update-status.ts`
@@ -128,7 +129,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `src-tauri/deb/postrm`: `.deb` post-remove script. On purge it only prints where the data is.
 - `src-tauri/icons/zeni-icon.svg`: the app icon source.
   - The `-alt-` SVGs are unused backups.
-  - `components/nav-rail.tsx` also imports it with `?no-inline`.
+  - `components/nav-rail.tsx` draws the same two paths inline, in the primary colour. Change both together.
   - Regenerate PNGs with `pnpm tauri icon`.
 - `.github/workflows/`: first-party `actions/*` only.
   - `ci.yml` (workflow `CI`) runs `scripts/check.sh integration` plus `pnpm tauri build`.
