@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TransactionDetails } from "@/components/transaction-details";
+import { renderPdfPageImages } from "@/lib/pdf";
 import { backend, deferred, renderWithClient, settle } from "@/test-setup";
 import type { Attachment } from "@/types/bindings/Attachment";
 import type { Category } from "@/types/bindings/Category";
@@ -296,4 +297,39 @@ test("with no receipt model, AI fill is disabled with a hint pointing to Setting
   expect(requests).toEqual([]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(screen.queryByLabelText("Line 1 name")).toBeNull();
+});
+
+test("Stop pressed while the attachment is still loading makes no read and ends the spinner", async () => {
+  const release = backend.hold("read_attachment");
+  reading(() => full);
+  renderDetails();
+  await fill("AI fill receipt.png");
+  fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+  release();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+  await settle();
+  expect(requests).toEqual([]);
+  expect(screen.queryByText(/Reading/)).toBeNull();
+  expect(screen.queryByLabelText("Line 1 name")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Stop pressed while a PDF page is still rendering makes no read and ends the spinner", async () => {
+  const gate = deferred<void>();
+  vi.mocked(renderPdfPageImages).mockImplementationOnce(async function* () {
+    await gate.promise;
+    yield "p1";
+    yield "p2";
+  });
+  reading(() => pageOne);
+  renderDetails();
+  await fill("AI fill invoice.pdf");
+  fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+  gate.resolve();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+  await settle();
+  expect(requests).toEqual([]);
+  expect(screen.queryByText(/Reading/)).toBeNull();
+  expect(screen.queryByLabelText("Line 1 name")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
