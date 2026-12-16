@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import { setHoverExpand, useHoverExpand } from "@/hooks/use-hover-expand";
 import { setInsetPage, useInsetPage } from "@/hooks/use-inset-page";
 import { setSidebarPosition, useSidebarPosition } from "@/hooks/use-sidebar-position";
 import type { SidebarPosition } from "@/types/ui";
@@ -11,6 +12,7 @@ export function LayoutCard() {
   const id = useId();
   const inset = useInsetPage();
   const position = useSidebarPosition();
+  const hover = useHoverExpand();
 
   return (
     <Card>
@@ -25,6 +27,10 @@ export function LayoutCard() {
         <div className="flex items-center gap-3">
           <Switch id={id} checked={inset} onCheckedChange={setInsetPage} />
           <Label htmlFor={id}>Inset page</Label>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch id={`${id}-hover`} checked={hover} onCheckedChange={setHoverExpand} />
+          <Label htmlFor={`${id}-hover`}>Expand on hover</Label>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <span id={`${id}-position`} className="text-sm font-medium">

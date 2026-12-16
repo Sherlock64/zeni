@@ -32,6 +32,14 @@ To see the names beside the icons, press **Expand navigation** or Ctrl+B. The na
 - press **Collapse navigation**, Ctrl+B or Escape
 - click outside the pane
 
+To open the pane with the pointer, turn on **Settings > Appearance > Layout > Expand on hover**. It is off by default.
+
+- Rest the pointer on the rail for 200 milliseconds to open the pane.
+- With the setting on, the pane also closes when the pointer leaves it.
+- A pane opened by resting the pointer leaves focus where it was.
+  - A key press outside the pane closes it. Ctrl, Shift, Alt or Meta alone do not.
+- If the pane closes with the pointer on the rail, it stays closed until the pointer leaves the rail.
+
 ## Sidebar position
 
 In **Settings > Appearance > Layout > Position**, pick Left (default) or Right. The rail and the navigation pane move to that side.

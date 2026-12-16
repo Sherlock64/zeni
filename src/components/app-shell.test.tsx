@@ -459,3 +459,254 @@ test("opens What's new after unlock when notes are pending, and acknowledges on 
   await waitFor(() => expect((backend.get("release_notes") as ReleaseNotes).pending).toEqual([]));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Transactions" })));
 });
+
+const hoverSwitch = () => screen.findByRole("switch", { name: "Expand on hover" });
+const pane = () => screen.queryByRole("dialog");
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+const hoverRail = () => fireEvent.pointerEnter(rail());
+
+async function renderSettings() {
+  const view = renderWithClient(
+    <RouterProvider router={createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/settings"] }) })} />,
+  );
+  await hoverSwitch();
+  await settle();
+  return view;
+}
+
+async function renderWithHoverOn() {
+  await renderSettings();
+  fireEvent.click(await hoverSwitch());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+}
+
+test("hover expand is off by default and its choice is saved", async () => {
+  const first = await renderSettings();
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("false");
+
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  hoverRail();
+  wait(1000);
+  expect(pane()).toBeNull();
+  vi.useRealTimers();
+
+  fireEvent.click(await hoverSwitch());
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("true");
+
+  first.unmount();
+  await renderSettings();
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("true");
+});
+
+test("opens the rail after a short hover and closes when the pointer leaves", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(100);
+  expect(pane()).toBeNull();
+  wait(200);
+  expect(pane()).not.toBeNull();
+
+  fireEvent.pointerLeave(pane()!);
+  wait(1000);
+  expect(pane()).toBeNull();
+});
+
+test("does not open when the pointer leaves before the delay", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(100);
+  fireEvent.pointerLeave(rail());
+  wait(1000);
+  expect(pane()).toBeNull();
+
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
+
+test("a pane opened by hovering closes after a page is picked", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(300);
+  const open = screen.getByRole("dialog");
+  vi.useRealTimers();
+
+  fireEvent.click(within(open).getByRole("link", { name: "Review" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+  await paneGone();
+});
+
+test("the expand button and Ctrl+B still work with hover expand on", async () => {
+  await renderSettings();
+  fireEvent.click(await hoverSwitch());
+
+  const opened = await openPane();
+  fireEvent.click(within(opened).getByRole("button", { name: "Collapse navigation" }));
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(expandButton()));
+
+  const press = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "b", ctrlKey: true });
+  press();
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  press();
+  await paneGone();
+});
+
+test("a pane opened by hovering leaves focus in the page field being typed in", async () => {
+  localStorage.setItem("zeni.hoverExpand", "true");
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
+  const field = await screen.findByLabelText("Flag nicknames as stale after (days)");
+  await settle();
+  act(() => field.focus());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+  wait(100);
+  expect(document.activeElement).toBe(field);
+
+  fireEvent.pointerLeave(pane()!);
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(field);
+});
+
+const onRail = { clientX: 20, clientY: 300 };
+const offRail = { clientX: 200, clientY: 300 };
+
+function placeRail() {
+  rail().getBoundingClientRect = () => new DOMRect(0, 0, 57, 800);
+}
+
+function hoverOpen() {
+  placeRail();
+  fireEvent.pointerEnter(rail(), onRail);
+  fireEvent.pointerMove(rail(), onRail);
+  wait(300);
+  const open = screen.getByRole("dialog");
+  fireEvent.pointerLeave(rail(), onRail);
+  fireEvent.pointerEnter(open, onRail);
+  fireEvent.pointerMove(open, onRail);
+  return open;
+}
+
+const keyboardClose = [
+  ["Escape", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+  ["Ctrl+B", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "b", ctrlKey: true })],
+] as const;
+
+test("after a page is picked with the pointer resting over the rail, the pane stays closed", async () => {
+  await renderWithHoverOn();
+  const open = hoverOpen();
+  vi.useRealTimers();
+  fireEvent.click(within(open).getByRole("link", { name: "Review" }), { ...onRail, detail: 1 });
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+  await paneGone();
+
+  vi.useFakeTimers();
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).toBeNull();
+});
+
+test.each(keyboardClose)("%s with the pointer resting over the rail keeps the pane closed until the pointer comes back", async (_, close) => {
+  await renderWithHoverOn();
+  hoverOpen();
+  close();
+  wait(230);
+  expect(pane()).toBeNull();
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).toBeNull();
+
+  fireEvent.pointerLeave(rail(), offRail);
+  fireEvent.pointerMove(document.body, offRail);
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
+
+test.each(keyboardClose)("%s with the pointer away from the rail leaves the next hover working", async (_, close) => {
+  await renderWithHoverOn();
+  const open = hoverOpen();
+  fireEvent.pointerMove(open, offRail);
+  close();
+  wait(230);
+  expect(pane()).toBeNull();
+
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
+
+test("closing a pane opened by hovering with nothing focused keeps focus off the expand button", async () => {
+  await renderWithHoverOn();
+  act(() => (document.activeElement as HTMLElement).blur());
+  expect(document.activeElement).toBe(document.body);
+
+  hoverRail();
+  wait(300);
+  fireEvent.pointerLeave(screen.getByRole("dialog"));
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(document.body);
+});
+
+async function focusStaleDaysField() {
+  localStorage.setItem("zeni.hoverExpand", "true");
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
+  const field = await screen.findByLabelText("Flag nicknames as stale after (days)");
+  await settle();
+  act(() => field.focus());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  return field;
+}
+
+test.each(["1", "Tab"])("pressing %s in a page field closes a pane opened by hovering and keeps focus in the field", async (key) => {
+  const field = await focusStaleDaysField();
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+
+  expect(fireEvent.keyDown(field, { key })).toBe(true);
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(field);
+});
+
+test("key presses leave a pane opened by the expand button open with hover expand on", async () => {
+  const field = await focusStaleDaysField();
+  vi.useRealTimers();
+  const open = await openPane();
+
+  fireEvent.keyDown(within(open).getByRole("button", { name: "Collapse navigation" }), { key: "Tab" });
+  fireEvent.keyDown(field, { key: "1" });
+  await settle();
+  expect(pane()).not.toBeNull();
+});
+
+test("bare modifier keys leave a pane opened by hovering open, and Ctrl+B pressed in a page field closes it", async () => {
+  const field = await focusStaleDaysField();
+  hoverRail();
+  wait(300);
+
+  for (const key of ["Shift", "Alt", "Meta", "Control"]) {
+    fireEvent.keyDown(field, { key, [`${key === "Control" ? "ctrl" : key.toLowerCase()}Key`]: true });
+    expect(pane()).not.toBeNull();
+  }
+  fireEvent.keyDown(field, { key: "b", ctrlKey: true });
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+});

@@ -33,6 +33,7 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 - A rail of icons sits beside every page, on the left (default) or right. The user picks in Settings > Appearance. Settings is at the bottom.
   - Each icon has a name for screen readers. Each page icon also has a tooltip.
 - The navigation pane opens over the page from the rail's side and never pushes it.
+  - Expand on hover (off by default) also opens it when the pointer rests on the rail. Opened this way, it does not take focus.
 - Rail tooltips open towards the page.
 - Inset page (on by default) shows the page as a rounded, bordered pane on the rail colour. Off, a border separates the rail from the page.
 
