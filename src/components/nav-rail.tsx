@@ -35,9 +35,12 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "b" || !(event.ctrlKey || event.metaKey)) return;
-      event.preventDefault();
-      setOpen((open) => !open);
+      if (event.key === "b" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        setOpen((open) => !open);
+      } else if (openedByHover.current && !(event.target as Element).closest('[data-slot="sheet-content"]')) {
+        setOpen(false);
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -136,11 +139,11 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
         onPointerLeave={onPaneLeave}
         onOpenAutoFocus={(event) => {
           if (openedByHover.current) event.preventDefault();
-          openedByHover.current = false;
         }}
         className="gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground data-[side=left]:w-64 data-[side=right]:w-64"
         onCloseAutoFocus={(event) => {
-          if (document.querySelector("main")?.contains(document.activeElement)) event.preventDefault();
+          if (openedByHover.current || document.querySelector("main")?.contains(document.activeElement)) event.preventDefault();
+          openedByHover.current = false;
         }}
       >
         <SheetTitle className="sr-only">Navigation</SheetTitle>
