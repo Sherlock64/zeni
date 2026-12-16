@@ -553,3 +553,26 @@ test("the expand button and Ctrl+B still work with hover expand on", async () =>
   press();
   await paneGone();
 });
+
+test("a pane opened by hovering leaves focus in the page field being typed in", async () => {
+  localStorage.setItem("zeni.hoverExpand", "true");
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=data"] }));
+  const field = await screen.findByLabelText("Flag nicknames as stale after (days)");
+  await settle();
+  act(() => field.focus());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+  wait(100);
+  expect(document.activeElement).toBe(field);
+
+  fireEvent.pointerLeave(pane()!);
+  wait(1000);
+  vi.useRealTimers();
+  await paneGone();
+  await settle();
+  expect(document.activeElement).toBe(field);
+});
