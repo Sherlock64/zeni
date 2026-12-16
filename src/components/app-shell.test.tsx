@@ -167,13 +167,13 @@ test("focusing a rail icon shows its page name in a tooltip", async () => {
   }
 });
 
-test("the Zeni logo on the rail opens Transactions", async () => {
+test("the Zeni logo is drawn in the primary colour and opens Transactions", async () => {
   renderApp(createMemoryHistory({ initialEntries: ["/settings"] }));
   await screen.findByRole("heading", { level: 1, name: "Settings" });
   const logo = within(rail()).getByRole("link", { name: "Zeni, go to Transactions" });
-  const icon = logo.querySelector("img");
-  expect(icon?.getAttribute("src")).toContain("zeni-icon.svg");
-  expect(icon?.getAttribute("alt")).toBe("");
+  const icon = logo.querySelector("svg");
+  expect(icon?.querySelector("path.stroke-primary.fill-background")).toBeTruthy();
+  expect(icon?.querySelector("path.fill-primary")).toBeTruthy();
   expect(icon?.getAttribute("aria-hidden")).toBe("true");
 
   fireEvent.click(logo);

@@ -376,3 +376,5 @@ export type NavRailProps = {
   items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
   unreviewed: number;
 };
+
+export type ColorPreset = { name: string; value: string };
