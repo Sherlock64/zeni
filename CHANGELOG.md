@@ -1,5 +1,10 @@
 # Changelog
 
+## 12.0.0
+
+- The sidebar is now a narrow rail of icons. **Expand navigation** or Ctrl+B opens the page names in a pane over the page, and the Zeni logo opens Transactions.
+- Added the **Inset page** switch in Settings, under Appearance. It is on by default and shows each page as a rounded pane.
+
 ## 11.1.0
 
 - Added AI fill: next to a receipt attachment, **AI fill** reads the receipt and puts its items, tax, tip and discounts in the split editor as a draft. Nothing is stored until you save.
