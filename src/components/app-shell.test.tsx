@@ -576,3 +576,71 @@ test("a pane opened by hovering leaves focus in the page field being typed in", 
   await settle();
   expect(document.activeElement).toBe(field);
 });
+
+const onRail = { clientX: 20, clientY: 300 };
+const offRail = { clientX: 200, clientY: 300 };
+
+function placeRail() {
+  rail().getBoundingClientRect = () => new DOMRect(0, 0, 57, 800);
+}
+
+function hoverOpen() {
+  placeRail();
+  fireEvent.pointerEnter(rail(), onRail);
+  fireEvent.pointerMove(rail(), onRail);
+  wait(300);
+  const open = screen.getByRole("dialog");
+  fireEvent.pointerLeave(rail(), onRail);
+  fireEvent.pointerEnter(open, onRail);
+  fireEvent.pointerMove(open, onRail);
+  return open;
+}
+
+const keyboardClose = [
+  ["Escape", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+  ["Ctrl+B", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "b", ctrlKey: true })],
+] as const;
+
+test("after a page is picked with the pointer resting over the rail, the pane stays closed", async () => {
+  await renderWithHoverOn();
+  const open = hoverOpen();
+  vi.useRealTimers();
+  fireEvent.click(within(open).getByRole("link", { name: "Review" }), { ...onRail, detail: 1 });
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+  await paneGone();
+
+  vi.useFakeTimers();
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).toBeNull();
+});
+
+test.each(keyboardClose)("%s with the pointer resting over the rail keeps the pane closed until the pointer comes back", async (_, close) => {
+  await renderWithHoverOn();
+  hoverOpen();
+  close();
+  wait(230);
+  expect(pane()).toBeNull();
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).toBeNull();
+
+  fireEvent.pointerLeave(rail(), offRail);
+  fireEvent.pointerMove(document.body, offRail);
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
+
+test.each(keyboardClose)("%s with the pointer away from the rail leaves the next hover working", async (_, close) => {
+  await renderWithHoverOn();
+  const open = hoverOpen();
+  fireEvent.pointerMove(open, offRail);
+  close();
+  wait(230);
+  expect(pane()).toBeNull();
+
+  fireEvent.pointerEnter(rail(), onRail);
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
