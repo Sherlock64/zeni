@@ -33,7 +33,7 @@ export function NavRail({ items, unreviewed }: NavRailProps) {
     <Sheet open={open} onOpenChange={setOpen}>
       <div
         data-slot="nav-rail"
-        className="sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:border-r"
+        className="sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:w-[calc(3.5rem+1px)] group-data-[inset=false]:border-r"
       >
         <Link to="/transactions" aria-label="Zeni, go to Transactions" className="flex size-10 shrink-0 items-center justify-center rounded-lg">
           {logo}
