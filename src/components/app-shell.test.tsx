@@ -459,3 +459,97 @@ test("opens What's new after unlock when notes are pending, and acknowledges on 
   await waitFor(() => expect((backend.get("release_notes") as ReleaseNotes).pending).toEqual([]));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Transactions" })));
 });
+
+const hoverSwitch = () => screen.findByRole("switch", { name: "Expand on hover" });
+const pane = () => screen.queryByRole("dialog");
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+const hoverRail = () => fireEvent.pointerEnter(rail());
+
+async function renderSettings() {
+  const view = renderWithClient(
+    <RouterProvider router={createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/settings"] }) })} />,
+  );
+  await hoverSwitch();
+  await settle();
+  return view;
+}
+
+async function renderWithHoverOn() {
+  await renderSettings();
+  fireEvent.click(await hoverSwitch());
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+}
+
+test("hover expand is off by default and its choice is saved", async () => {
+  const first = await renderSettings();
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("false");
+
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  hoverRail();
+  wait(1000);
+  expect(pane()).toBeNull();
+  vi.useRealTimers();
+
+  fireEvent.click(await hoverSwitch());
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("true");
+
+  first.unmount();
+  await renderSettings();
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("true");
+});
+
+test("opens the rail after a short hover and closes when the pointer leaves", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(100);
+  expect(pane()).toBeNull();
+  wait(200);
+  expect(pane()).not.toBeNull();
+
+  fireEvent.pointerLeave(pane()!);
+  wait(1000);
+  expect(pane()).toBeNull();
+});
+
+test("does not open when the pointer leaves before the delay", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(100);
+  fireEvent.pointerLeave(rail());
+  wait(1000);
+  expect(pane()).toBeNull();
+
+  hoverRail();
+  wait(300);
+  expect(pane()).not.toBeNull();
+});
+
+test("a pane opened by hovering closes after a page is picked", async () => {
+  await renderWithHoverOn();
+  hoverRail();
+  wait(300);
+  const open = screen.getByRole("dialog");
+  vi.useRealTimers();
+
+  fireEvent.click(within(open).getByRole("link", { name: "Review" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+  await paneGone();
+});
+
+test("the expand button and Ctrl+B still work with hover expand on", async () => {
+  await renderSettings();
+  fireEvent.click(await hoverSwitch());
+
+  const opened = await openPane();
+  fireEvent.click(within(opened).getByRole("button", { name: "Collapse navigation" }));
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(expandButton()));
+
+  const press = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "b", ctrlKey: true });
+  press();
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  press();
+  await paneGone();
+});
