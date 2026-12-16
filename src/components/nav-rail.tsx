@@ -6,10 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NavRailProps } from "@/types/ui";
-import zeniIcon from "../../src-tauri/icons/zeni-icon.svg?no-inline";
 
 const activeLink = "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary";
-const logo = <img src={zeniIcon} alt="" aria-hidden="true" className="size-7" />;
+const logo = (
+  <svg viewBox="0 0 128 128" aria-hidden="true" className="size-7">
+    <path
+      d="M34 12 L94 12 L124 64 L94 116 L34 116 L4 64 Z"
+      className="fill-background stroke-primary"
+      strokeWidth="6"
+      strokeLinejoin="round"
+    />
+    <path d="M42 40 H86 V48 L54 84 H86 V92 H42 V84 L74 48 H42 Z" className="fill-primary" />
+  </svg>
+);
 
 export function NavRail({ items, unreviewed }: NavRailProps) {
   const [open, setOpen] = useState(false);
