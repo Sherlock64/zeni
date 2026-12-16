@@ -31,6 +31,16 @@ pub const CHAT_TIMEOUT: &str =
 pub const CUT_OFF: &str = "Ollama cut the answer off at its context limit.";
 const CHAT_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 120 });
 
+const RECEIPT_RECOMMENDED: [(&str, u64, &str); 3] = [
+    (
+        "qwen3.5:4b",
+        3324173934,
+        "Default pick: reads rotated and long receipts.",
+    ),
+    ("qwen3-vl:4b-instruct", 3337225651, "Alternative reader."),
+    ("ministral-3:3b", 2953840808, "Smallest download."),
+];
+
 const RECOMMENDED: [(&str, u64, &str); 3] = [
     (
         "phi4-mini",
@@ -69,7 +79,7 @@ async fn load_settings(pool: &SqlitePool) -> Result<OllamaSettings, AppError> {
             .filter(|count| (1..=MAX_EXAMPLES).contains(count))
             .unwrap_or(DEFAULT_EXAMPLES),
         allow_over_window: meta(pool, OVER_WINDOW_KEY).await?.as_deref() == Some("1"),
-        receipt_model: None,
+        receipt_model: meta(pool, RECEIPT_MODEL_KEY).await?,
     })
 }
 
@@ -133,11 +143,18 @@ pub async fn set_receipt_model(
 }
 
 async fn set_receipt_model_with<C: OllamaClient>(
-    _state: &AppState,
-    _request: SetReceiptModelRequest,
-    _connect: impl FnOnce(u16) -> C,
+    state: &AppState,
+    request: SetReceiptModelRequest,
+    connect: impl FnOnce(u16) -> C,
 ) -> Result<OllamaSettings, AppError> {
-    todo!()
+    let pool = security::pool(state)?;
+    let installed = client(&pool, connect).await?.installed().await?;
+    let model = installed
+        .into_iter()
+        .find(|model| same_model(&model.name, request.name.trim()))
+        .ok_or_else(|| AppError::NotFound("That model isn't installed.".into()))?;
+    set_meta(&pool, RECEIPT_MODEL_KEY, &model.name).await?;
+    load_settings(&pool).await
 }
 
 pub async fn set_auto_categorize(
@@ -188,21 +205,25 @@ async fn status_with<C: OllamaClient>(
         Ok(version) => (Some(version), ollama.installed().await?),
         Err(_) => (None, Vec::new()),
     };
-    let recommended = RECOMMENDED
-        .iter()
-        .map(|(name, size_bytes, note)| RecommendedModel {
-            name: (*name).into(),
-            size_bytes: *size_bytes,
-            note: (*note).into(),
-            installed: installed.iter().any(|model| same_model(&model.name, name)),
-        })
-        .collect();
+    let list = |models: &[(&str, u64, &str)]| {
+        models
+            .iter()
+            .map(|(name, size_bytes, note)| RecommendedModel {
+                name: (*name).into(),
+                size_bytes: *size_bytes,
+                note: (*note).into(),
+                installed: installed.iter().any(|model| same_model(&model.name, name)),
+            })
+            .collect()
+    };
+    let recommended = list(&RECOMMENDED);
+    let receipt_recommended = list(&RECEIPT_RECOMMENDED);
     Ok(OllamaStatus {
         reachable: version.is_some(),
         version,
         installed,
         recommended,
-        receipt_recommended: Vec::new(),
+        receipt_recommended,
     })
 }
 
@@ -218,7 +239,10 @@ async fn start_download_with<C: OllamaClient>(
     request: StartModelDownloadRequest,
     connect: impl FnOnce(u16) -> C,
 ) -> Result<JobStatus, AppError> {
-    if !RECOMMENDED.iter().any(|(name, ..)| *name == request.name) {
+    let for_receipts = RECEIPT_RECOMMENDED
+        .iter()
+        .any(|(name, ..)| *name == request.name);
+    if !for_receipts && !RECOMMENDED.iter().any(|(name, ..)| *name == request.name) {
         return Err(AppError::Validation("Pick a recommended model.".into()));
     }
     let pool = security::pool(state)?;
@@ -230,6 +254,7 @@ async fn start_download_with<C: OllamaClient>(
         label.clone(),
         |ctx| async move {
             let result = match ollama.pull(&request.name, &ctx).await {
+                Ok(true) if for_receipts => set_meta(&pool, RECEIPT_MODEL_KEY, &request.name).await,
                 Ok(true) => save_base_model(&pool, &request.name).await,
                 Ok(false) => Ok(()),
                 Err(error) => Err(error),
@@ -494,13 +519,44 @@ impl OllamaClient for Ollama {
 
     async fn read_image(
         &self,
-        _model: &str,
-        _system: &str,
-        _user: &str,
-        _image: &str,
-        _schema: Value,
+        model: &str,
+        system: &str,
+        user: &str,
+        image: &str,
+        schema: Value,
     ) -> Result<String, AppError> {
-        todo!()
+        let body = json!({
+            "model": model,
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": user, "images": [image] },
+            ],
+            "stream": false,
+            "think": false,
+            "format": schema,
+            "options": { "temperature": 0 },
+        });
+        let response = self
+            .client(Some(CHAT_WAIT))?
+            .post(self.url("/api/chat"))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| {
+                if error.is_timeout() {
+                    AppError::Ollama(CHAT_TIMEOUT.into())
+                } else {
+                    self.error(error)
+                }
+            })?;
+        let reply = self.json(self.check(response).await?).await?;
+        if reply["done_reason"] == "length" {
+            return Err(AppError::Ollama(CUT_OFF.into()));
+        }
+        reply["message"]["content"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| AppError::Ollama("Ollama said: no message in its reply.".into()))
     }
 
     async fn create(&self, body: &Value, ctx: &JobCtx) -> Result<(), AppError> {

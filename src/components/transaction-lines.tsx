@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CategorySelect } from "@/components/category-select";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Button } from "@/components/ui/button";
@@ -8,17 +8,15 @@ import { TextField } from "@/components/text-field";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listTransactionLines, saveTransactionLines } from "@/lib/commands";
-import { formatCents } from "@/lib/money";
+import { formatCents, plainCents } from "@/lib/money";
 import { invalidate, LEDGER_KEY } from "@/lib/query-keys";
 import { categoriesQuery } from "@/lib/queries";
 import { lineAmountCents, lineAmountError } from "@/lib/validation";
 import type { LineDraft, TransactionLinesProps } from "@/types/ui";
 
-const plain = (cents: number) => `${cents < 0 ? "-" : ""}${Math.trunc(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
-
 const nameError = (name: string) => (!name.trim() ? "Enter a name." : [...name.trim()].length > 100 ? "Use at most 100 characters." : undefined);
 
-export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
+export function TransactionLines({ row, startSplit, fills, onLineCount }: TransactionLinesProps) {
   const queryClient = useQueryClient();
     const nextKey = useRef(0);
   const [draft, setDraft] = useState<LineDraft[] | null>(() => (startSplit ? [{ key: nextKey.current++, name: "", amount: "", categoryId: row.categoryId }] : null));
@@ -38,6 +36,18 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
     },
   });
 
+  const [applied, setApplied] = useState(0);
+  const fresh = (fills ?? []).filter((fill) => fill.seq > applied);
+  if (fresh.length) {
+    setApplied(fresh[fresh.length - 1].seq);
+    const base = (stored.data ?? []).map((l, i) => ({ key: -1 - i, name: l.name, amount: plainCents(l.amountCents), categoryId: l.categoryId }));
+    const added = fresh.map((fill) => ({ replace: fill.replace, lines: fill.lines.map((l) => ({ ...l, key: nextKey.current++ })) }));
+    setDraft(added.reduce((all, fill) => [...(fill.replace ? [] : all), ...fill.lines], draft ?? base));
+    setSubmitted(false);
+  }
+  const lineCount = draft?.length ?? stored.data?.length ?? 0;
+  useEffect(() => onLineCount?.(lineCount), [lineCount, onLineCount]);
+
   if (stored.isPending || (stored.data?.length && categories.isPending)) return <Skeleton aria-hidden="true" className="h-24 w-full" />;
   if (stored.isError) {
     return (
@@ -52,7 +62,7 @@ export function TransactionLines({ row, startSplit }: TransactionLinesProps) {
 
   const blank = (): LineDraft => ({ key: nextKey.current++, name: "", amount: "", categoryId: row.categoryId });
   const lines: LineDraft[] | null =
-    draft ?? (stored.data.length ? stored.data.map((l, i) => ({ key: -1 - i, name: l.name, amount: plain(l.amountCents), categoryId: l.categoryId })) : null);
+    draft ?? (stored.data.length ? stored.data.map((l, i) => ({ key: -1 - i, name: l.name, amount: plainCents(l.amountCents), categoryId: l.categoryId })) : null);
 
   if (!lines) {
     return (

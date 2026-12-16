@@ -17,6 +17,8 @@ import type { RestoreSource } from "@/types/bindings/RestoreSource";
 import type { ReviewGroup } from "@/types/bindings/ReviewGroup";
 import type { RuleInput } from "@/types/bindings/RuleInput";
 import type { Attachment } from "@/types/bindings/Attachment";
+import type { InstalledModel } from "@/types/bindings/InstalledModel";
+import type { RecommendedModel } from "@/types/bindings/RecommendedModel";
 import type { Transaction } from "@/types/bindings/Transaction";
 import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { TransactionSort } from "@/types/bindings/TransactionSort";
@@ -338,9 +340,23 @@ export type TransferActionsProps = {
   onAction: (verb: TransferVerb) => void;
 };
 
-export type TransactionLinesProps = { row: Transaction; startSplit?: boolean };
+export type ReceiptModelPickerProps = { installed: InstalledModel[] };
 
-export type TransactionAttachmentsProps = { row: Transaction };
+export type RecommendedListProps = {
+  models: RecommendedModel[];
+  canDownload: boolean;
+  busy: boolean;
+  describedBy?: string;
+  onAsk: (model: RecommendedModel, button: HTMLButtonElement) => void;
+};
+
+export type LineFill = { seq: number; replace: boolean; lines: Omit<LineDraft, "key">[] };
+
+export type TransactionLinesProps = { row: Transaction; startSplit?: boolean; fills?: LineFill[]; onLineCount?: (count: number) => void };
+
+export type AttachmentFill = { reading: string | null; hint: boolean; onFill: (attachment: Attachment) => void };
+
+export type TransactionAttachmentsProps = { row: Transaction; fill?: AttachmentFill };
 
 export type TransactionDetailsProps = { row: Transaction; startSplit?: boolean };
 

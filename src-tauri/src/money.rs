@@ -94,8 +94,20 @@ pub fn parse_amount(text: &str, style: AmountStyle) -> Result<Cents, AmountError
     }
 }
 
-pub fn parse_printed(_text: &str) -> Result<Cents, AmountError> {
-    todo!()
+pub fn parse_printed(text: &str) -> Result<Cents, AmountError> {
+    let marks = ['.', ','];
+    let Some(last) = text.rfind(marks) else {
+        return parse_amount(text, AmountStyle::Csv);
+    };
+    let (head, tail) = (&text[..last], &text[last + 1..]);
+    let head: String = head.chars().filter(|c| !marks.contains(c)).collect();
+    let decimal = matches!(tail.len(), 1 | 2);
+    let normalized = if decimal {
+        format!("{head}.{tail}")
+    } else {
+        format!("{head}{tail}")
+    };
+    parse_amount(&normalized, AmountStyle::Csv)
 }
 
 #[cfg(test)]

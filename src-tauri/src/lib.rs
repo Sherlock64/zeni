@@ -139,6 +139,8 @@ pub fn run() {
             commands::ollama_settings,
             commands::set_ollama_port,
             commands::set_base_model,
+            commands::set_receipt_model,
+            commands::read_receipt_page,
             commands::set_auto_categorize,
             commands::set_examples_per_category,
             commands::set_allow_over_window,

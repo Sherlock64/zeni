@@ -10,8 +10,7 @@ import { ImportControls } from "@/components/import-controls";
 import { Page } from "@/components/page";
 import { RenameDialog } from "@/components/rename-dialog";
 import { TransactionFilters } from "@/components/transaction-filters";
-import { TransactionAttachments } from "@/components/transaction-attachments";
-import { TransactionLines } from "@/components/transaction-lines";
+import { TransactionDetails } from "@/components/transaction-details";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -302,8 +301,7 @@ export function TransactionsPage() {
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={7} className="whitespace-normal">
                         <div className="flex flex-col gap-4">
-                          <TransactionLines key={String(open.split)} row={row} startSplit={open.split} />
-                          <TransactionAttachments row={row} />
+                          <TransactionDetails row={row} startSplit={open.split} />
                         </div>
                       </TableCell>
                     </TableRow>
