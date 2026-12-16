@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,11 @@ const logo = (
   </svg>
 );
 
-export function NavRail({ items, unreviewed }: NavRailProps) {
+export function NavRail({ items, unreviewed, side }: NavRailProps) {
   const [open, setOpen] = useState(false);
+  const right = side === "right";
+  const OpenIcon = right ? PanelRightOpenIcon : PanelLeftOpenIcon;
+  const CloseIcon = right ? PanelRightCloseIcon : PanelLeftCloseIcon;
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -42,14 +45,14 @@ export function NavRail({ items, unreviewed }: NavRailProps) {
     <Sheet open={open} onOpenChange={setOpen}>
       <div
         data-slot="nav-rail"
-        className="sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:w-[calc(3.5rem+1px)] group-data-[inset=false]:border-r"
+        className={`sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:w-[calc(3.5rem+1px)] ${right ? "group-data-[inset=false]:border-l" : "group-data-[inset=false]:border-r"}`}
       >
         <Link to="/transactions" aria-label="Zeni, go to Transactions" className="flex size-10 shrink-0 items-center justify-center rounded-lg">
           {logo}
         </Link>
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label="Expand navigation">
-            <PanelLeftOpenIcon aria-hidden="true" className="size-5" />
+            <OpenIcon aria-hidden="true" className="size-5" />
           </Button>
         </SheetTrigger>
         <TooltipProvider>
@@ -71,7 +74,7 @@ export function NavRail({ items, unreviewed }: NavRailProps) {
                     </Link>
                   </Button>
                 </TooltipTrigger>
-                <PopoverTooltipContent side="right" sideOffset={4}>
+                <PopoverTooltipContent side={right ? "left" : "right"} sideOffset={4}>
                   {label}
                 </PopoverTooltipContent>
               </Tooltip>
@@ -80,10 +83,10 @@ export function NavRail({ items, unreviewed }: NavRailProps) {
         </TooltipProvider>
       </div>
       <SheetContent
-        side="left"
+        side={side}
         showCloseButton={false}
         aria-describedby={undefined}
-        className="gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground data-[side=left]:w-64"
+        className="gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground data-[side=left]:w-64 data-[side=right]:w-64"
         onCloseAutoFocus={(event) => {
           if (document.querySelector("main")?.contains(document.activeElement)) event.preventDefault();
         }}
@@ -95,7 +98,7 @@ export function NavRail({ items, unreviewed }: NavRailProps) {
         </div>
         <SheetClose asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label="Collapse navigation">
-            <PanelLeftCloseIcon aria-hidden="true" className="size-5" />
+            <CloseIcon aria-hidden="true" className="size-5" />
           </Button>
         </SheetClose>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-2">

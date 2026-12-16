@@ -375,6 +375,9 @@ export type CategoryPillProps = { name: string; needsReview?: boolean; className
 export type NavRailProps = {
   items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
   unreviewed: number;
+  side: SidebarPosition;
 };
+
+export type SidebarPosition = "left" | "right";
 
 export type ColorPreset = { name: string; value: string };
