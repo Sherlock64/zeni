@@ -2,6 +2,8 @@ import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
 import type { TransferSide } from "@/types/bindings/TransferSide";
 import type { AccountNeeded } from "@/types/bindings/AccountNeeded";
 import type { ComponentProps, ReactNode } from "react";
+import type { LinkProps } from "@tanstack/react-router";
+import type { LucideIcon } from "lucide-react";
 import type { Account } from "@/types/bindings/Account";
 import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { Category } from "@/types/bindings/Category";
@@ -369,3 +371,8 @@ export type AttachmentViewerDialogProps = { attachment: Attachment | null; onClo
 export type LineDraft = { key: number; name: string; amount: string; categoryId: number | null };
 
 export type CategoryPillProps = { name: string; needsReview?: boolean; className?: string };
+
+export type NavRailProps = {
+  items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
+  unreviewed: number;
+};

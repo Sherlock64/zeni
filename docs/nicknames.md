@@ -43,7 +43,7 @@ Rules of a nickname that is turned off are ignored. A rule that matches nothing 
 
 ## The Nicknames page
 
-Open **Nicknames** in the sidebar. For each nickname the table shows its rules, how many transactions each rule won, the newest transaction it matched ("Never matched" if none), and the controls below.
+Open **Nicknames** in the rail. For each nickname the table shows its rules, how many transactions each rule won, the newest transaction it matched ("Never matched" if none), and the controls below.
 
 - **On/off switch**: turn a nickname off to show bank text again without deleting it.
 - **Don't flag as stale**: see [Stale nicknames](#stale-nicknames).

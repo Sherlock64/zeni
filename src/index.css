@@ -92,9 +92,7 @@
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
-  @media (min-width: 768px) {
-    .peer[data-state="expanded"] ~ main {
-      background-position: calc(50% + var(--sidebar-width) / 2) top;
-    }
+  [data-slot="nav-rail"] ~ main {
+    background-position: calc(50% + 1.75rem) top;
   }
 }

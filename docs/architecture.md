@@ -85,6 +85,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 ### React UI (`src/`)
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
+  - Unlocked, it shows `components/nav-rail.tsx` (the rail, the navigation pane and Ctrl+B) beside the page.
 - `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters)
   - `pages/transactions.tsx` shows it in a right sidebar at `xl` (Hide/Show filters) or in a Filters dialog below `xl`
 - `components/import-controls.tsx` holds import, import history and revert on the Transactions page. It opens:
@@ -115,6 +116,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `lib/receipt-image.ts` and `lib/pdf.ts` (scale a picture, render PDF pages)
   - `hooks/use-job-status.ts` (polls `job_status`)
 - `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
+- `components/layout-card.tsx` (Settings, the Inset page switch) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`)
 - `pages/startup-problem.tsx` (backup failed, newer data) with `hooks/use-startup-status.ts`
 - `components/update-banner.tsx` with `hooks/use-update-status.ts`
 - `components/about-card.tsx` (Settings > System: version, update check) and `release-notes-dialog.tsx`
@@ -126,7 +128,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `src-tauri/deb/postrm`: `.deb` post-remove script. On purge it only prints where the data is.
 - `src-tauri/icons/zeni-icon.svg`: the app icon source.
   - The `-alt-` SVGs are unused backups.
-  - The sidebar header in `components/app-shell.tsx` also imports it with `?no-inline`.
+  - `components/nav-rail.tsx` also imports it with `?no-inline`.
   - Regenerate PNGs with `pnpm tauri icon`.
 - `.github/workflows/`: first-party `actions/*` only.
   - `ci.yml` (workflow `CI`) runs `scripts/check.sh integration` plus `pnpm tauri build`.

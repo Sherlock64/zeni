@@ -4,7 +4,7 @@ Zeni groups transactions by category, such as "Groceries" or "Paycheck". You can
 
 ## Categories and kinds
 
-Open **Categories** in the sidebar. A new database starts with 22 categories, plus four built-in ones: **Account transfer**, **Sales tax**, **Tip** and **Discount**. Each has a name, a description and a kind.
+Open **Categories** in the rail. A new database starts with 22 categories, plus four built-in ones: **Account transfer**, **Sales tax**, **Tip** and **Discount**. Each has a name, a description and a kind.
 
 - **Name**: 1 to 40 characters, unique ignoring case.
 - **Description**: 0 to 200 characters. A good description helps the model choose.
@@ -97,7 +97,7 @@ If it cannot start, the import still commits and the import summary adds a line 
 
 ## Review
 
-Open **Review** in the sidebar. A badge shows how many model answers you have not reviewed. Rows are grouped by category in category order, and each group collapses.
+Open **Review** in the rail. A badge shows how many model answers you have not reviewed. Rows are grouped by category in category order, and each group collapses.
 
 Each group shows 25 rows. Click **Show 25 more** to see the next 25.
 
