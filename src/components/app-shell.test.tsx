@@ -36,6 +36,9 @@ const insetPage = () => document.querySelector('[data-inset]:not([data-inset="fa
 const expandButton = () => screen.getByRole("button", { name: "Expand navigation" });
 const paneGone = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const insetSwitch = () => screen.findByRole("switch", { name: "Inset page" });
+const positionChoice = async (name: "Left" | "Right") =>
+  within(await screen.findByRole("radiogroup", { name: "Position" })).getByRole("radio", { name });
+const railFollowsPage = () => Boolean(document.querySelector("main")!.compareDocumentPosition(rail()) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 async function renderHome() {
   renderApp();
@@ -249,6 +252,36 @@ test("keeps the inset page off after a restart", async () => {
   expect((await insetSwitch()).getAttribute("aria-checked")).toBe("false");
   expect(rail()).toBeTruthy();
   expect(insetPage()).toBeNull();
+});
+
+test("saves the sidebar position and restores it on restart", async () => {
+  const settings = () => createMemoryHistory({ initialEntries: ["/settings"] });
+  const first = renderWithClient(<RouterProvider router={createRouter({ routeTree, history: settings() })} />);
+  expect((await positionChoice("Left")).getAttribute("aria-checked")).toBe("true");
+  expect(railFollowsPage()).toBe(false);
+
+  fireEvent.click(await positionChoice("Right"));
+  expect((await positionChoice("Right")).getAttribute("aria-checked")).toBe("true");
+  expect(railFollowsPage()).toBe(true);
+  expect(localStorage.getItem("zeni.sidebarPosition")).toBe("right");
+
+  first.unmount();
+  renderApp(settings());
+  expect((await positionChoice("Right")).getAttribute("aria-checked")).toBe("true");
+  expect(railFollowsPage()).toBe(true);
+});
+
+test("puts the sidebar after the page when the position is right", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "right");
+  await renderHome();
+  expect(railFollowsPage()).toBe(true);
+  expect(within(rail()).getByRole("button", { name: "Expand navigation" })).toBeTruthy();
+
+  act(() => railNav().getByRole("link", { name: "Review" }).focus());
+  await screen.findByRole("tooltip");
+  expect(document.querySelector('[data-slot="tooltip-content"]')?.getAttribute("data-side")).toBe("left");
+
+  expect((await openPane()).getAttribute("data-side")).toBe("right");
 });
 
 test("blocks the app with a full-page screen when the database fails to open", async () => {

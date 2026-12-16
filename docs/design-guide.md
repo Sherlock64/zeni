@@ -30,9 +30,10 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 - Tooltips use popover colours (`bg-popover text-popover-foreground` and a border, via `PopoverTooltipContent`), never the inverted default.
 
 ## Navigation
-- A rail of icons sits on the left of every page. Settings is at the bottom.
+- A rail of icons sits beside every page, on the left (default) or right. The user picks in Settings > Appearance. Settings is at the bottom.
   - Each icon has a name for screen readers. Each page icon also has a tooltip.
-- The navigation pane opens over the page and never pushes it.
+- The navigation pane opens over the page from the rail's side and never pushes it.
+- Rail tooltips open towards the page.
 - Inset page (on by default) shows the page as a rounded, bordered pane on the rail colour. Off, a border separates the rail from the page.
 
 ## Money and numbers

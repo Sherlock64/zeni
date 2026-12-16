@@ -12,6 +12,7 @@ import { UpdateBanner } from "@/components/update-banner";
 import { useAppInfo } from "@/hooks/use-app-info";
 import { useInsetPage } from "@/hooks/use-inset-page";
 import { useSecurityStatus } from "@/hooks/use-security-status";
+import { useSidebarPosition } from "@/hooks/use-sidebar-position";
 import { useStartupStatus } from "@/hooks/use-startup-status";
 import { unreviewedCount } from "@/lib/commands";
 import { UNREVIEWED_COUNT_KEY } from "@/lib/query-keys";
@@ -137,17 +138,21 @@ export function AppShell() {
 
 function AppLayout() {
   const inset = useInsetPage();
+  const side = useSidebarPosition();
   const unreviewed = useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount }).data ?? 0;
 
   return (
     <div data-inset={inset} className="group flex min-h-svh w-full data-[inset=true]:bg-sidebar">
-      <NavRail items={navItems} unreviewed={unreviewed} />
-      <main className="relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:my-2 group-data-[inset=true]:mr-2 group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm">
+      {side === "left" && <NavRail items={navItems} unreviewed={unreviewed} side={side} />}
+      <main
+        className={`relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:my-2 group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm ${side === "left" ? "group-data-[inset=true]:mr-2" : "group-data-[inset=true]:ml-2"}`}
+      >
         <UpdateBanner />
         <CategorizeBanner />
         <Outlet />
         <PendingReleaseNotes />
       </main>
+      {side === "right" && <NavRail items={navItems} unreviewed={unreviewed} side={side} />}
     </div>
   );
 }
