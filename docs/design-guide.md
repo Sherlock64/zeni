@@ -32,6 +32,10 @@ How Zeni should look and behave on screen. The verifier and reviewer check a cha
 ## Navigation
 - A rail of icons sits beside every page, on the left (default) or right. The user picks in Settings > Appearance. Settings is at the bottom.
   - Each icon has a name for screen readers. Each page icon also has a tooltip.
+- The command palette button (`>_`) sits below Settings in the rail, with the tooltip "Command palette (Ctrl K)".
+  - The navigation pane has the same button, labelled "Command palette".
+- The command palette is a dialog with a filter field and one list. An empty result says "No matches".
+  - A palette action runs the handler of its on-page button, so busy, error and confirm states match.
 - The navigation pane opens over the page from the rail's side and never pushes it.
   - Expand on hover (off by default) also opens it when the pointer rests on the rail. Opened this way, it does not take focus.
 - Rail tooltips open towards the page.
