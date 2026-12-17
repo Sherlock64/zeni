@@ -14,15 +14,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useJobStatus } from "@/hooks/use-job-status";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import { startCategorize } from "@/lib/commands";
 import { runningJobLabel } from "@/lib/job-label";
 import { ollamaSettingsQuery, ollamaStatusQuery } from "@/lib/queries";
 import { JOB_STATUS_KEY } from "@/lib/query-keys";
 import type { CommandError } from "@/types/command";
+import type { CategorizeActionsProps } from "@/types/ui";
 
 const settingsLink = "underline underline-offset-4 hover:text-foreground";
 
-export function CategorizeActions() {
+export function CategorizeActions({ ledgerLoaded = true }: CategorizeActionsProps) {
   const queryClient = useQueryClient();
   const status = useQuery(ollamaStatusQuery);
   const settings = useQuery(ollamaSettingsQuery);
@@ -81,6 +83,10 @@ export function CategorizeActions() {
     setConfirmOpen(false);
     start.mutate({ scope: "notUserSet" });
   }
+
+  const ready = ledgerLoaded && !status.isPending && !settings.isPending && !job.isPending;
+  usePaletteAction("categorize", categorizeNow, ready);
+  usePaletteAction("recategorize", askRecategorize, ready);
 
   if (status.isPending && !statusError) return null;
 

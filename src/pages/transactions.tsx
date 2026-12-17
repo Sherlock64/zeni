@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import { useTransactions } from "@/hooks/use-transactions";
 import { formatDate } from "@/lib/dates";
 import { LEDGER_KEY } from "@/lib/query-keys";
@@ -58,6 +59,9 @@ export function TransactionsPage() {
   useEffect(() => setOpen(null), [query]);
 
   const queryClient = useQueryClient();
+  const noCategorize = noData || Boolean(transactions.error);
+  usePaletteAction("categorize", () => {}, noCategorize);
+  usePaletteAction("recategorize", () => {}, noCategorize);
 
   function toggle(row: Transaction, split = false) {
     if (row.lineCount === 0) queryClient.setQueryData([...LEDGER_KEY, "list_transaction_lines", row.id], (old: unknown) => old ?? []);
@@ -371,7 +375,7 @@ export function TransactionsPage() {
           </>
         )}
         <ImportControls />
-        {!noData && <CategorizeActions />}
+        {!noData && <CategorizeActions ledgerLoaded={Boolean(data)} />}
       </div>
       <p role="status" className="sr-only">
         {status}

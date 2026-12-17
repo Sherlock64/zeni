@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import { addCategory, updateCategory } from "@/lib/commands";
 import { focusFirstInvalid } from "@/lib/focus";
 import { invalidate } from "@/lib/query-keys";
@@ -63,6 +64,11 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
   useEffect(() => {
     if (field) focusFirstInvalid(form.current);
   }, [save.error, field]);
+
+  usePaletteAction("addCategory", () => {
+    if (editing) onDone();
+    form.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+  });
 
   function change() {
     save.reset();

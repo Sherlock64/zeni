@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import {
   backupSettings,
   backUpNow,
@@ -136,6 +137,13 @@ export function BackupCard() {
     opener.current = event.currentTarget;
     pick.mutate();
   }
+
+  function backUpNowClicked() {
+    if (backUp.isPending) return;
+    clearStatus();
+    backUp.mutate();
+  }
+  usePaletteAction("backup", backUpNowClicked);
 
   function saveKeep(event: FormEvent) {
     event.preventDefault();
@@ -260,11 +268,7 @@ export function BackupCard() {
             )}
             <Button
               className="ml-auto"
-              onClick={() => {
-                if (backUp.isPending) return;
-                clearStatus();
-                backUp.mutate();
-              }}
+              onClick={backUpNowClicked}
               aria-disabled={backUp.isPending}
             >
               {backUp.isPending ? "Backing up…" : "Back up now"}
