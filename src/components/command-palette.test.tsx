@@ -107,30 +107,67 @@ const openPane = {
 };
 
 describe.each(Object.entries(openPane))("with the pane opened by %s", (how, open) => {
+  beforeEach(() => {
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const styles = computed(element, pseudo);
+      if (!element.matches('[data-slot="sheet-content"]')) return styles;
+      return new Proxy(styles, {
+        get(target, name) {
+          if (name === "animationName") return element.getAttribute("data-state") === "closed" ? "exit" : "enter";
+          const value = Reflect.get(target, name);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   async function renderWithPane() {
     localStorage.setItem("zeni.hoverExpand", String(how === "hover-expand"));
     await renderApp();
+    const expand = rail().getByRole("button", { name: "Expand navigation" });
+    const before = how === "hover-expand" ? rail().getByRole("link", { name: /^Transactions/ }) : expand;
+    act(() => before.focus());
     await open();
-    return within(await screen.findByRole("dialog", { name: "Navigation" }));
+    return { inPane: within(await screen.findByRole("dialog", { name: "Navigation" })), before };
   }
 
   async function paletteReplacesPane() {
     await screen.findByRole("dialog", { name: "Command palette" });
+    await settle();
+    const ended = Object.assign(new Event("animationend", { bubbles: true }), { animationName: "exit" });
+    if (pane()) act(() => void pane()!.dispatchEvent(ended));
     await waitFor(() => expect(pane()).toBeNull());
     await settle();
     await waitFor(() => expect(document.activeElement).toBe(search()));
   }
 
-  test("its >_ button closes the pane and opens the palette", async () => {
-    const inPane = await renderWithPane();
-    fireEvent.click(inPane.getByRole("button", { name: /^Command palette/ }));
+  async function escapeReturnsFocus(to: HTMLElement) {
+    key("Escape");
+    await paletteGone();
+    await settle();
+    expect(document.activeElement).toBe(to);
+  }
+
+  test("its >_ button closes the pane and opens the palette, and Escape returns focus", async () => {
+    const { inPane, before } = await renderWithPane();
+    const button = inPane.getByRole("button", { name: /^Command palette/ });
+    act(() => button.focus());
+    fireEvent.click(button);
     await paletteReplacesPane();
+    await escapeReturnsFocus(before);
   });
 
-  test("Ctrl K closes the pane and opens the palette", async () => {
-    await renderWithPane();
+  test("Ctrl K closes the pane and opens the palette, and Escape returns focus", async () => {
+    const { before } = await renderWithPane();
     press();
     await paletteReplacesPane();
+    await escapeReturnsFocus(before);
   });
 });
 
