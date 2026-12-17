@@ -59,15 +59,13 @@ const categorizeScopes = () => {
 const rail = () => within(document.querySelector<HTMLElement>('[data-slot="nav-rail"]')!);
 const railButton = () => rail().queryByRole("button", { name: /^Command palette/ });
 
-test.each([
+describe.each([
   ["Ctrl K", { ctrlKey: true }],
   ["Meta K", { metaKey: true }],
-])("%s opens the palette from any page, and Escape closes it and returns focus", async (_, modifier) => {
-  const { history } = await renderApp();
-  for (const page of PAGES) {
-    act(() => history.push(`/${page.toLowerCase()}`));
+])("%s", (_, modifier) => {
+  test.each(PAGES)("opens the palette on %s, and Escape closes it and returns focus", async (page) => {
+    await renderApp(`/${page.toLowerCase()}`);
     await heading(page);
-    await settle();
     const link = rail().getByRole("link", { name: new RegExp(`^${page}`) });
     act(() => link.focus());
 
@@ -77,7 +75,7 @@ test.each([
     fireEvent.keyDown(search(), { key: "Escape" });
     await paletteGone();
     await waitFor(() => expect(document.activeElement).toBe(link));
-  }
+  });
 });
 
 test("Ctrl K is ignored while another dialog or alert dialog is open", async () => {
