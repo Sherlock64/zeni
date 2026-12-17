@@ -376,6 +376,7 @@ export type NavRailProps = {
   items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
   unreviewed: number;
   side: SidebarPosition;
+  paletteOpen: boolean;
   onOpenPalette?: () => void;
 };
 

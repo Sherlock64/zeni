@@ -34,7 +34,7 @@ export function CommandPalette({ pages, open, onOpenChange }: CommandPaletteProp
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "k" || !(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) onOpenChange(true);
+      if (!document.querySelector('[role="dialog"]:not([data-nav-pane]), [role="alertdialog"]')) onOpenChange(true);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -57,7 +57,8 @@ export function CommandPalette({ pages, open, onOpenChange }: CommandPaletteProp
         onOpenAutoFocus={() => (opener.current = document.activeElement as HTMLElement | null)}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          opener.current?.focus();
+          const expand = document.querySelector<HTMLElement>('[data-slot="nav-rail"] [aria-haspopup="dialog"]');
+          (opener.current === document.body ? expand : opener.current)?.focus();
           void runChosen();
         }}
       >

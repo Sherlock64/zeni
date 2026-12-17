@@ -21,7 +21,7 @@ const logo = (
   </svg>
 );
 
-export function NavRail({ items, unreviewed, side, onOpenPalette }: NavRailProps) {
+export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }: NavRailProps) {
   const [open, setOpen] = useState(false);
   const hover = useHoverExpand();
   const rail = useRef<HTMLDivElement>(null);
@@ -32,6 +32,7 @@ export function NavRail({ items, unreviewed, side, onOpenPalette }: NavRailProps
   const right = side === "right";
   const OpenIcon = right ? PanelRightOpenIcon : PanelLeftOpenIcon;
   const CloseIcon = right ? PanelRightCloseIcon : PanelLeftCloseIcon;
+  if (open && paletteOpen) setOpen(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -143,6 +144,7 @@ export function NavRail({ items, unreviewed, side, onOpenPalette }: NavRailProps
         </TooltipProvider>
       </div>
       <SheetContent
+        data-nav-pane
         side={side}
         showCloseButton={false}
         aria-describedby={undefined}
@@ -183,6 +185,12 @@ export function NavRail({ items, unreviewed, side, onOpenPalette }: NavRailProps
             </Button>
           ))}
         </nav>
+        {onOpenPalette && (
+          <Button variant="ghost" className="h-10 shrink-0 justify-start gap-3 px-2.5" onClick={onOpenPalette}>
+            <TerminalIcon aria-hidden="true" className="size-5" />
+            Command palette
+          </Button>
+        )}
       </SheetContent>
     </Sheet>
   );

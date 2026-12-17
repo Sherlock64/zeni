@@ -149,6 +149,7 @@ function AppLayout() {
       items={navItems}
       unreviewed={unreviewed}
       side={side}
+      paletteOpen={paletteOpen}
       onOpenPalette={paletteEnabled ? () => setPaletteOpen(true) : undefined}
     />
   );
