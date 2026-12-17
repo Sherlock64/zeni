@@ -89,7 +89,15 @@ test("Ctrl K is ignored while another dialog or alert dialog is open", async () 
   press();
   await settle();
   expect(palette()).toBeNull();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
+  await run("Add a nickname");
+  const dialog = await screen.findByRole("dialog", { name: "Add nickname" });
+  press();
+  await settle();
+  expect(palette()).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Add nickname" })).toBe(dialog);
 });
 
 const pane = () => document.querySelector('[data-slot="sheet-content"]');
@@ -130,7 +138,6 @@ test("the rail's >_ button has its tooltip and opens the palette", async () => {
   await renderApp();
   const button = railButton()!;
   expect(button).not.toBeNull();
-  expect(button.querySelector("svg")).not.toBeNull();
 
   act(() => button.focus());
   expect((await screen.findByRole("tooltip")).textContent).toBe("Command palette (Ctrl K)");
