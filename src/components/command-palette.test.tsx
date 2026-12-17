@@ -90,13 +90,40 @@ test("Ctrl K is ignored while another dialog or alert dialog is open", async () 
   await settle();
   expect(palette()).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  fireEvent.click(rail().getByRole("button", { name: "Expand navigation" }));
-  await screen.findByRole("dialog", { name: "Navigation" });
-  press();
-  await settle();
-  expect(palette()).toBeNull();
+});
+
+const pane = () => document.querySelector('[data-slot="sheet-content"]');
+const openPane = {
+  "the expand button": async () => fireEvent.click(rail().getByRole("button", { name: "Expand navigation" })),
+  "hover-expand": async () => fireEvent.pointerEnter(document.querySelector('[data-slot="nav-rail"]')!),
+};
+
+describe.each(Object.entries(openPane))("with the pane opened by %s", (how, open) => {
+  async function renderWithPane() {
+    localStorage.setItem("zeni.hoverExpand", String(how === "hover-expand"));
+    await renderApp();
+    await open();
+    return within(await screen.findByRole("dialog", { name: "Navigation" }));
+  }
+
+  async function paletteReplacesPane() {
+    await screen.findByRole("dialog", { name: "Command palette" });
+    await waitFor(() => expect(pane()).toBeNull());
+    await settle();
+    await waitFor(() => expect(document.activeElement).toBe(search()));
+  }
+
+  test("its >_ button closes the pane and opens the palette", async () => {
+    const inPane = await renderWithPane();
+    fireEvent.click(inPane.getByRole("button", { name: /^Command palette/ }));
+    await paletteReplacesPane();
+  });
+
+  test("Ctrl K closes the pane and opens the palette", async () => {
+    await renderWithPane();
+    press();
+    await paletteReplacesPane();
+  });
 });
 
 test("the rail's >_ button has its tooltip and opens the palette", async () => {
@@ -280,6 +307,10 @@ test("the Command palette switch is on by default; off removes the button and Ct
   press();
   await settle();
   expect(palette()).toBeNull();
+
+  fireEvent.click(rail().getByRole("button", { name: "Expand navigation" }));
+  const navigation = await screen.findByRole("dialog", { name: "Navigation" });
+  expect(within(navigation).queryByRole("button", { name: /^Command palette/ })).toBeNull();
 
   first.unmount();
   await renderApp("/settings");
