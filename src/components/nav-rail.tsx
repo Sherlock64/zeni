@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ const logo = (
   </svg>
 );
 
-export function NavRail({ items, unreviewed, side }: NavRailProps) {
+export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }: NavRailProps) {
   const [open, setOpen] = useState(false);
   const hover = useHoverExpand();
   const rail = useRef<HTMLDivElement>(null);
@@ -32,6 +32,7 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
   const right = side === "right";
   const OpenIcon = right ? PanelRightOpenIcon : PanelLeftOpenIcon;
   const CloseIcon = right ? PanelRightCloseIcon : PanelLeftCloseIcon;
+  if (open && paletteOpen) setOpen(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -128,9 +129,22 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
               </Tooltip>
             ))}
           </nav>
+          {onOpenPalette && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" className="size-10 shrink-0" aria-label="Command palette" onClick={onOpenPalette}>
+                  <TerminalIcon aria-hidden="true" className="size-5" />
+                </Button>
+              </TooltipTrigger>
+              <PopoverTooltipContent side={right ? "left" : "right"} sideOffset={4}>
+                Command palette (Ctrl K)
+              </PopoverTooltipContent>
+            </Tooltip>
+          )}
         </TooltipProvider>
       </div>
       <SheetContent
+        data-nav-pane
         side={side}
         showCloseButton={false}
         aria-describedby={undefined}
@@ -171,6 +185,12 @@ export function NavRail({ items, unreviewed, side }: NavRailProps) {
             </Button>
           ))}
         </nav>
+        {onOpenPalette && (
+          <Button variant="ghost" className="h-10 shrink-0 justify-start gap-3 px-2.5" onClick={onOpenPalette}>
+            <TerminalIcon aria-hidden="true" className="size-5" />
+            Command palette
+          </Button>
+        )}
       </SheetContent>
     </Sheet>
   );

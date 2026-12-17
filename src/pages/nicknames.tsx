@@ -25,6 +25,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import { updateRequest, useNicknamesPage, useRefreshNicknames } from "@/hooks/use-nicknames-page";
 import { saveNicknameRule, updateNicknameRule } from "@/lib/commands";
 import { formatDate } from "@/lib/dates";
@@ -113,6 +114,15 @@ export function NicknamesPage() {
     setFormKey((key) => key + 1);
     setFormOpen(true);
   }
+
+  usePaletteAction(
+    "addNickname",
+    () => {
+      const from = addButton.current ?? document.querySelector<HTMLElement>("main h1");
+      if (from) openForm({ kind: "add" }, from);
+    },
+    !nicknames.isPending,
+  );
 
   function startDelete(next: NicknameDeleteTarget, from: HTMLElement) {
     opener.current = from;

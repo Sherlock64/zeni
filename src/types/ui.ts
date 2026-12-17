@@ -376,7 +376,23 @@ export type NavRailProps = {
   items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
   unreviewed: number;
   side: SidebarPosition;
+  paletteOpen: boolean;
+  onOpenPalette?: () => void;
 };
+
+export type PaletteAction = "import" | "categorize" | "recategorize" | "backup" | "addCategory" | "addNickname";
+
+export type PaletteEntry = { label: string; to: LinkProps["to"]; search?: SettingsSearch; action?: PaletteAction };
+
+export type CommandPaletteProps = {
+  pages: NavRailProps["items"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export type PaletteListProps = { entries: PaletteEntry[]; onChoose: (entry: PaletteEntry) => void };
+
+export type CategorizeActionsProps = { ledgerLoaded?: boolean };
 
 export type SidebarPosition = "left" | "right";
 

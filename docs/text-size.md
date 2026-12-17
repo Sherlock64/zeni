@@ -1,6 +1,6 @@
 # Text size, layout and colour
 
-Change how large text is, how the app is laid out and its primary colour. Each choice applies to the whole app. Zeni saves them on this computer.
+Change how large text is, how the app is laid out and its primary colour. Each choice applies to the whole app. Zeni saves them on this computer. This page also covers navigation and the command palette.
 
 ## Text size
 
@@ -39,6 +39,30 @@ To open the pane with the pointer, turn on **Settings > Appearance > Layout > Ex
 - A pane opened by resting the pointer leaves focus where it was.
   - A key press outside the pane closes it. Ctrl, Shift, Alt or Meta alone do not.
 - If the pane closes with the pointer on the rail, it stays closed until the pointer leaves the rail.
+
+## Command palette
+
+The command palette is a list of pages and actions that you search by typing. Open it in one of these ways:
+
+- press Ctrl K
+- press the `>_` button below **Settings** in the rail
+- press **Command palette** in the navigation pane
+
+Type to filter the list. Move with the up and down arrow keys, and press Enter or click to run an entry. Escape closes the palette.
+
+The list holds:
+
+- each page
+- each Settings tab, for example **Settings: Data**
+- **Import a file**, **Categorize now** and **Recategorize all**
+- **Back up now**
+- **Add a category** and **Add a nickname**
+
+An action opens its page, then does what the button there does. For example, **Recategorize all** asks you to confirm first. With no transactions, the two categorize actions only open **Transactions**.
+
+Ctrl K does nothing while a dialog is open. The navigation pane is the exception.
+
+To turn the palette off, use **Settings > Appearance > Layout > Command palette**. It is on by default. Off, both buttons are hidden and Ctrl K does nothing.
 
 ## Sidebar position
 

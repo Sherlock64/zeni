@@ -86,6 +86,8 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
   - Unlocked, it shows `components/nav-rail.tsx` (the rail, the navigation pane, Ctrl+B and opening on hover) beside the page, on the side from `hooks/use-sidebar-position.ts`.
+  - It also mounts `components/command-palette.tsx` (Ctrl K, the list of pages, Settings tabs and actions) while `hooks/use-command-palette.ts` is on (localStorage `zeni.commandPalette`).
+  - A palette action opens its page, then `hooks/use-palette-action.ts` hands it to the component that owns the button.
 - `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters)
   - `pages/transactions.tsx` shows it in a right sidebar at `xl` (Hide/Show filters) or in a Filters dialog below `xl`
 - `components/import-controls.tsx` holds import, import history and revert on the Transactions page. It opens:
@@ -117,7 +119,7 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `hooks/use-job-status.ts` (polls `job_status`)
 - `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
 - `components/primary-color-card.tsx` (Settings) with `hooks/use-primary-color.ts` (the presets, sets `--primary`, localStorage `zeni.primaryColor`)
-- `components/layout-card.tsx` (Settings, the Inset page and Expand on hover switches and the Position choice) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`), `hooks/use-hover-expand.ts` (localStorage `zeni.hoverExpand`) and `hooks/use-sidebar-position.ts` (localStorage `zeni.sidebarPosition`)
+- `components/layout-card.tsx` (Settings, the Inset page, Expand on hover and Command palette switches and the Position choice) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`), `hooks/use-hover-expand.ts` (localStorage `zeni.hoverExpand`) and `hooks/use-sidebar-position.ts` (localStorage `zeni.sidebarPosition`)
 - `pages/startup-problem.tsx` (backup failed, newer data) with `hooks/use-startup-status.ts`
 - `components/update-banner.tsx` with `hooks/use-update-status.ts`
 - `components/about-card.tsx` (Settings > System: version, update check) and `release-notes-dialog.tsx`

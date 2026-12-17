@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePaletteAction } from "@/hooks/use-palette-action";
 import { cancelImport, chooseImportAccount, importFile, listImports, revertImport } from "@/lib/commands";
 import { formatCents } from "@/lib/money";
 import { accountsQuery } from "@/lib/queries";
@@ -106,6 +107,13 @@ export function ImportControls() {
     importButton.current?.focus();
   }
 
+  function openImport() {
+    if (mutation.isPending) return;
+    mutation.reset();
+    setChoosing(true);
+  }
+  usePaletteAction("import", openImport);
+
   const reverted = (importId: number) => setSummary((current) => (current?.importId === importId ? null : current));
 
   return (
@@ -113,11 +121,7 @@ export function ImportControls() {
       <ImportHistory onReverted={reverted} />
       <Button
         ref={importButton}
-        onClick={() => {
-          if (mutation.isPending) return;
-          mutation.reset();
-          setChoosing(true);
-        }}
+        onClick={openImport}
         aria-disabled={mutation.isPending}
       >
         <UploadIcon aria-hidden="true" />

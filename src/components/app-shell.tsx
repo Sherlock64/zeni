@@ -1,15 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CategorizeBanner } from "@/components/categorize-banner";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { CommandPalette } from "@/components/command-palette";
 import { NavRail } from "@/components/nav-rail";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PendingReleaseNotes } from "@/components/release-notes-dialog";
 import { UpdateBanner } from "@/components/update-banner";
 import { useAppInfo } from "@/hooks/use-app-info";
+import { useCommandPalette } from "@/hooks/use-command-palette";
 import { useInsetPage } from "@/hooks/use-inset-page";
 import { useSecurityStatus } from "@/hooks/use-security-status";
 import { useSidebarPosition } from "@/hooks/use-sidebar-position";
@@ -140,10 +142,21 @@ function AppLayout() {
   const inset = useInsetPage();
   const side = useSidebarPosition();
   const unreviewed = useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount }).data ?? 0;
+  const paletteEnabled = useCommandPalette();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const rail = (
+    <NavRail
+      items={navItems}
+      unreviewed={unreviewed}
+      side={side}
+      paletteOpen={paletteOpen}
+      onOpenPalette={paletteEnabled ? () => setPaletteOpen(true) : undefined}
+    />
+  );
 
   return (
     <div data-inset={inset} className="group flex min-h-svh w-full data-[inset=true]:bg-sidebar">
-      {side === "left" && <NavRail items={navItems} unreviewed={unreviewed} side={side} />}
+      {side === "left" && rail}
       <main
         className={`relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:my-2 group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm ${side === "left" ? "group-data-[inset=true]:mr-2" : "group-data-[inset=true]:ml-2"}`}
       >
@@ -152,7 +165,8 @@ function AppLayout() {
         <Outlet />
         <PendingReleaseNotes />
       </main>
-      {side === "right" && <NavRail items={navItems} unreviewed={unreviewed} side={side} />}
+      {side === "right" && rail}
+      {paletteEnabled && <CommandPalette pages={navItems} open={paletteOpen} onOpenChange={setPaletteOpen} />}
     </div>
   );
 }
