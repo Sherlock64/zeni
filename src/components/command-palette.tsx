@@ -25,10 +25,19 @@ export function CommandPalette({ pages, open, onOpenChange }: CommandPaletteProp
   const navigate = useNavigate();
   const router = useRouter();
   const opener = useRef<HTMLElement | null>(null);
+  const outsideDialogs = useRef<HTMLElement | null>(null);
   const chosen = useRef<PaletteEntry | null>(null);
   const entries = [...pages.map(({ to, label }) => ({ to, label })), ...settingsEntries, ...actionEntries];
 
   useEffect(() => router.subscribe("onBeforeNavigate", () => requestPaletteAction(null)), [router]);
+
+  useEffect(() => {
+    function onFocusIn({ target }: FocusEvent) {
+      if (target instanceof HTMLElement && !target.closest('[role="dialog"], [role="alertdialog"]')) outsideDialogs.current = target;
+    }
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -54,11 +63,14 @@ export function CommandPalette({ pages, open, onOpenChange }: CommandPaletteProp
         showCloseButton={false}
         aria-describedby={undefined}
         className="gap-2 p-2"
-        onOpenAutoFocus={() => (opener.current = document.activeElement as HTMLElement | null)}
+        onOpenAutoFocus={() => {
+          const active = document.activeElement as HTMLElement | null;
+          opener.current = active?.closest("[data-nav-pane]") ? outsideDialogs.current : active;
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const expand = document.querySelector<HTMLElement>('[data-slot="nav-rail"] [aria-haspopup="dialog"]');
-          (opener.current === document.body ? expand : opener.current)?.focus();
+          (!opener.current || opener.current === document.body ? expand : opener.current)?.focus();
           void runChosen();
         }}
       >
