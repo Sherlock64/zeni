@@ -376,6 +376,8 @@ export type PagePath = "/transactions" | "/review" | "/transfers" | "/nicknames"
 
 export type NavItem = { to: PagePath; label: string; icon: LucideIcon };
 
+export type LogoLinkProps = { onClick?: () => void; children?: ReactNode };
+
 export type NavRailProps = {
   items: readonly NavItem[];
   unreviewed: number;

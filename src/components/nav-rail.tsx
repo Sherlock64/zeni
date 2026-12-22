@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
-import { LogoLink, ZeniLogo } from "@/components/zeni-logo";
+import { LogoLink } from "@/components/zeni-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -149,10 +149,9 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
         }}
       >
         <SheetTitle className="sr-only">Navigation</SheetTitle>
-        <div className="flex h-10 shrink-0 items-center gap-2 px-1.5">
-          <ZeniLogo />
+        <LogoLink onClick={() => setOpen(false)}>
           <span className="text-base font-semibold tracking-tight">Zeni</span>
-        </div>
+        </LogoLink>
         <SheetClose asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label="Collapse navigation">
             <CloseIcon aria-hidden="true" className="size-5" />

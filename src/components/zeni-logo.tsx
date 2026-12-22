@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useLogoTarget } from "@/hooks/use-logo-target";
 import { NAV_ITEMS } from "@/lib/nav-items";
+import type { LogoLinkProps } from "@/types/ui";
 
-export function ZeniLogo() {
+function ZeniLogo() {
   return (
     <svg viewBox="0 0 128 128" aria-hidden="true" className="size-7">
       <path
@@ -16,13 +17,19 @@ export function ZeniLogo() {
   );
 }
 
-export function LogoLink() {
+export function LogoLink({ onClick, children }: LogoLinkProps) {
   const target = useLogoTarget();
   const page = NAV_ITEMS.find((item) => item.to === target)?.label;
 
   return (
-    <Link to={target} aria-label={`Zeni, go to ${page}`} className="flex size-10 shrink-0 items-center justify-center rounded-lg">
+    <Link
+      to={target}
+      aria-label={`Zeni, go to ${page}`}
+      onClick={onClick}
+      className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-1.5"
+    >
       <ZeniLogo />
+      {children}
     </Link>
   );
 }

@@ -121,7 +121,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `components/primary-color-card.tsx` (Settings) with `hooks/use-primary-color.ts` (the presets, sets `--primary`, localStorage `zeni.primaryColor`)
 - `components/layout-card.tsx` (Settings, the Inset page, Expand on hover and Command palette switches and the Position choice) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`), `hooks/use-hover-expand.ts` (localStorage `zeni.hoverExpand`) and `hooks/use-sidebar-position.ts` (localStorage `zeni.sidebarPosition`)
 - `components/logo-card.tsx` (Settings > System, the Logo opens choice) with `hooks/use-logo-target.ts` (localStorage `zeni.logoTarget`)
-  - `components/zeni-logo.tsx` draws the logo and its link, which opens the chosen page.
+  - `components/zeni-logo.tsx` draws the logo and its link, which opens the chosen page. The rail and the navigation pane use it.
 - `lib/nav-items.ts` lists the pages with their names and icons, for the rail, the command palette and Logo opens
 - `hooks/saved-setting.ts` keeps one choice in localStorage and tells every reader when it changes
   - The layout, command palette and logo hooks use it.

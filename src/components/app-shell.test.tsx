@@ -203,6 +203,18 @@ test.each(PAGES.flatMap((page) => ["left", "right"].map((side) => [page, side]))
   },
 );
 
+test("the logo in the navigation pane opens the chosen page and closes the pane", async () => {
+  localStorage.setItem("zeni.logoTarget", "/accounts");
+  await renderHome();
+  const pane = within(await openPane());
+  await waitFor(() => expect(document.activeElement).toBe(pane.getByRole("button", { name: "Collapse navigation" })));
+
+  fireEvent.click(pane.getByRole("link", { name: "Zeni, go to Accounts" }));
+  const heading = await screen.findByRole("heading", { level: 1, name: "Accounts" });
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
 test("the logo opens Transactions when the saved page is unknown", async () => {
   localStorage.setItem("zeni.logoTarget", "/gone");
   await renderHome();
