@@ -1,4 +1,4 @@
-# Backend
+# Backend guide
 
 For changes in `src-tauri/`: commands, shared types, bindings, build config.
 
@@ -23,7 +23,7 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 - Read time only through the clock (`AppState.clock`, the port in `clock.rs`). Never use SQL `'now'` or `chrono` elsewhere. Tests set `testkit::FixedClock`.
 - Domain types go in `types/<domain>.rs`, re-exported from `types/mod.rs`.
 - The app version lives only in `src-tauri/Cargo.toml` and `package.json`. `tauri.conf.json` has none.
-- New or changed command, request, response or `AppError` → `/add-command`.
+- New or changed command, request, response or `AppError` → the `add-command` skill.
 
 ## Money
 - `Cents` (`types/money.rs`) with checked ops. Parse amount text only with `money::parse_amount`. No floats.
@@ -39,7 +39,18 @@ For changes in `src-tauri/`: commands, shared types, bindings, build config.
 - Bind every SQL value (`query!` arguments, `.bind()`, `QueryBuilder::push_bind`). No `format!` SQL.
 - `capabilities/default.json` permissions stay `[]`. The file picker runs Rust-side (`app.dialog()`). Keep the CSP minimal.
 - New data dirs use `db::create_private_dir` (0700). User-data files are 0600.
+- Every command validates its request and rejects bad input with `AppError::Validation`. Check every path that comes from the UI.
+- Parsers reject oversized or malformed input without panicking.
+- The network is only the GitHub update check and Ollama on `127.0.0.1`.
+- Encryption is AES-256-GCM with a fresh random nonce per value. Argon2id uses a random salt, at least 19 MiB and 2 iterations. Lighter parameters only under `cfg(test)`.
 - `keyring.rs` holds the `Keyring` trait. Tests use `FakeKeyring` in `security.rs`.
+
+### Security review
+Review a change for security when it does one of these:
+- It touches `crypto.rs`, `keyring.rs`, `security.rs`, `accounts.rs` or `migrations/`.
+- It adds or changes a Tauri command.
+
+Check it against this section, the `CLAUDE.md` rules and [security.md](security.md). Where findings go: [docs-guide.md](docs-guide.md#public-safety).
 
 ## Tests
 - One test per behaviour at the module's `pub fn`. Assert returned values and rows, not which calls were made.

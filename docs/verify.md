@@ -1,6 +1,6 @@
 # Driving the real app (verify-zeni)
 
-For the verifier and anyone who wants to see the real debug build driven end to end. Linux only: Ubuntu 24.04 and Pop!_OS 24.04.
+For anyone who wants to see the real debug build driven end to end. Linux only: Ubuntu 24.04 and Pop!_OS 24.04.
 
 ## Install the tools
 
@@ -23,7 +23,7 @@ pnpm install   # brings webdriverio, a devDependency used only by scripts/verify
 ## Run
 
 ```sh
-node scripts/verify/run.ts <ticket>
+node scripts/verify/run.ts <issue>
 ```
 
 The script does these steps:
@@ -31,7 +31,7 @@ The script does these steps:
 - It makes a throwaway data folder.
 - It completes setup with a test-only password.
 - It imports the 1,200-row fake file from `scripts/seed-dev.sh`.
-- It screenshots and times every page at 1200x720 and 1920x1080 into `snapshots/t<ticket>/`.
+- It screenshots and times every page at 1200x720 and 1920x1080 into `snapshots/t<issue>/`.
 
 It never touches your real database or keyring item. See `.claude/skills/verify-zeni/SKILL.md` and `CONSTRAINTS.md`.
 

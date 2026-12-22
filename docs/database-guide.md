@@ -1,6 +1,6 @@
-# Database
+# Database guide
 
-For changes in `src-tauri/migrations/` or any SQL. Schema detail: `docs/database.md`.
+For changes in `src-tauri/migrations/` or any SQL. Schema detail: [database.md](database.md).
 
 ## Rules
 - Real data: `~/.local/share/com.sherlock64.zeni/zeni.db`. Dev builds use `.../dev/zeni.db`.
@@ -13,7 +13,7 @@ For changes in `src-tauri/migrations/` or any SQL. Schema detail: `docs/database
 
 ## New migration
 - Name it `src-tauri/migrations/NNNN_<snake_name>.sql`, one past the highest number on `origin/main`.
-  - Another ticket may take the same number first. On every rebase, check and renumber yours (`git mv`, then `cargo sqlx prepare`).
+  - Another branch may take the same number first. On every rebase, check and renumber yours (`git mv`, then `cargo sqlx prepare`).
   - Git and sqlx both accept two `0007_*.sql` files. `check.sh` fails on it.
   - `sqlx::migrate!` embeds them. `build.rs` already reruns on change.
 - Then run `cargo sqlx prepare` in `src-tauri/` against a scratch database the migrations built. Commit `.sqlx/`. `check.sh` fails on a stale cache. `sqlx_check` there shows the commands.
@@ -34,4 +34,4 @@ COMMIT;
 PRAGMA foreign_keys = ON;
 ```
 
-A migration is risky work. Plan it before writing it. In `/go`, the posted plan does this.
+A migration is risky work. Plan it before writing it.

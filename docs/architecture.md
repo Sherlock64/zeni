@@ -4,7 +4,7 @@ How Zeni's parts fit together. Security details: [security.md](security.md). Sch
 
 ## Code map
 
-Where each part lives. Rules for working in an area: `.claude/skills/go/references/`.
+Where each part lives. Rules for working in an area: [backend-guide.md](backend-guide.md), [database-guide.md](database-guide.md), [ui-guide.md](ui-guide.md) and [ci-guide.md](ci-guide.md).
 
 ### Rust backend (`src-tauri/src/`)
 
@@ -18,9 +18,9 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `accounts.rs` (validation, encrypted insert, list, reveal, delete with its pre-delete backup)
 - `money.rs` (`parse_amount`, the one amount parser)
   - `Cents` is in `types/money.rs`.
-  - Guide: `.claude/skills/go/references/backend.md`.
+  - Guide: [backend-guide.md](backend-guide.md).
 - `ledger.rs` (every transaction read, one filter and account scope)
-  - Guide: `.claude/skills/go/references/backend.md`.
+  - Guide: [backend-guide.md](backend-guide.md).
 - `testkit.rs` (shared Rust test kit: database, keyring, raw rows)
 - `clock.rs` (`Clock` port, the only system date and time read)
 - `ofx.rs` (hand-written OFX 1.x SGML / 2.x XML parser)
@@ -137,7 +137,6 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
   - `ci.yml` (workflow `CI`) runs `scripts/check.sh integration` plus `pnpm tauri build`.
     - It also runs on pushes to `main`, so its cargo cache holds the release build.
     - A `light` pull request, per `scripts/check.sh scope`, runs only the release-check and script self-tests.
-  - `intake.yml` (workflow `Intake`) adds `state:intake` to a newly opened issue with no `state:` label.
   - `door.yml` (workflow `Door`) requires exactly one `door:` label per PR.
   - `release.yml` runs on a `v*.*.*` tag: `scripts/release-check.sh`, build the `.deb`, `gh release create`.
 - `CHANGELOG.md`: one `## <version>` heading per version, newest first.
@@ -161,7 +160,8 @@ Where each part lives. Rules for working in an area: `.claude/skills/go/referenc
 - `docs/`:
   - User guides: `verify.md` (drive the real app with tauri-driver), `install.md` (install, update, uninstall and required checks), `categories.md` (Ollama, review and builds), `text-size.md`.
   - `architecture.md` (component and flow diagrams), `glossary.md` (domain terms), `database.md` (schema detail).
-  - `docs-guide.md` (how docs, skill files and agent files are written).
+  - `backend-guide.md`, `database-guide.md`, `ui-guide.md`, `ci-guide.md` (rules for working in each area).
+  - `docs-guide.md` (how docs and skill files are written).
   - `adr/` (architecture decisions). When to write one: `adr/README.md`.
 
 ## Components and data

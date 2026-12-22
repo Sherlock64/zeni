@@ -1,4 +1,4 @@
-# UI
+# UI guide
 
 For changes in `src/` pages, components, hooks or styles.
 
@@ -19,7 +19,7 @@ For changes in `src/` pages, components, hooks or styles.
 - Money only through `formatCents`.
 
 ## Look
-The full list is `docs/design-guide.md`. These are the code-level reminders.
+The full list is [design-guide.md](design-guide.md). These are the code-level reminders.
 - Every data view: loading (`Skeleton`), empty (`Empty`), error.
 - Dark-only. Use theme tokens, never raw colours.
 - shadcn: run `pnpm exec shadcn add <c>` and answer no to overwrites. A new npm package means stop and ask.
@@ -46,6 +46,6 @@ The full list is `docs/design-guide.md`. These are the code-level reminders.
 - The setup stubs `ResizeObserver`, `scrollIntoView` and pointer capture for Radix. Open a `Select` with the keyboard (`ArrowDown` or `Enter`).
 
 ## Look at it
-- With `pnpm dev` running, run `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/t<n>/<state>.png`. Set `ZENI_VITE_PORT` for a port other than 1420.
+- With `pnpm dev` running, run `scripts/snapshot.sh 'snapshot.html#/<page>' snapshots/<name>/<state>.png`. Set `ZENI_VITE_PORT` for a port other than 1420.
 - The fake backend answers, seeded from `src/lib/snapshot-fixtures.ts`. Pick states with `?fail=<command>`, `?<list>=empty` and `?click=<text>`.
-- Open each PNG and check it against `docs/design-guide.md`.
+- Open each PNG and check it against [design-guide.md](design-guide.md).
