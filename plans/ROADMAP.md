@@ -2,6 +2,10 @@
 
 Each item below is an epic: named, not numbered. An epic becomes an epic issue (its body is the spec) and tickets, and it may ship across several releases. Release versions follow the `door:` labels of the PRs merged since the last tag, not the epics, unless an epic declares `Release: v<x.y.z>`. Order within a section is the intended order.
 
+An epic issue has a `## Release` section with two lines, which the `release` skill and the owner follow:
+- Hold releases until this epic completes: yes or no.
+- Cut a release when it completes: yes or no.
+
 ## Product preferences
 
 Base product recommendations on these. Add one when a discussion shows a new preference.

@@ -27,6 +27,11 @@ Each PR gets one. The `release` skill picks the next version from the largest on
 | `door:none` | a small change | patch |
 | `door:docs` | a change that ships nothing to users, such as docs | none |
 
+## Pull requests and merging
+- Merge with a merge commit, never squash or rebase. The `release` skill finds the merged PRs by their merge commits.
+- A `door:one-way` PR merges only on the owner's own yes for that PR. If its change differs after an update from `main`, ask again.
+- Use `gh api` for PR calls, not `gh pr`. Several `gh pr` commands fail on this repo with a "Projects (classic)" error (#304).
+
 ## Hard limits (a change that breaks one is wrong)
 - Nothing that costs money or needs a paid plan.
 - GitHub-hosted `ubuntu-24.04` runners only.

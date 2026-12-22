@@ -63,6 +63,9 @@ The repo is public. Docs never contain:
 - a private path or a personal detail
 
 Security findings never go in any repo file, commit, issue, PR, status or changelog entry. They live in `security/findings.md` under the git common directory (`git rev-parse --git-common-dir`), which every worktree shares and git never commits. Keep the folder at 0700 and the file at 0600.
+- Append one line per finding: `SB-<issue>-<n> [BLOCK|FIX-HERE|INTAKE] <path>:<line> - Problem: ... Fix: ... Source: #<issue>. Status: open`.
+  - `BLOCK` stops the change. `FIX-HERE` is fixed in the same change. `INTAKE` waits for the owner.
+- When a fix is pushed, change that entry to `Status: fixed <sha>`. Never edit or delete anything else in the file.
 - A PR or issue says only "a security finding".
 - A changelog fragment for a security fix gets a neutral bullet, or none.
 
