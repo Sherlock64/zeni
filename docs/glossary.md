@@ -101,5 +101,6 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Command palette**: the searchable list of pages and actions that opens with Ctrl K or the `>_` button ([text-size.md](text-size.md#command-palette)).
 - **Primary colour**: the colour of primary buttons, the active nav item, focus rings, the aurora and the in-app logo. The user picks a preset ([text-size.md](text-size.md#primary-colour)).
 - **Sidebar position**: the setting that puts the rail and the navigation pane on the left (default) or right ([text-size.md](text-size.md#sidebar-position)).
+- **Logo opens**: the setting that picks the page the Zeni logo opens, Transactions by default ([text-size.md](text-size.md#navigation)).
 - **Inset page**: the setting, on by default, that shows the page as a rounded pane beside the rail ([text-size.md](text-size.md#inset-page)).
 - **Expand on hover**: the setting, off by default, that opens the navigation pane when the pointer rests on the rail ([text-size.md](text-size.md#navigation)).

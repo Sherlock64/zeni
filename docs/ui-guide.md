@@ -3,7 +3,7 @@
 For changes in `src/` pages, components, hooks or styles.
 
 ## Shape
-- Routes live in `src/router.tsx` (hash history). Every top-level page gets a `navItems` entry in `components/app-shell.tsx` and renders inside `Page`.
+- Routes live in `src/router.tsx` (hash history). Every top-level page gets a `NAV_ITEMS` entry in `lib/nav-items.ts`, with its path in `PagePath`, and renders inside `Page`.
 - Props types in `src/types/ui.ts`, never inline.
 - `AppShell` gates on `security_status` and handles `Database` errors. Pages show other errors with `CommandErrorAlert`. Every new `AppError` kind gets a `nextSteps` entry.
 - Inputs use `TextField`. Client checks that mirror backend rules go in `src/lib/validation.ts`. The backend still validates.

@@ -1,0 +1,28 @@
+import { Link } from "@tanstack/react-router";
+import { useLogoTarget } from "@/hooks/use-logo-target";
+import { NAV_ITEMS } from "@/lib/nav-items";
+
+export function ZeniLogo() {
+  return (
+    <svg viewBox="0 0 128 128" aria-hidden="true" className="size-7">
+      <path
+        d="M34 12 L94 12 L124 64 L94 116 L34 116 L4 64 Z"
+        className="fill-background stroke-primary"
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
+      <path d="M42 40 H86 V48 L54 84 H86 V92 H42 V84 L74 48 H42 Z" className="fill-primary" />
+    </svg>
+  );
+}
+
+export function LogoLink() {
+  const target = useLogoTarget();
+  const page = NAV_ITEMS.find((item) => item.to === target)?.label;
+
+  return (
+    <Link to={target} aria-label={`Zeni, go to ${page}`} className="flex size-10 shrink-0 items-center justify-center rounded-lg">
+      <ZeniLogo />
+    </Link>
+  );
+}

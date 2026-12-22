@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CategorizeBanner } from "@/components/categorize-banner";
 import { CommandErrorAlert } from "@/components/command-error-alert";
@@ -17,21 +16,12 @@ import { useSecurityStatus } from "@/hooks/use-security-status";
 import { useSidebarPosition } from "@/hooks/use-sidebar-position";
 import { useStartupStatus } from "@/hooks/use-startup-status";
 import { unreviewedCount } from "@/lib/commands";
+import { NAV_ITEMS } from "@/lib/nav-items";
 import { UNREVIEWED_COUNT_KEY } from "@/lib/query-keys";
 import { SetupPage } from "@/pages/setup";
 import { StartupProblemPage } from "@/pages/startup-problem";
 import { UnlockPage } from "@/pages/unlock";
 import type { GateScreenProps } from "@/types/ui";
-
-const navItems = [
-  { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
-  { to: "/review", label: "Review", icon: ListChecksIcon },
-  { to: "/transfers", label: "Transfers", icon: ArrowLeftRightIcon },
-  { to: "/nicknames", label: "Nicknames", icon: TagIcon },
-  { to: "/categories", label: "Categories", icon: ShapesIcon },
-  { to: "/accounts", label: "Accounts", icon: LandmarkIcon },
-  { to: "/settings", label: "Settings", icon: SettingsIcon },
-] as const;
 
 function GateScreen({ children }: GateScreenProps) {
   return <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-8">{children}</main>;
@@ -146,7 +136,7 @@ function AppLayout() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const rail = (
     <NavRail
-      items={navItems}
+      items={NAV_ITEMS}
       unreviewed={unreviewed}
       side={side}
       paletteOpen={paletteOpen}
@@ -166,7 +156,7 @@ function AppLayout() {
         <PendingReleaseNotes />
       </main>
       {side === "right" && rail}
-      {paletteEnabled && <CommandPalette pages={navItems} open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {paletteEnabled && <CommandPalette pages={NAV_ITEMS} open={paletteOpen} onOpenChange={setPaletteOpen} />}
     </div>
   );
 }
