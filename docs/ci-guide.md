@@ -1,4 +1,4 @@
-# Pipeline
+# CI and packaging guide
 
 For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*` or `.deb` packaging.
 
@@ -14,14 +14,18 @@ For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*
   - `scripts/release-check.sh` fails if the tag differs from `Cargo.toml` or `CHANGELOG.md` lacks the version.
   - `gh release create` runs last.
   - Only this job gets `contents: write`. It has no caches.
-- `door.yml` requires exactly one `door:` label per PR.
-- `intake.yml` labels new issues.
+- `door.yml` requires exactly one `door:` label per PR (see Door labels).
 - `src-tauri/deb/postrm` never deletes user data.
 
-## The /go route
-- `door:docs` tickets skip `test` and `implement`: plan, docs, verify (reviewer and security), pr.
-- The session keeps one agent per role and resumes it with `SendMessage` (`go`, Session agents).
-- The old Retries limit is gone. After a failed attempt the reviewer judges progress. A stall sets `state:needs-human`.
+## Door labels
+Each PR gets one. The `release` skill picks the next version from the largest one merged since the last tag.
+
+| Label | Use it for | Version |
+|---|---|---|
+| `door:one-way` | an irreversible change or a major UX shift: it drops data, or removes or changes a feature or setting | major |
+| `door:two-way` | a change that another change can back out | minor |
+| `door:none` | a small change | patch |
+| `door:docs` | a change that ships nothing to users, such as docs | none |
 
 ## Hard limits (a change that breaks one is wrong)
 - Nothing that costs money or needs a paid plan.
@@ -34,7 +38,7 @@ For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*
 - No caches in a job with a write token.
 
 ## Fixing a failing run
-1. `gh pr checks <pr>` → `gh run view <run-id> --log-failed`.
+1. `gh run list --commit <sha>` → `gh run view <run-id> --log-failed`.
 2. Reproduce locally with the same command before editing.
 3. Fix the cause once. Never weaken a gate: no `continue-on-error`, no new skips or overrides.
 

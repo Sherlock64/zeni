@@ -1,6 +1,6 @@
 # Constraints
 
-Every rule the factory works under, paired with what enforces it. A rule a check can enforce becomes a check; a retro that wants a new rule tries a check first, and a rule whose mistake can no longer happen is deleted. `scripts/check.sh` runs the policy rows (base is `git merge-base HEAD origin/main`; uncommitted and untracked files count). Self-test: `scripts/check.test.sh`.
+Every rule a change to Zeni works under, paired with what enforces it. A rule a check can enforce becomes a check; a new rule tries a check first, and a rule whose mistake can no longer happen is deleted. `scripts/check.sh` runs the policy rows (base is `git merge-base HEAD origin/main`; uncommitted and untracked files count). Self-test: `scripts/check.test.sh`.
 
 ## Product rules (`CLAUDE.md`)
 
@@ -10,7 +10,7 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | Migration numbers are unique | policy: two files under `src-tauri/migrations/` with the same number prefix | none |
 | No dependency added or removed without asking | policy: an added or removed dependency line in `src-tauri/Cargo.toml` or `package.json` (noted in `task`, failed in `fast` and `integration`) | `ZENI_DEPS_APPROVED=1` |
 | No new lint or test suppressions | policy: an added `#[allow(`, `#![allow(`, `#[ignore` in Rust, or `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `.skip(`, `.only(`, `it.todo(` in `src/` (`src/components/ui/`, `src/types/bindings/` exempt) | `ZENI_SUPPRESSIONS_APPROVED=1` |
-| Money is integer cents, never floats | policy: no `f32`/`f64` in `src-tauri/src/` (a non-money float marks its line `// float-ok: <why>`); judgment (Standards) for UI arithmetic and `formatCents` | the marker |
+| Money is integer cents, never floats | policy: no `f32`/`f64` in `src-tauri/src/` (a non-money float marks its line `// float-ok: <why>`); judgment (code review) for UI arithmetic and `formatCents` | the marker |
 | No code comments | policy: a `//` or `/*` in `src-tauri/src/*.rs`, `src/**/*.{ts,tsx,css}`, or a `#` comment line in `*.sh`, `*.yml`, `*.toml`, fails as `comment <file>:<line>`. Exempt: `src/types/bindings/`, `src/components/ui/`, `src/hooks/use-mobile.ts`, `src-tauri/migrations/`, shebangs, `# shellcheck`, `@ts-expect-error`, `@ts-ignore`, `eslint-disable`, `biome-ignore`, `prettier-ignore`, `/// <reference`, `@vitest-environment`, `float-ok`, and `///` docs on ts-rs exported items. A trailing `#` in shell is not detected | none |
 | Amounts are parsed only by `money::parse_amount` | policy: no `checked_mul(100)` in `src-tauri/src/` outside `money.rs` | none |
 | The UI calls the backend only through `src/lib/commands.ts` | policy: no `@tauri-apps/api/core` import elsewhere in `src/` | none |
@@ -23,11 +23,11 @@ Every rule the factory works under, paired with what enforces it. A rule a check
 | Formatted, lint-clean, type-checks | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `pnpm exec tsc` | none |
 | Tests pass | `cargo test`, `pnpm test` (filtered in `task`, full in `integration`); `integration` also runs CI's script self-tests, `scripts/check.test.sh` and `scripts/release-check.test.sh` | none |
 | ts-rs bindings are committed and fresh | `integration`: `cargo test` must not change `src/types/bindings/` | none |
-| Raw imported data is never modified | database triggers abort every `UPDATE` on `raw_transactions` and the file-read columns of `imports` (tested in `db.rs`, `imports.rs`); judgment (Security) for `DELETE` beyond revert | none |
+| Raw imported data is never modified | database triggers abort every `UPDATE` on `raw_transactions` and the file-read columns of `imports` (tested in `db.rs`, `imports.rs`); judgment (security review) for `DELETE` beyond revert | none |
 | Types live in type modules, apart from logic | policy: no top-level `type X =`, `interface X` or inline `}: {` parameter type in `src/` outside `src/types/` (`src/components/ui/`, `src/hooks/use-mobile.ts` and tests exempt), and no top-level `pub struct`, `pub enum` or `pub type` in `src-tauri/src/` outside `types/` (`keyring.rs` and the test-only `testkit.rs` allowlisted) | none |
-| Encrypt only account and routing numbers, only through `crypto.rs` | judgment (Security) | — |
-| Never log or expose a key, password, recovery code or account number; such types don't derive `Debug` | judgment (Security) | — |
-| Prefer mature, well-documented libraries | judgment (Spec, on any approved dependency) | — |
+| Encrypt only account and routing numbers, only through `crypto.rs` | judgment (security review) | — |
+| Never log or expose a key, password, recovery code or account number; such types don't derive `Debug` | judgment (security review) | — |
+| Prefer mature, well-documented libraries | judgment (code review, on any approved dependency) | — |
 | Tests build raw rows with the test kit, so a new column is one edit | policy: no `INSERT INTO raw_transactions` in test code (a file's `#[cfg(test)]` block onward, or `import_acceptance_tests.rs`) outside `testkit.rs`, `db.rs` and `imports::imports_schema_protects_raw_rows` | none |
 | Transactions are read through the ledger, whose one function decides the account scope | policy: no `MIN(id) FROM accounts` in `src-tauri/src/` outside `ledger.rs` | none |
 | The network is reached only through the two ports (GitHub release check, Ollama on 127.0.0.1) | policy: no `reqwest::` in `src-tauri/src/` outside `ollama.rs` and `updates.rs` | none |

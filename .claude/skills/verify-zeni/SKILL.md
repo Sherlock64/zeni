@@ -1,6 +1,6 @@
 ---
 name: verify-zeni
-description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 1200x720 and 1920x1080. Use as the /go verifier to check a ticket's runtime criteria in the real app.
+description: Drive the real Zeni debug build with tauri-driver and webdriverio on a throwaway, seeded data folder, and capture screenshots and page timings at 1200x720 and 1920x1080. Use to check a change's runtime criteria in the real app.
 ---
 
 # verify-zeni
@@ -8,8 +8,8 @@ description: Drive the real Zeni debug build with tauri-driver and webdriverio o
 From the worktree root:
 
 ```sh
-node scripts/verify/run.ts <ticket>            # builds first: pnpm tauri build --debug --no-bundle
-node scripts/verify/run.ts <ticket> --no-build # reuse src-tauri/target/debug/zeni
+node scripts/verify/run.ts <issue>            # builds first: pnpm tauri build --debug --no-bundle
+node scripts/verify/run.ts <issue> --no-build # reuse src-tauri/target/debug/zeni
 ```
 
 It does these steps in order:
@@ -22,7 +22,7 @@ It does these steps in order:
 7. Click **Import file** and type the seed path into the native picker with `xdotool` (Ctrl+L, path, Enter).
 8. Visit every page at 1200x720 and 1920x1080.
 
-Output goes in `snapshots/t<ticket>/`:
+Output goes in `snapshots/t<issue>/`:
 - `<page>-<size>.png`
 - `verify-report.json` (import summary and per-page timings)
 - `failure.png` on a crash
@@ -47,4 +47,4 @@ It fails if the real database file's hash changed.
 
 ## Beyond the built-in pages
 
-For a ticket's own criteria, copy `scripts/verify/run.ts` into `snapshots/t<ticket>/` (gitignored), adjust the import paths, and add the steps after the import. Real-app screenshots stay local.
+For a change's own criteria, copy `scripts/verify/run.ts` into `snapshots/t<issue>/` (gitignored), adjust the import paths, and add the steps after the import. Real-app screenshots stay local.

@@ -1,6 +1,6 @@
 # Design guide
 
-How Zeni should look and behave on screen. The verifier and reviewer check a change against the items that apply to it.
+How Zeni should look and behave on screen. Check a UI change against the items that apply to it.
 
 ## Window and text size
 - Page titles in `Page` are 36px (`text-4xl`), bold, with tight letter spacing; the description sits below, and nothing sits above or beside the title.

@@ -1,6 +1,6 @@
 # Docs guide
 
-How Zeni's docs, skill files and agent files are written. The doc-writer and the reviewer check a change against the items that apply to it.
+How Zeni's docs and skill files are written. Check a change against the items that apply to it.
 
 ## Language
 Plain technical English, borrowing the useful parts of ASD-STE100 (not its dictionary).
@@ -31,7 +31,7 @@ Plain technical English, borrowing the useful parts of ASD-STE100 (not its dicti
 ## Punctuation and format
 - No em dashes, en dashes or dash-hyphens (` - `), and no parentheses in their place. Use a period or a comma.
 - A colon only before a list or an example.
-- Arrows are fine in tables and routing lines (`state:ready` → `plan`).
+- Arrows are fine in tables and routing lines (`light` → skip the build).
 - Sentence-case headings.
 - Bold only for a UI label you must find on screen. Never bold every proper noun, and never a bold label that restates its line.
 - No emojis. Straight quotes only.
@@ -43,12 +43,12 @@ Plain technical English, borrowing the useful parts of ASD-STE100 (not its dicti
 - Give one concrete example per rule.
 
 Example, wrong:
-- Run `check.sh task`; it prints the last 40 lines; a red check goes back to the implementer.
+- Run `check.sh task`; it prints the last 40 lines; fix a red check before you commit.
 
 Right:
 - Run `check.sh task`.
   - It prints the last 40 lines.
-  - A red check goes back to the implementer.
+  - Fix a red check before you commit.
 
 ## Scope
 - Each fact lives in one file. Other files link to it.
@@ -62,10 +62,12 @@ The repo is public. Docs never contain:
 - real account data or real bank files
 - a private path or a personal detail
 
-Security findings never go in any repo file, commit, issue, PR, status or changelog entry. They live in a private file under the git common directory (see `.claude/skills/go/SKILL.md`, Labels).
+Security findings never go in any repo file, commit, issue, PR, status or changelog entry. They live in `security/findings.md` under the git common directory (`git rev-parse --git-common-dir`), which every worktree shares and git never commits. Keep the folder at 0700 and the file at 0600.
+- A PR or issue says only "a security finding".
+- A changelog fragment for a security fix gets a neutral bullet, or none.
 
-## Skill and agent files
-- Steps are imperative, one condition each: "Red check → resume the implementer."
-- Use the exact label, file, command and agent names.
+## Skill files
+- Steps are imperative, one condition each: "Red check → stop and tell the user."
+- Use the exact label, file and command names.
 - Arrows and short tables are fine.
 - A rule that changes behaviour belongs in the step it changes, not in a separate note.

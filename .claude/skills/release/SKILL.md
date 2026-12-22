@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. The user starts it by typing "/release"; `land` follows it when a finished epic asks for a release.
+description: Cuts a Zeni release from the merged work since the last tag, picking the version from the door labels, merging the version-bump PR, and pushing the tag on the user's yes. The user starts it by typing "/release".
 disable-model-invocation: true
 model: sonnet
 effort: medium
@@ -30,9 +30,9 @@ Only the tag push needs the user's yes. Everything before it may run unattended.
 5. Commit `Release v<version>`, push, open a PR titled `Release v<version>` with label `door:docs` and a body naming the PRs it cuts.
 
 ## 3. Merge
-Wait for CI with `.claude/skills/land/scripts/wait-ci.sh <sha>`.
+Wait for CI with `.claude/skills/release/scripts/wait-ci.sh <sha>`.
 - Green → merge with a merge commit, pinned to that sha. Keep the merge commit's sha from the reply.
-- Red → stop and tell the user. `state:needs-human` is not available on a PR without an issue.
+- Red → stop and tell the user.
 
 ## 4. Tag, on the user's yes
 Ask: "Push tag v<version>?" On yes:
@@ -41,6 +41,6 @@ git fetch origin
 git tag v<version> <merge commit sha>
 git push origin v<version>
 ```
-Then watch the `Release` workflow with `.claude/skills/land/scripts/wait-ci.sh <merge commit sha> 45 Release`.
-- Green → set `state:released` on the issues of the PRs it cuts.
+Then watch the `Release` workflow with `.claude/skills/release/scripts/wait-ci.sh <merge commit sha> 45 Release`.
+- Green → tell the user the release is out, with its link.
 - Red → tell the user. Never delete or move a pushed tag.

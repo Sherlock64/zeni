@@ -1,10 +1,10 @@
 # Personal Finance App — Roadmap
 
-Each item below is an epic: named, not numbered. Shape and slice turns one into an epic issue (its body is the spec) and tickets, and an epic may ship across several releases. Release versions follow the `door:` labels of the PRs merged since the last tag, not the epics, unless an epic declares `Release: v<x.y.z>`. Order within a section is the intended order.
+Each item below is an epic: named, not numbered. An epic becomes an epic issue (its body is the spec) and tickets, and it may ship across several releases. Release versions follow the `door:` labels of the PRs merged since the last tag, not the epics, unless an epic declares `Release: v<x.y.z>`. Order within a section is the intended order.
 
 ## Product preferences
 
-Shape and slice bases its product recommendations on these; add one when an interview shows a new preference.
+Base product recommendations on these. Add one when a discussion shows a new preference.
 
 - Richer UX is preferred over minimal UI (for example drag reorder over up/down buttons, in-app download over a hint).
 - A mature dependency is fine when it buys real UX.
