@@ -1,6 +1,6 @@
 # CI and packaging guide
 
-For changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*` or `.deb` packaging.
+For opening and merging any pull request, and for changes in `.github/workflows/`, `scripts/check.sh`, `scripts/release-check*` or `.deb` packaging.
 
 ## How it works
 - `ci.yml` (`CI`) runs on pull requests and pushes to `main`.

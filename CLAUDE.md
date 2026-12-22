@@ -23,7 +23,7 @@ Module by module: the Code map in `docs/architecture.md`.
 - `src-tauri/tests/fixtures/` and `samples/`: fake bank files only; never use real exports.
 - `changelog.d/<n>.md` (`<n>` is the issue number): each PR (not `door:docs`) adds one, with `- ` bullets on what changed in practice. The release gathers them into `CHANGELOG.md` under the version and deletes them; only the release PR edits `CHANGELOG.md`.
 - `scripts/check.sh`: the verification gate (what it enforces: `CONSTRAINTS.md`).
-- `.github/workflows/`: CI, release and label checks; guide: `docs/ci-guide.md`.
+- `.github/workflows/`: CI, release and label checks; guide: `docs/ci-guide.md`. Read its Door labels and Pull requests and merging sections before opening or merging any PR.
 - `docs/`: user guides, `architecture.md`, `glossary.md` (domain terms), `database.md` (schema), `design-guide.md` (how the UI looks and behaves), `backend-guide.md`, `database-guide.md`, `ui-guide.md` and `ci-guide.md` (rules for working in each area; read the one for the area you change), `docs-guide.md` (how docs are written), `adr/`. `plans/ROADMAP.md`: planned features.
 
 ## Commands
