@@ -26,7 +26,7 @@ export function LogoLink({ onClick, children }: LogoLinkProps) {
       to={target}
       aria-label={`Zeni, go to ${page}`}
       onClick={onClick}
-      className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-1.5"
+      className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-transparent px-[calc(0.375rem-1px)] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <ZeniLogo />
       {children}
