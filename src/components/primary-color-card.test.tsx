@@ -9,10 +9,10 @@ beforeEach(() => {
   initPrimaryColor();
 });
 
-it("shows the seven presets as swatches with Emerald selected by default", () => {
+it("shows the seven presets and Custom as swatches, with Emerald selected by default", () => {
   render(<PrimaryColorCard />);
   screen.getByRole("radiogroup", { name: "Primary colour" });
-  expect(screen.getAllByRole("radio")).toHaveLength(7);
+  expect(screen.getAllByRole("radio")).toHaveLength(8);
   const swatches = [
     ["Emerald (default)", "rgb(16, 185, 129)"],
     ["Teal", "rgb(20, 184, 166)"],

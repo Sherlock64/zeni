@@ -17,10 +17,12 @@ How Zeni should look and behave on screen. Check a UI change against the items t
 - Dark only.
 - Theme tokens only, never raw colours.
 - Palette: near-black background (`#0a0a0a`), cards, popovers, the rail and the navigation pane one step lighter (`#141414`), hairline borders (white at 8%), a primary colour with dark text on it, and a focus ring in the primary colour.
-- Primary colour: the user picks one of seven presets in Settings > Appearance. Emerald (`#10b981`) is the default.
+- Primary colour: the user picks one of seven presets or a custom colour in Settings > Appearance. Emerald (`#10b981`) is the default.
   - The presets are in `src/hooks/use-primary-color.ts`.
   - Use the `primary` token, never a preset value.
   - Dark text reaches 4.5:1 on every preset.
+  - Custom accepts any colour, with no contrast check or warning. The presets are the supported themes.
+  - The Custom dialog recolours only its preview until the user presses "Use this colour".
 - Primary buttons brighten on hover (`hover:brightness-110`), so the text stays readable.
   - This is a local edit to the shadcn-owned `src/components/ui/button.tsx`.
   - A shadcn CLI regenerate removes it. Apply it again.

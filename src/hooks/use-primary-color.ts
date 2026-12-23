@@ -10,14 +10,18 @@ export const PRIMARY_COLORS: readonly ColorPreset[] = [
   { name: "Pink", value: "#ec4899" },
   { name: "Lime", value: "#84cc16" },
 ];
+export const HEX_COLOR_ERROR = "Enter # and six digits or letters a to f, like #1a2b3c.";
 const STORAGE_KEY = "zeni.primaryColor";
 const listeners = new Set<() => void>();
 let current = PRIMARY_COLORS[0].value;
 
+export function parseHexColor(text: string): string | null {
+  return /^#[0-9a-f]{6}$/i.test(text) ? text.toLowerCase() : null;
+}
+
 function loadPrimaryColor(): string {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return PRIMARY_COLORS.find((preset) => preset.value === saved)?.value ?? PRIMARY_COLORS[0].value;
+    return parseHexColor(localStorage.getItem(STORAGE_KEY) ?? "") ?? PRIMARY_COLORS[0].value;
   } catch {
     return PRIMARY_COLORS[0].value;
   }

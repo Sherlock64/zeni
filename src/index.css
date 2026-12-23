@@ -65,6 +65,7 @@
   --border: oklch(1 0 0 / 8%);
   --input: oklch(1 0 0 / 12%);
   --ring: var(--primary);
+  --rainbow: conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444);
   --sidebar: #141414;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
@@ -97,5 +98,21 @@
   }
   main:has(~ [data-slot="nav-rail"]) {
     background-position: calc(50% - 1.75rem) top;
+  }
+}
+
+.react-colorful.react-colorful {
+  width: 100%;
+  height: 11.5rem;
+
+  .react-colorful__hue {
+    height: 1.5rem;
+  }
+  .react-colorful__pointer {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .react-colorful__interactive:focus-visible .react-colorful__pointer {
+    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
   }
 }

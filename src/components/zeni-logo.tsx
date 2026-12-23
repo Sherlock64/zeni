@@ -3,7 +3,7 @@ import { useLogoTarget } from "@/hooks/use-logo-target";
 import { NAV_ITEMS } from "@/lib/nav-items";
 import type { LogoLinkProps } from "@/types/ui";
 
-function ZeniLogo() {
+export function ZeniLogo() {
   return (
     <svg viewBox="0 0 128 128" aria-hidden="true" className="size-7">
       <path
