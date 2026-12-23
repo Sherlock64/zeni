@@ -38,7 +38,19 @@ To open the pane with the pointer, turn on **Settings > Appearance > Layout > Ex
 - With the setting on, the pane also closes when the pointer leaves it.
 - A pane opened by resting the pointer leaves focus where it was.
   - A key press outside the pane closes it. Ctrl, Shift, Alt or Meta alone do not.
+- The pane stays open while you drag its edge, even when the pointer leaves it.
 - If the pane closes with the pointer on the rail, it stays closed until the pointer leaves the rail.
+
+### Pane width
+
+Drag the grip on the pane's edge to change its width. The pane is never narrower than its longest name, and never wider than its first width. Zeni keeps the width after a restart.
+
+To use the keyboard, move to the grip with Tab.
+
+- Left and Right arrow move the edge.
+- Home sets the narrowest width, and End sets the widest.
+
+The width grows and shrinks with the text size.
 
 ## Command palette
 

@@ -748,3 +748,104 @@ test("bare modifier keys leave a pane opened by hovering open, and Ctrl+B presse
   vi.useRealTimers();
   await paneGone();
 });
+
+const NARROWEST_REM = 12;
+const grip = () => screen.getByRole("separator", { name: "Resize navigation" });
+const paneRem = () => parseFloat(pane()!.style.width);
+
+function layOutPane() {
+  document.documentElement.style.fontSize = "16px";
+  onTestFinished(() => void (document.documentElement.style.fontSize = ""));
+  const original = Element.prototype.getBoundingClientRect;
+  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (!(this instanceof HTMLElement) || !this.matches("[data-nav-pane]")) return original.call(this);
+    return new DOMRect(0, 0, Math.max(NARROWEST_REM, parseFloat(this.style.width)) * 16, 800);
+  });
+  onTestFinished(() => spy.mockRestore());
+}
+
+function dragGrip(from: number, ...path: number[]) {
+  fireEvent.pointerDown(grip(), { button: 0, clientX: from });
+  for (const clientX of path) fireEvent.pointerMove(grip(), { clientX });
+}
+
+const dropGrip = () => fireEvent.lostPointerCapture(grip());
+
+test("dragging the pane's edge resizes it between the longest name and the full width, and the width survives a restart", async () => {
+  layOutPane();
+  const first = renderWithClient(<RouterProvider router={createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/"] }) })} />);
+  await screen.findByRole("heading", { level: 1, name: "Transactions" });
+  await openPane();
+  expect(paneRem()).toBe(16);
+
+  dragGrip(256, 224);
+  expect(paneRem()).toBe(14);
+  fireEvent.pointerMove(grip(), { clientX: 20 });
+  expect(paneRem()).toBe(NARROWEST_REM);
+  fireEvent.pointerMove(grip(), { clientX: 900 });
+  expect(paneRem()).toBe(16);
+  fireEvent.pointerMove(grip(), { clientX: 216 });
+  dropGrip();
+  fireEvent.pointerMove(grip(), { clientX: 250 });
+  expect(paneRem()).toBe(13.5);
+
+  first.unmount();
+  await renderHome();
+  await openPane();
+  expect(paneRem()).toBe(13.5);
+});
+
+test("a pane on the right widens when its edge is dragged or moved left", async () => {
+  layOutPane();
+  localStorage.setItem("zeni.sidebarPosition", "right");
+  localStorage.setItem("zeni.navPaneWidth", "13");
+  await renderHome();
+  await openPane();
+
+  dragGrip(992, 976);
+  dropGrip();
+  expect(paneRem()).toBe(14);
+  fireEvent.keyDown(grip(), { key: "ArrowLeft" });
+  expect(paneRem()).toBe(14.5);
+  fireEvent.keyDown(grip(), { key: "ArrowRight" });
+  expect(paneRem()).toBe(14);
+});
+
+test("the keyboard resizes the pane within its limits and announces the width", async () => {
+  layOutPane();
+  await renderHome();
+  await openPane();
+  expect(grip().tabIndex).toBe(0);
+  const press = (key: string) => fireEvent.keyDown(grip(), { key });
+  const announced = () => ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => grip().getAttribute(name));
+
+  press("ArrowRight");
+  expect(paneRem()).toBe(16);
+  press("ArrowLeft");
+  expect(paneRem()).toBe(15.5);
+  expect(announced()).toEqual(["75", "97", "100"]);
+  press("Home");
+  expect(paneRem()).toBe(NARROWEST_REM);
+  press("ArrowLeft");
+  expect(paneRem()).toBe(NARROWEST_REM);
+  expect(announced()).toEqual(["75", "75", "100"]);
+  press("End");
+  expect(paneRem()).toBe(16);
+  expect(pane()).not.toBeNull();
+});
+
+test.each(["", "wide", "-3", "0", "40", "Infinity"])("a saved width of %j falls back to the full width", async (saved) => {
+  localStorage.setItem("zeni.navPaneWidth", saved);
+  await renderHome();
+  await openPane();
+  expect(paneRem()).toBe(16);
+});
+
+test("only the main mouse button drags the edge", async () => {
+  layOutPane();
+  await renderHome();
+  await openPane();
+  fireEvent.pointerDown(grip(), { button: 2, clientX: 256 });
+  fireEvent.pointerMove(grip(), { clientX: 224 });
+  expect(paneRem()).toBe(16);
+});

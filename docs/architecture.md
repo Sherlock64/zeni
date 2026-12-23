@@ -86,6 +86,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
   - Unlocked, it shows `components/nav-rail.tsx` (the rail, the navigation pane, Ctrl+B and opening on hover) beside the page, on the side from `hooks/use-sidebar-position.ts`.
+  - `components/nav-pane-resizer.tsx` is the grip on the pane's edge. It saves the width in rem through `hooks/use-nav-pane-width.ts` (localStorage `zeni.navPaneWidth`).
   - It also mounts `components/command-palette.tsx` (Ctrl K, the list of pages, Settings tabs and actions) while `hooks/use-command-palette.ts` is on (localStorage `zeni.commandPalette`).
   - A palette action opens its page, then `hooks/use-palette-action.ts` hands it to the component that owns the button.
 - `components/transaction-filters.tsx` holds the Transactions filters and Sort by menu (with Clear filters)

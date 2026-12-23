@@ -386,6 +386,10 @@ export type NavRailProps = {
   onOpenPalette?: () => void;
 };
 
+export type NavPaneResizerProps = Pick<NavRailProps, "side">;
+
+export type NavPaneDrag = { x: number; width: number };
+
 export type PaletteAction = "import" | "categorize" | "recategorize" | "backup" | "addCategory" | "addNickname";
 
 export type PaletteEntry = { label: string; to: LinkProps["to"]; search?: SettingsSearch; action?: PaletteAction };
