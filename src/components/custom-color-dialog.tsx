@@ -70,7 +70,7 @@ function CustomColorForm({ onClose }: CustomColorFormProps) {
     <form ref={form} onSubmit={submit} className="flex min-w-0 flex-col gap-5" noValidate>
       <div className="flex gap-6">
         <div className="flex w-64 shrink-0 flex-col gap-4">
-          <HexColorPicker color={color} onChange={pick} />
+          <HexColorPicker color={color} onChange={pick} onPointerDown={() => pick(color)} />
           <TextField
             label="Hex colour"
             name="hex"

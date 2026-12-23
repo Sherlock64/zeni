@@ -38,6 +38,9 @@ export function PrimaryColorCard() {
           onValueChange={(value) => value !== "custom" && setPrimaryColor(value)}
           onKeyDownCapture={trackArrow}
           onKeyUpCapture={trackArrow}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) arrowHeld.current = false;
+          }}
           className="flex flex-wrap gap-x-6 gap-y-3"
         >
           {PRIMARY_COLORS.map(({ name, value }, index) => (

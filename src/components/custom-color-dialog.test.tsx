@@ -1,11 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 import { PrimaryColorCard } from "@/components/primary-color-card";
-import { initPrimaryColor } from "@/hooks/use-primary-color";
+import { HEX_COLOR_ERROR, initPrimaryColor } from "@/hooks/use-primary-color";
+import { AMBER, BLACK, EMERALD, VIOLET } from "@/test-colors";
 
-const VIOLET = "#8b5cf6";
-const EMERALD = "#10b981";
 const primary = () => document.documentElement.style.getPropertyValue("--primary");
 const custom = () => screen.getByRole("radio", { name: "Custom" });
 const hexField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Hex colour" });
@@ -19,7 +17,7 @@ beforeEach(() => {
 });
 
 function openCustom() {
-  render(createElement(PrimaryColorCard));
+  render(<PrimaryColorCard />);
   fireEvent.click(custom());
   screen.getByRole("dialog", { name: "Custom colour" });
 }
@@ -27,15 +25,15 @@ function openCustom() {
 it("a typed hex colour recolours only the preview until it is used, then is saved", async () => {
   openCustom();
   expect(hexField().value).toBe(EMERALD);
-  typeHex("#F59E0B");
-  expect(previewed()).toBe("#f59e0b");
+  typeHex(AMBER.toUpperCase());
+  expect(previewed()).toBe(AMBER);
   expect(primary()).toBe(EMERALD);
   expect(localStorage.getItem("zeni.primaryColor")).toBeNull();
 
   useColour();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(primary()).toBe("#f59e0b");
-  expect(localStorage.getItem("zeni.primaryColor")).toBe("#f59e0b");
+  expect(primary()).toBe(AMBER);
+  expect(localStorage.getItem("zeni.primaryColor")).toBe(AMBER);
   expect(custom().getAttribute("aria-checked")).toBe("true");
   expect(custom().style.background).toBe("rgb(245, 158, 11)");
   expect(document.activeElement).toBe(custom());
@@ -52,7 +50,7 @@ it("the picker updates the hex field and the preview", async () => {
 
 it("Cancel changes nothing, and the next open starts from the current colour", async () => {
   openCustom();
-  typeHex("#f59e0b");
+  typeHex(AMBER);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(primary()).toBe(EMERALD);
@@ -62,26 +60,26 @@ it("Cancel changes nothing, and the next open starts from the current colour", a
   expect(hexField().value).toBe(EMERALD);
 });
 
-it.each(["", "f59e0b", "#fff", "#f59e0bff", "#gggggg", "orange", " #f59e0b"])("shows an error for %j and keeps the colour", async (value) => {
+it.each(["", "f59e0b", "#fff", `${AMBER}ff`, "#gggggg", "orange", ` ${AMBER}`])("shows an error for %j and keeps the colour", async (value) => {
   openCustom();
   typeHex(value);
   expect(previewed()).toBe(EMERALD);
   useColour();
-  screen.getByText("Enter # and six digits or letters a to f, like #1a2b3c.");
+  screen.getByText(HEX_COLOR_ERROR);
   expect(hexField().getAttribute("aria-invalid")).toBe("true");
   await waitFor(() => expect(document.activeElement).toBe(hexField()));
   expect(primary()).toBe(EMERALD);
   expect(localStorage.getItem("zeni.primaryColor")).toBeNull();
 
-  typeHex("#f59e0b");
+  typeHex(AMBER);
   expect(hexField().getAttribute("aria-invalid")).toBeNull();
 });
 
 it("a custom colour can be reopened, and a preset replaces it", async () => {
-  localStorage.setItem("zeni.primaryColor", "#f59e0b");
+  localStorage.setItem("zeni.primaryColor", AMBER);
   initPrimaryColor();
   openCustom();
-  expect(hexField().value).toBe("#f59e0b");
+  expect(hexField().value).toBe(AMBER);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -93,13 +91,51 @@ it("a custom colour can be reopened, and a preset replaces it", async () => {
 });
 
 it("arrow keys reach Custom without opening the dialog", async () => {
-  render(createElement(PrimaryColorCard));
+  render(<PrimaryColorCard />);
   const lime = screen.getByRole("radio", { name: "Lime" });
   lime.focus();
   fireEvent.keyDown(lime, { key: "ArrowRight" });
   await waitFor(() => expect(document.activeElement).toBe(custom()));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.keyUp(custom(), { key: "ArrowRight" });
+  fireEvent.click(custom());
+  screen.getByRole("dialog", { name: "Custom colour" });
+});
+
+it("the preview's nav item and focus ring follow the picked colour", () => {
+  openCustom();
+  typeHex(AMBER);
+  const preview = document.querySelector<HTMLElement>("[data-slot=color-preview]");
+  expect(preview?.style.getPropertyValue("--sidebar-primary")).toBe(AMBER);
+  expect(preview?.style.getPropertyValue("--ring")).toBe(AMBER);
+});
+
+it("using the picker clears a hex error", async () => {
+  openCustom();
+  typeHex("orange");
+  useColour();
+  screen.getByText(HEX_COLOR_ERROR);
+  fireEvent.keyDown(screen.getByRole("slider", { name: "Hue" }), { key: "ArrowRight", keyCode: 39 });
+  await waitFor(() => expect(screen.queryByText(HEX_COLOR_ERROR)).toBeNull());
+  expect(previewed()).toBe(hexField().value);
+});
+
+it("pressing the picker replaces bad hex text even when the colour stays the same", () => {
+  openCustom();
+  typeHex(BLACK);
+  typeHex("orange");
+  fireEvent.pointerDown(screen.getByRole("slider", { name: "Hue" }));
+  expect(hexField().value).toBe(BLACK);
+});
+
+it("Custom still opens when an arrow key is released outside the choices", async () => {
+  render(<PrimaryColorCard />);
+  const lime = screen.getByRole("radio", { name: "Lime" });
+  lime.focus();
+  fireEvent.keyDown(lime, { key: "ArrowRight" });
+  await waitFor(() => expect(document.activeElement).toBe(custom()));
+  act(() => custom().blur());
+  fireEvent.keyUp(document.body, { key: "ArrowRight" });
   fireEvent.click(custom());
   screen.getByRole("dialog", { name: "Custom colour" });
 });
