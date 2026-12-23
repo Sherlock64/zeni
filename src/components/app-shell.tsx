@@ -152,7 +152,7 @@ function AppLayout() {
   const navigationFirst = side === "left" || side === "top";
 
   return (
-    <div data-inset={inset} className={`group flex min-h-svh w-full data-[inset=true]:bg-sidebar ${bar ? "flex-col" : ""}`}>
+    <div data-inset={inset} data-position={side} className={`group flex min-h-svh w-full data-[inset=true]:bg-sidebar ${bar ? "flex-col" : ""}`}>
       {navigationFirst && navigation}
       <main
         className={`relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm ${PAGE_MARGIN[side]}`}

@@ -17,10 +17,10 @@ export function NavBar({ items, unreviewed, side, onOpenPalette }: NavBarProps) 
     <div
       data-slot="nav-bar"
       data-side={side}
-      className={`@container sticky z-20 shrink-0 bg-sidebar text-sidebar-foreground ${side === "top" ? "top-0 group-data-[inset=false]:border-b" : "bottom-0 group-data-[inset=false]:border-t"}`}
+      className={`@container sticky z-20 h-(--nav-bar-height) shrink-0 bg-sidebar text-sidebar-foreground ${side === "top" ? "top-0 group-data-[inset=false]:border-b" : "bottom-0 group-data-[inset=false]:border-t"}`}
     >
       <TooltipProvider>
-        <div className="flex h-14 items-center gap-1 px-2">
+        <div className="flex h-full items-center gap-1 px-2">
           <LogoLink />
           <nav aria-label="Main" className="ml-3 flex flex-1 items-center gap-1">
             {navPages(items, unreviewed).map((page) =>

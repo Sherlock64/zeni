@@ -41,7 +41,7 @@ How Zeni should look and behave on screen. Check a UI change against the items t
 - Position can also be Top or Bottom. One bar then replaces the rail and the navigation pane: the logo and the pages on the left, Settings and `>_` at the right end.
   - Each page shows its icon and name, with no tooltip. Below 62rem of bar width every page shows only its icon, with the rail's tooltip and count badge. The bar never scrolls.
   - The active page has the same highlight as in the rail.
-  - The bar stays in view. Anything that sticks to the top of a page sticks at `--page-top`, below the bar, and `scroll-padding` in `src/index.css` keeps jumped-to and focused items clear of it.
+  - The bar stays in view. Its height is `--nav-bar-height` in `src/index.css`. Anything that sticks to the top of a page sticks at `--page-top`, below the bar. `scroll-padding` keeps jumped-to and focused items clear of it. It is off while focus is in the bar, so moving through the bar never scrolls the page.
 - The navigation pane opens over the page from the rail's side and never pushes it.
   - Expand on hover (off by default) also opens it when the pointer rests on the rail. Opened this way, it does not take focus.
   - A grip bar always shows on the pane's edge. Drag it, or use the arrow keys, to resize the pane between its longest name and 16rem.

@@ -927,6 +927,8 @@ test("the bar lists every page, marks the active one and shows the unreviewed co
       PAGES.map((page) => (page === "Review" ? "Review, 3 unreviewed" : page)),
     ),
   );
+  const review = barNav().getByRole("link", { name: "Review, 3 unreviewed" });
+  expect(within(review).getAllByText("3").map((count) => count.className.includes("@min-[62rem]:hidden"))).toEqual([false, true]);
   expect(barNav().getByRole("link", { name: "Transactions" }).getAttribute("aria-current")).toBe("page");
 
   fireEvent.click(barNav().getByRole("link", { name: "Settings" }));
@@ -980,6 +982,14 @@ test("the bar's palette button opens the palette and hides when the palette is o
 
   fireEvent.click(await screen.findByRole("switch", { name: "Command palette" }));
   expect(bar().queryByRole("button", { name: "Command palette" })).toBeNull();
+});
+
+test("closing the palette with nothing focused before moves focus to the bar", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "top");
+  await renderHome();
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Search commands" }), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(bar().getByRole("link", { name: "Zeni, go to Transactions" })));
 });
 
 test("with a bar, Expand on hover is greyed out but keeps its value, and Ctrl B does nothing", async () => {
