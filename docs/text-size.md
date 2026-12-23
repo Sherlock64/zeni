@@ -58,7 +58,7 @@ The width grows and shrinks with the text size.
 The command palette is a list of pages and actions that you search by typing. Open it in one of these ways:
 
 - press Ctrl K
-- press the `>_` button below **Settings** in the rail
+- press the `>_` button below **Settings** in the rail, or at the right end of the bar
 - press **Command palette** in the navigation pane
 
 Type to filter the list. Move with the up and down arrow keys, and press Enter or click to run an entry. Escape closes the palette.
@@ -79,11 +79,17 @@ To turn the palette off, use **Settings > Appearance > Layout > Command palette*
 
 ## Sidebar position
 
-In **Settings > Appearance > Layout > Position**, pick Left (default) or Right. The rail and the navigation pane move to that side.
+In **Settings > Appearance > Layout > Position**, pick Left (default), Right, Top or Bottom.
+
+- **Left** and **Right** put the rail and the navigation pane on that side.
+- **Top** and **Bottom** replace the rail with one bar across the window. It stays in view while the page scrolls.
+  - The bar shows each page's icon and name. When the names don't fit, it shows only the icons. Point at an icon to see its name.
+  - **Settings** and the `>_` button are at the right end.
+  - The bar has no navigation pane, so **Expand on hover** is greyed out and Ctrl+B does nothing. Zeni keeps your Expand on hover choice for when you go back to Left or Right.
 
 ## Inset page
 
-**Settings > Appearance > Layout > Inset page** shows the page as a rounded pane beside the rail. It is on by default. Turn it off to let the page fill the window.
+**Settings > Appearance > Layout > Inset page** shows the page as a rounded pane beside the rail or the bar. It is on by default. Turn it off to let the page fill the window.
 
 ## Primary colour
 

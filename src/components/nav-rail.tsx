@@ -2,16 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { NavPaneResizer } from "@/components/nav-pane-resizer";
-import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
+import { ACTIVE_LINK, NavTooltip, PaletteButton, UnreviewedBadge } from "@/components/nav-parts";
 import { LogoLink } from "@/components/zeni-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useHoverExpand } from "@/hooks/use-hover-expand";
 import { useNavPaneWidth } from "@/hooks/use-nav-pane-width";
+import { navPages } from "@/lib/nav-items";
 import type { NavRailProps } from "@/types/ui";
-
-const activeLink = "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary";
 
 export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }: NavRailProps) {
   const [open, setOpen] = useState(false);
@@ -74,10 +73,8 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
     if (hover && !resizingByKeyboard) setOpen(false);
   }
 
-  const pages = items.map(({ to, label, icon: Icon }) => {
-    const count = to === "/review" && unreviewed > 0 ? unreviewed : null;
-    return { to, label, Icon, count, name: count ? `${label}, ${count} unreviewed` : label };
-  });
+  const pages = navPages(items, unreviewed);
+  const tooltipSide = right ? "left" : "right";
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -98,41 +95,18 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
         </SheetTrigger>
         <TooltipProvider>
           <nav aria-label="Main" className="flex flex-1 flex-col gap-2">
-            {pages.map(({ to, label, Icon, count, name }) => (
-              <Tooltip key={to}>
-                <TooltipTrigger asChild>
-                  <Button asChild variant="ghost" size="icon" className={`relative size-10 last:mt-auto ${activeLink}`}>
-                    <Link to={to} aria-label={name}>
-                      <Icon aria-hidden="true" className="size-5" />
-                      {count && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-0 right-0 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 text-primary-foreground tabular-nums"
-                        >
-                          {count}
-                        </span>
-                      )}
-                    </Link>
-                  </Button>
-                </TooltipTrigger>
-                <PopoverTooltipContent side={right ? "left" : "right"} sideOffset={4}>
-                  {label}
-                </PopoverTooltipContent>
-              </Tooltip>
+            {pages.map(({ to, label, icon: Icon, count, name }) => (
+              <NavTooltip key={to} text={label} side={tooltipSide}>
+                <Button asChild variant="ghost" size="icon" className={`relative size-10 last:mt-auto ${ACTIVE_LINK}`}>
+                  <Link to={to} aria-label={name}>
+                    <Icon aria-hidden="true" className="size-5" />
+                    {count && <UnreviewedBadge count={count} />}
+                  </Link>
+                </Button>
+              </NavTooltip>
             ))}
           </nav>
-          {onOpenPalette && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-10 shrink-0" aria-label="Command palette" onClick={onOpenPalette}>
-                  <TerminalIcon aria-hidden="true" className="size-5" />
-                </Button>
-              </TooltipTrigger>
-              <PopoverTooltipContent side={right ? "left" : "right"} sideOffset={4}>
-                Command palette (Ctrl K)
-              </PopoverTooltipContent>
-            </Tooltip>
-          )}
+          {onOpenPalette && <PaletteButton side={tooltipSide} onClick={onOpenPalette} />}
         </TooltipProvider>
       </div>
       <SheetContent
@@ -164,8 +138,8 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
             </Button>
           </SheetClose>
           <nav aria-label="Main" className="flex flex-1 flex-col gap-2">
-            {pages.map(({ to, label, Icon, count, name }) => (
-              <Button key={to} asChild variant="ghost" className={`h-10 justify-start gap-3 px-2.5 last:mt-auto ${activeLink}`}>
+            {pages.map(({ to, label, icon: Icon, count, name }) => (
+              <Button key={to} asChild variant="ghost" className={`h-10 justify-start gap-3 px-2.5 last:mt-auto ${ACTIVE_LINK}`}>
                 <Link to={to} aria-label={name} onClick={() => setOpen(false)}>
                   <Icon aria-hidden="true" className="size-5" />
                   {label}

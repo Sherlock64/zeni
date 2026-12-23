@@ -143,7 +143,7 @@ export function ReviewPage() {
   function selectionBar() {
     if (selectedIds.length === 0) return null;
     return (
-      <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-lg border bg-background px-4 py-3">
+      <div className="sticky top-(--page-top) z-10 flex flex-col gap-3 rounded-lg border bg-background px-4 py-3">
         <div className="flex flex-wrap items-center gap-4">
           <p className="text-sm font-medium tabular-nums">{selectedIds.length} selected</p>
           <label htmlFor={BULK_SELECT_ID} className="text-sm">

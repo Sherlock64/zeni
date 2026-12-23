@@ -85,6 +85,21 @@
   }
   html {
     @apply font-sans;
+    --nav-bar-height: 3.5rem;
+    --page-top: 0px;
+    --page-bottom: 0px;
+  }
+  html:has([data-inset="false"]) {
+    --nav-bar-height: calc(3.5rem + 1px);
+  }
+  html:has([data-position="top"]) {
+    --page-top: var(--nav-bar-height);
+  }
+  html:has([data-position="bottom"]) {
+    --page-bottom: var(--nav-bar-height);
+  }
+  html:has([data-slot="nav-bar"]):not(:has([data-slot="nav-bar"]:focus-within)) {
+    scroll-padding-block: calc(var(--page-top) + 0.5rem) calc(var(--page-bottom) + 0.5rem);
   }
   main {
     background-image: radial-gradient(ellipse 50% 100% at 50% 0, color-mix(in srgb, var(--primary) 10%, transparent), transparent);
@@ -95,6 +110,9 @@
   }
   [data-slot="nav-rail"] ~ main {
     background-position: calc(50% + 1.75rem) top;
+  }
+  [data-position="top"] > main {
+    background-position: center var(--page-top);
   }
   main:has(~ [data-slot="nav-rail"]) {
     background-position: calc(50% - 1.75rem) top;

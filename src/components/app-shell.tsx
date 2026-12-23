@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CategorizeBanner } from "@/components/categorize-banner";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CommandPalette } from "@/components/command-palette";
+import { NavBar } from "@/components/nav-bar";
 import { NavRail } from "@/components/nav-rail";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,7 +22,7 @@ import { UNREVIEWED_COUNT_KEY } from "@/lib/query-keys";
 import { SetupPage } from "@/pages/setup";
 import { StartupProblemPage } from "@/pages/startup-problem";
 import { UnlockPage } from "@/pages/unlock";
-import type { GateScreenProps } from "@/types/ui";
+import type { GateScreenProps, SidebarPosition } from "@/types/ui";
 
 function GateScreen({ children }: GateScreenProps) {
   return <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-8">{children}</main>;
@@ -128,34 +129,40 @@ export function AppShell() {
   return <AppLayout />;
 }
 
+const PAGE_MARGIN: Record<SidebarPosition, string> = {
+  left: "group-data-[inset=true]:my-2 group-data-[inset=true]:mr-2",
+  right: "group-data-[inset=true]:my-2 group-data-[inset=true]:ml-2",
+  top: "group-data-[inset=true]:mx-2 group-data-[inset=true]:mb-2",
+  bottom: "group-data-[inset=true]:mx-2 group-data-[inset=true]:mt-2",
+};
+
 function AppLayout() {
   const inset = useInsetPage();
   const side = useSidebarPosition();
   const unreviewed = useQuery({ queryKey: UNREVIEWED_COUNT_KEY, queryFn: unreviewedCount }).data ?? 0;
   const paletteEnabled = useCommandPalette();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const rail = (
-    <NavRail
-      items={NAV_ITEMS}
-      unreviewed={unreviewed}
-      side={side}
-      paletteOpen={paletteOpen}
-      onOpenPalette={paletteEnabled ? () => setPaletteOpen(true) : undefined}
-    />
+  const onOpenPalette = paletteEnabled ? () => setPaletteOpen(true) : undefined;
+  const bar = side === "top" || side === "bottom";
+  const navigation = bar ? (
+    <NavBar items={NAV_ITEMS} unreviewed={unreviewed} side={side} onOpenPalette={onOpenPalette} />
+  ) : (
+    <NavRail items={NAV_ITEMS} unreviewed={unreviewed} side={side} paletteOpen={paletteOpen} onOpenPalette={onOpenPalette} />
   );
+  const navigationFirst = side === "left" || side === "top";
 
   return (
-    <div data-inset={inset} className="group flex min-h-svh w-full data-[inset=true]:bg-sidebar">
-      {side === "left" && rail}
+    <div data-inset={inset} data-position={side} className={`group flex min-h-svh w-full data-[inset=true]:bg-sidebar ${bar ? "flex-col" : ""}`}>
+      {navigationFirst && navigation}
       <main
-        className={`relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:my-2 group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm ${side === "left" ? "group-data-[inset=true]:mr-2" : "group-data-[inset=true]:ml-2"}`}
+        className={`relative flex min-w-0 flex-1 flex-col bg-background group-data-[inset=true]:rounded-xl group-data-[inset=true]:border group-data-[inset=true]:shadow-sm ${PAGE_MARGIN[side]}`}
       >
         <UpdateBanner />
         <CategorizeBanner />
         <Outlet />
         <PendingReleaseNotes />
       </main>
-      {side === "right" && rail}
+      {!navigationFirst && navigation}
       {paletteEnabled && <CommandPalette pages={NAV_ITEMS} open={paletteOpen} onOpenChange={setPaletteOpen} />}
     </div>
   );

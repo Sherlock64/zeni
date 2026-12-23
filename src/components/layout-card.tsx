@@ -6,8 +6,10 @@ import { Switch } from "@/components/ui/switch";
 import { setCommandPalette, useCommandPalette } from "@/hooks/use-command-palette";
 import { setHoverExpand, useHoverExpand } from "@/hooks/use-hover-expand";
 import { setInsetPage, useInsetPage } from "@/hooks/use-inset-page";
-import { setSidebarPosition, useSidebarPosition } from "@/hooks/use-sidebar-position";
+import { setSidebarPosition, SIDEBAR_POSITIONS, useSidebarPosition } from "@/hooks/use-sidebar-position";
 import type { SidebarPosition } from "@/types/ui";
+
+const POSITION_NAMES: Record<SidebarPosition, string> = { left: "Left", right: "Right", top: "Top", bottom: "Bottom" };
 
 export function LayoutCard() {
   const id = useId();
@@ -15,6 +17,7 @@ export function LayoutCard() {
   const position = useSidebarPosition();
   const hover = useHoverExpand();
   const palette = useCommandPalette();
+  const bar = position === "top" || position === "bottom";
 
   return (
     <Card>
@@ -31,7 +34,7 @@ export function LayoutCard() {
           <Label htmlFor={id}>Inset page</Label>
         </div>
         <div className="flex items-center gap-3">
-          <Switch id={`${id}-hover`} checked={hover} onCheckedChange={setHoverExpand} />
+          <Switch id={`${id}-hover`} checked={hover} disabled={bar} onCheckedChange={setHoverExpand} />
           <Label htmlFor={`${id}-hover`}>Expand on hover</Label>
         </div>
         <div className="flex items-center gap-3">
@@ -46,13 +49,13 @@ export function LayoutCard() {
             aria-labelledby={`${id}-position`}
             value={position}
             onValueChange={(value) => setSidebarPosition(value as SidebarPosition)}
-            className="flex gap-x-6"
+            className="flex flex-wrap gap-x-6 gap-y-2"
           >
-            {(["left", "right"] as const).map((choice) => (
+            {SIDEBAR_POSITIONS.map((choice) => (
               <div key={choice} className="flex items-center gap-2">
                 <RadioGroupItem id={`${id}-${choice}`} value={choice} className="border-muted-foreground" />
                 <Label htmlFor={`${id}-${choice}`} className="font-normal">
-                  {choice === "left" ? "Left" : "Right"}
+                  {POSITION_NAMES[choice]}
                 </Label>
               </div>
             ))}

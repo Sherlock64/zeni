@@ -376,15 +376,33 @@ export type PagePath = "/transactions" | "/review" | "/transfers" | "/nicknames"
 
 export type NavItem = { to: PagePath; label: string; icon: LucideIcon };
 
+export type NavPage = NavItem & { count: number | null; name: string };
+
 export type LogoLinkProps = { onClick?: () => void; children?: ReactNode };
 
 export type NavRailProps = {
   items: readonly NavItem[];
   unreviewed: number;
-  side: SidebarPosition;
+  side: RailSide;
   paletteOpen: boolean;
   onOpenPalette?: () => void;
 };
+
+export type NavBarProps = Omit<NavRailProps, "side" | "paletteOpen"> & { side: BarSide };
+
+export type NavBarItemProps = { page: NavPage; tooltipSide: BarSide };
+
+export type NavTooltipProps = {
+  text: string;
+  side: SidebarPosition;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactNode;
+};
+
+export type PaletteButtonProps = { side: SidebarPosition; onClick: () => void };
+
+export type UnreviewedBadgeProps = { count: number; className?: string };
 
 export type NavPaneResizerProps = Pick<NavRailProps, "side">;
 
@@ -404,7 +422,11 @@ export type PaletteListProps = { entries: PaletteEntry[]; onChoose: (entry: Pale
 
 export type CategorizeActionsProps = { ledgerLoaded?: boolean };
 
-export type SidebarPosition = "left" | "right";
+export type RailSide = "left" | "right";
+
+export type BarSide = "top" | "bottom";
+
+export type SidebarPosition = RailSide | BarSide;
 
 export type ColorPreset = { name: string; value: string };
 
