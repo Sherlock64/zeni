@@ -25,13 +25,19 @@ describe("primary colour", () => {
     expect(primary()).toBe(VIOLET);
   });
 
+  it("applies a saved custom colour at startup", () => {
+    localStorage.setItem("zeni.primaryColor", "#123456");
+    initPrimaryColor();
+    expect(primary()).toBe("#123456");
+  });
+
   it("falls back to emerald for a missing, unknown or unreadable value", () => {
     initPrimaryColor();
     expect(primary()).toBe(EMERALD);
 
     localStorage.setItem("zeni.primaryColor", VIOLET);
     initPrimaryColor();
-    localStorage.setItem("zeni.primaryColor", "#123456");
+    localStorage.setItem("zeni.primaryColor", "tomato");
     initPrimaryColor();
     expect(primary()).toBe(EMERALD);
 

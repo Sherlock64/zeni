@@ -89,6 +89,14 @@ In **Settings > Appearance > Layout > Position**, pick Left (default) or Right. 
 
 In **Settings > Appearance > Primary colour**, pick Emerald (default), Teal, Sky, Blue, Violet, Pink or Lime. The change shows at once.
 
+To use any other colour:
+
+1. Pick **Custom**.
+2. Pick a colour in the square and the strip below it, or type its hex code, for example `#1a2b3c`. Only the preview changes.
+3. Press **Use this colour**. **Cancel** keeps the colour you had.
+
+Zeni accepts every colour and does not check that text stays readable on it. To go back, pick one of the named colours.
+
 The colour applies to:
 
 - primary buttons

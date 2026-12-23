@@ -120,6 +120,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
   - `hooks/use-job-status.ts` (polls `job_status`)
 - `text-size-card.tsx` (Settings) with `hooks/use-text-size.ts` (root font size, localStorage `zeni.textSize`, Ctrl shortcuts)
 - `components/primary-color-card.tsx` (Settings) with `hooks/use-primary-color.ts` (the presets, sets `--primary`, localStorage `zeni.primaryColor`)
+  - `components/custom-color-dialog.tsx` picks a custom colour, with `react-colorful`, a hex field and a preview.
 - `components/layout-card.tsx` (Settings, the Inset page, Expand on hover and Command palette switches and the Position choice) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`), `hooks/use-hover-expand.ts` (localStorage `zeni.hoverExpand`) and `hooks/use-sidebar-position.ts` (localStorage `zeni.sidebarPosition`)
 - `components/logo-card.tsx` (Settings > System, the Logo opens choice) with `hooks/use-logo-target.ts` (localStorage `zeni.logoTarget`)
   - `components/zeni-logo.tsx` draws the logo and its link, which opens the chosen page. The rail and the navigation pane use it.

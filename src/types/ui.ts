@@ -407,3 +407,13 @@ export type CategorizeActionsProps = { ledgerLoaded?: boolean };
 export type SidebarPosition = "left" | "right";
 
 export type ColorPreset = { name: string; value: string };
+
+export type ColorPreviewProps = { color: string };
+
+export type CustomColorFormProps = { onClose: () => void };
+
+export type CustomColorDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+};
