@@ -36,6 +36,7 @@ To open the pane with the pointer, turn on **Settings > Appearance > Layout > Ex
 
 - Rest the pointer on the rail for 200 milliseconds to open the pane.
 - With the setting on, the pane also closes when the pointer leaves it.
+  - It stays open while the grip has keyboard focus.
 - A pane opened by resting the pointer leaves focus where it was.
   - A key press outside the pane closes it. Ctrl, Shift, Alt or Meta alone do not.
 - The pane stays open while you drag its edge, even when the pointer leaves it.

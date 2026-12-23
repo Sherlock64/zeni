@@ -70,7 +70,8 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
 
   function onPaneLeave() {
     pointerX.current = undefined;
-    if (hover) setOpen(false);
+    const resizingByKeyboard = document.activeElement?.matches('[role="separator"]');
+    if (hover && !resizingByKeyboard) setOpen(false);
   }
 
   const pages = items.map(({ to, label, icon: Icon }) => {

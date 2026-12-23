@@ -778,14 +778,18 @@ test("dragging the pane's edge resizes it between the longest name and the full 
   await openPane();
   expect(paneRem()).toBe(16);
 
+  expect(pane()!.classList).toContain("min-w-min");
+  expect(grip().dataset.dragging).toBe("false");
   dragGrip(256, 224);
   expect(paneRem()).toBe(14);
+  expect(grip().dataset.dragging).toBe("true");
   fireEvent.pointerMove(grip(), { clientX: 20 });
   expect(paneRem()).toBe(NARROWEST_REM);
   fireEvent.pointerMove(grip(), { clientX: 900 });
   expect(paneRem()).toBe(16);
   fireEvent.pointerMove(grip(), { clientX: 216 });
   dropGrip();
+  expect(grip().dataset.dragging).toBe("false");
   fireEvent.pointerMove(grip(), { clientX: 250 });
   expect(paneRem()).toBe(13.5);
 
@@ -848,4 +852,34 @@ test("only the main mouse button drags the edge", async () => {
   fireEvent.pointerDown(grip(), { button: 2, clientX: 256 });
   fireEvent.pointerMove(grip(), { clientX: 224 });
   expect(paneRem()).toBe(16);
+});
+
+test("a drag captures the pointer, so leaving a pane opened by hovering can't end it", async () => {
+  layOutPane();
+  const capture = vi.spyOn(Element.prototype, "setPointerCapture");
+  onTestFinished(() => capture.mockRestore());
+  await renderWithHoverOn();
+  hoverOpen();
+
+  fireEvent.pointerDown(grip(), { button: 0, clientX: 256, pointerId: 7 });
+  expect(capture).toHaveBeenCalledExactlyOnceWith(7);
+  expect(capture.mock.contexts[0]).toBe(grip());
+});
+
+test("a pane that shrinks away from a resting pointer stays open while the grip has keyboard focus", async () => {
+  layOutPane();
+  await renderWithHoverOn();
+  const open = hoverOpen();
+  act(() => grip().focus());
+
+  fireEvent.keyDown(grip(), { key: "Home" });
+  fireEvent.pointerLeave(open);
+  wait(1000);
+  expect(pane()).not.toBeNull();
+
+  act(() => within(open).getByRole("button", { name: "Collapse navigation" }).focus());
+  fireEvent.pointerEnter(open);
+  fireEvent.pointerLeave(open);
+  wait(1000);
+  expect(pane()).toBeNull();
 });
