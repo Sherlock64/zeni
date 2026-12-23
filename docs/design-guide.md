@@ -38,6 +38,8 @@ How Zeni should look and behave on screen. Check a UI change against the items t
   - A palette action runs the handler of its on-page button, so busy, error and confirm states match.
 - The navigation pane opens over the page from the rail's side and never pushes it.
   - Expand on hover (off by default) also opens it when the pointer rests on the rail. Opened this way, it does not take focus.
+  - A grip bar always shows on the pane's edge. Drag it, or use the arrow keys, to resize the pane between its longest name and 16rem.
+  - The grip keeps its size while dragged. Only the grip turns primary, never the whole edge.
 - Rail tooltips open towards the page.
 - Inset page (on by default) shows the page as a rounded, bordered pane on the rail colour. Off, a border separates the rail from the page.
 

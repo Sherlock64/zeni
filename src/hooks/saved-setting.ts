@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export function savedSetting<T extends string | boolean>(storageKey: string, parse: (saved: string | null) => T) {
+export function savedSetting<T extends string | boolean | number>(storageKey: string, parse: (saved: string | null) => T) {
   const listeners = new Set<() => void>();
   let unsaved: T | null = null;
 
