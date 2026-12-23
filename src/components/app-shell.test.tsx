@@ -36,7 +36,7 @@ const insetPage = () => document.querySelector('[data-inset]:not([data-inset="fa
 const expandButton = () => screen.getByRole("button", { name: "Expand navigation" });
 const paneGone = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const insetSwitch = () => screen.findByRole("switch", { name: "Inset page" });
-const positionChoice = async (name: "Left" | "Right") =>
+const positionChoice = async (name: "Left" | "Right" | "Top" | "Bottom") =>
   within(await screen.findByRole("radiogroup", { name: "Position" })).getByRole("radio", { name });
 const railFollowsPage = () => Boolean(document.querySelector("main")!.compareDocumentPosition(rail()) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -882,4 +882,120 @@ test("a pane that shrinks away from a resting pointer stays open while the grip 
   fireEvent.pointerLeave(open);
   wait(1000);
   expect(pane()).toBeNull();
+});
+
+const barElement = () => document.querySelector<HTMLElement>('[data-slot="nav-bar"]');
+const bar = () => within(barElement()!);
+const barNav = () => within(bar().getByRole("navigation", { name: "Main" }));
+const barFollowsPage = () =>
+  Boolean(document.querySelector("main")!.compareDocumentPosition(barElement()!) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+function hideBarNames() {
+  const style = document.createElement("style");
+  style.textContent = ".hidden { display: none }";
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+}
+
+test.each([
+  ["Top", "top", false],
+  ["Bottom", "bottom", true],
+] as const)("Position %s replaces the rail with a bar and survives a restart", async (name, side, follows) => {
+  const settings = () => createMemoryHistory({ initialEntries: ["/settings"] });
+  const first = renderWithClient(<RouterProvider router={createRouter({ routeTree, history: settings() })} />);
+  const choice = await positionChoice(name);
+  const main = document.querySelector("main");
+  fireEvent.click(choice);
+  expect(barElement()?.getAttribute("data-side")).toBe(side);
+  expect(barFollowsPage()).toBe(follows);
+  expect(document.querySelector('[data-slot="nav-rail"]')).toBeNull();
+  expect(document.querySelector("main")).toBe(main);
+  expect(localStorage.getItem("zeni.sidebarPosition")).toBe(side);
+
+  first.unmount();
+  renderApp(settings());
+  expect((await positionChoice(name)).getAttribute("aria-checked")).toBe("true");
+  expect(barFollowsPage()).toBe(follows);
+});
+
+test("the bar lists every page, marks the active one and shows the unreviewed count", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "top");
+  backend.set("unreviewed_count", 3);
+  await renderHome();
+  await waitFor(() =>
+    expect(barNav().getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(
+      PAGES.map((page) => (page === "Review" ? "Review, 3 unreviewed" : page)),
+    ),
+  );
+  expect(barNav().getByRole("link", { name: "Transactions" }).getAttribute("aria-current")).toBe("page");
+
+  fireEvent.click(barNav().getByRole("link", { name: "Settings" }));
+  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  expect(barNav().getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+  expect(barNav().getByRole("link", { name: "Transactions" }).getAttribute("aria-current")).toBeNull();
+});
+
+test("the bar's logo opens the page chosen in Logo opens", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "top");
+  localStorage.setItem("zeni.logoTarget", "/review");
+  await renderHome();
+  fireEvent.click(bar().getByRole("link", { name: "Zeni, go to Review" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+});
+
+test.each([
+  ["top", "bottom"],
+  ["bottom", "top"],
+])("tooltips on the %s bar's icons open towards the page", async (side, towardsPage) => {
+  hideBarNames();
+  localStorage.setItem("zeni.sidebarPosition", side);
+  await renderHome();
+  const targets = [
+    ...PAGES.map((name) => [barNav().getByRole("link", { name }), name] as const),
+    [bar().getByRole("button", { name: "Command palette" }), "Command palette (Ctrl K)"] as const,
+  ];
+  for (const [target, text] of targets) {
+    act(() => target.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe(text);
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.getAttribute("data-side")).toBe(towardsPage);
+    act(() => target.blur());
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  }
+});
+
+test("a page whose name shows in the bar has no tooltip", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "top");
+  await renderHome();
+  act(() => barNav().getByRole("link", { name: "Review" }).focus());
+  await settle();
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+test("the bar's palette button opens the palette and hides when the palette is off", async () => {
+  localStorage.setItem("zeni.sidebarPosition", "bottom");
+  await renderSettings();
+  fireEvent.click(bar().getByRole("button", { name: "Command palette" }));
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Search commands" }), { key: "Escape" });
+  await paneGone();
+
+  fireEvent.click(await screen.findByRole("switch", { name: "Command palette" }));
+  expect(bar().queryByRole("button", { name: "Command palette" })).toBeNull();
+});
+
+test("with a bar, Expand on hover is greyed out but keeps its value, and Ctrl B does nothing", async () => {
+  localStorage.setItem("zeni.hoverExpand", "true");
+  await renderSettings();
+  fireEvent.click(await positionChoice("Top"));
+  const hover = await hoverSwitch();
+  expect(hover.hasAttribute("disabled")).toBe(true);
+  expect(hover.getAttribute("aria-checked")).toBe("true");
+  expect(localStorage.getItem("zeni.hoverExpand")).toBe("true");
+
+  fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+  await settle();
+  expect(pane()).toBeNull();
+
+  fireEvent.click(await positionChoice("Left"));
+  expect((await hoverSwitch()).hasAttribute("disabled")).toBe(false);
+  expect((await hoverSwitch()).getAttribute("aria-checked")).toBe("true");
 });

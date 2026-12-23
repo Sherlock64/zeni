@@ -69,8 +69,8 @@ export function CommandPalette({ pages, open, onOpenChange }: CommandPaletteProp
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const expand = document.querySelector<HTMLElement>('[data-slot="nav-rail"] [aria-haspopup="dialog"]');
-          (!opener.current || opener.current === document.body ? expand : opener.current)?.focus();
+          const navigation = document.querySelector<HTMLElement>('[data-slot="nav-rail"] [aria-haspopup="dialog"], [data-slot="nav-bar"] a');
+          (!opener.current || opener.current === document.body ? navigation : opener.current)?.focus();
           void runChosen();
         }}
       >

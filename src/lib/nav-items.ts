@@ -1,5 +1,5 @@
 import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
-import type { NavItem } from "@/types/ui";
+import type { NavItem, NavPage } from "@/types/ui";
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
@@ -10,3 +10,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/accounts", label: "Accounts", icon: LandmarkIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
+
+export function navPages(items: readonly NavItem[], unreviewed: number): NavPage[] {
+  return items.map((item) => {
+    const count = item.to === "/review" && unreviewed > 0 ? unreviewed : null;
+    return { ...item, count, name: count ? `${item.label}, ${count} unreviewed` : item.label };
+  });
+}

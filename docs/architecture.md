@@ -86,6 +86,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 
 - `components/app-shell.tsx` shows `pages/setup.tsx` or `pages/unlock.tsx` instead of the app until `security_status` is `unlocked` (`hooks/use-security-status.ts`)
   - Unlocked, it shows `components/nav-rail.tsx` (the rail, the navigation pane, Ctrl+B and opening on hover) beside the page, on the side from `hooks/use-sidebar-position.ts`.
+  - For Top and Bottom it shows `components/nav-bar.tsx` instead. `components/nav-parts.tsx` holds what the rail and the bar share.
   - `components/nav-pane-resizer.tsx` is the grip on the pane's edge. It saves the width in rem through `hooks/use-nav-pane-width.ts` (localStorage `zeni.navPaneWidth`).
   - It also mounts `components/command-palette.tsx` (Ctrl K, the list of pages, Settings tabs and actions) while `hooks/use-command-palette.ts` is on (localStorage `zeni.commandPalette`).
   - A palette action opens its page, then `hooks/use-palette-action.ts` hands it to the component that owns the button.
@@ -123,8 +124,8 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
   - `components/custom-color-dialog.tsx` picks a custom colour, with `react-colorful`, a hex field and a preview.
 - `components/layout-card.tsx` (Settings, the Inset page, Expand on hover and Command palette switches and the Position choice) with `hooks/use-inset-page.ts` (localStorage `zeni.insetPage`), `hooks/use-hover-expand.ts` (localStorage `zeni.hoverExpand`) and `hooks/use-sidebar-position.ts` (localStorage `zeni.sidebarPosition`)
 - `components/logo-card.tsx` (Settings > System, the Logo opens choice) with `hooks/use-logo-target.ts` (localStorage `zeni.logoTarget`)
-  - `components/zeni-logo.tsx` draws the logo and its link, which opens the chosen page. The rail and the navigation pane use it.
-- `lib/nav-items.ts` lists the pages with their names and icons, for the rail, the command palette and Logo opens
+  - `components/zeni-logo.tsx` draws the logo and its link, which opens the chosen page. The rail, the navigation pane and the bar use it.
+- `lib/nav-items.ts` lists the pages with their names and icons, for the rail, the bar, the command palette and Logo opens
 - `hooks/saved-setting.ts` keeps one choice in localStorage and tells every reader when it changes
   - The layout, command palette and logo hooks use it.
 - `pages/startup-problem.tsx` (backup failed, newer data) with `hooks/use-startup-status.ts`
