@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PopoverTooltipContent } from "@/components/popover-tooltip-content";
+import { LogoLink } from "@/components/zeni-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,17 +10,6 @@ import { useHoverExpand } from "@/hooks/use-hover-expand";
 import type { NavRailProps } from "@/types/ui";
 
 const activeLink = "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary";
-const logo = (
-  <svg viewBox="0 0 128 128" aria-hidden="true" className="size-7">
-    <path
-      d="M34 12 L94 12 L124 64 L94 116 L34 116 L4 64 Z"
-      className="fill-background stroke-primary"
-      strokeWidth="6"
-      strokeLinejoin="round"
-    />
-    <path d="M42 40 H86 V48 L54 84 H86 V92 H42 V84 L74 48 H42 Z" className="fill-primary" />
-  </svg>
-);
 
 export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }: NavRailProps) {
   const [open, setOpen] = useState(false);
@@ -96,9 +86,7 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
         onPointerDown={() => clearTimeout(timer.current)}
         className={`sticky top-0 flex h-svh w-14 shrink-0 flex-col items-center gap-2 overflow-y-auto bg-sidebar p-2 text-sidebar-foreground group-data-[inset=false]:w-[calc(3.5rem+1px)] ${right ? "group-data-[inset=false]:border-l" : "group-data-[inset=false]:border-r"}`}
       >
-        <Link to="/transactions" aria-label="Zeni, go to Transactions" className="flex size-10 shrink-0 items-center justify-center rounded-lg">
-          {logo}
-        </Link>
+        <LogoLink />
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label="Expand navigation">
             <OpenIcon aria-hidden="true" className="size-5" />
@@ -161,10 +149,9 @@ export function NavRail({ items, unreviewed, side, paletteOpen, onOpenPalette }:
         }}
       >
         <SheetTitle className="sr-only">Navigation</SheetTitle>
-        <div className="flex h-10 shrink-0 items-center gap-2 px-1.5">
-          {logo}
+        <LogoLink onClick={() => setOpen(false)}>
           <span className="text-base font-semibold tracking-tight">Zeni</span>
-        </div>
+        </LogoLink>
         <SheetClose asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label="Collapse navigation">
             <CloseIcon aria-hidden="true" className="size-5" />

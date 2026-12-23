@@ -183,6 +183,44 @@ test("the Zeni logo is drawn in the primary colour and opens Transactions", asyn
   expect(await screen.findByRole("heading", { level: 1, name: "Transactions" })).toBeTruthy();
 });
 
+test("the logo opens the page chosen in System", async () => {
+  renderApp(createMemoryHistory({ initialEntries: ["/settings?tab=system"] }));
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Logo opens" }), { key: "ArrowDown" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Review" }), { key: "Enter" });
+
+  fireEvent.click(await within(rail()).findByRole("link", { name: "Zeni, go to Review" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeTruthy();
+});
+
+test.each(PAGES.flatMap((page) => ["left", "right"].map((side) => [page, side])))(
+  "the logo opens %s after a restart, with the sidebar on the %s",
+  async (page, side) => {
+    localStorage.setItem("zeni.logoTarget", `/${page.toLowerCase()}`);
+    localStorage.setItem("zeni.sidebarPosition", side);
+    renderApp(createMemoryHistory({ initialEntries: [page === "Accounts" ? "/review" : "/accounts"] }));
+    fireEvent.click(await screen.findByRole("link", { name: `Zeni, go to ${page}` }));
+    expect(await screen.findByRole("heading", { level: 1, name: page })).toBeTruthy();
+  },
+);
+
+test("the logo in the navigation pane opens the chosen page and closes the pane", async () => {
+  localStorage.setItem("zeni.logoTarget", "/accounts");
+  await renderHome();
+  const pane = within(await openPane());
+  await waitFor(() => expect(document.activeElement).toBe(pane.getByRole("button", { name: "Collapse navigation" })));
+
+  fireEvent.click(pane.getByRole("link", { name: "Zeni, go to Accounts" }));
+  const heading = await screen.findByRole("heading", { level: 1, name: "Accounts" });
+  await paneGone();
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+test("the logo opens Transactions when the saved page is unknown", async () => {
+  localStorage.setItem("zeni.logoTarget", "/gone");
+  await renderHome();
+  expect(within(rail()).getByRole("link", { name: "Zeni, go to Transactions" })).toBeTruthy();
+});
+
 test("the expand button opens the named pane, and picking a page closes it and focuses the heading", async () => {
   await renderHome();
   expect(screen.queryByRole("dialog")).toBeNull();

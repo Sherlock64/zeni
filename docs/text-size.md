@@ -24,7 +24,7 @@ In a small window, Ctrl+= stops at 100%. Ctrl+- and Ctrl+0 replace a saved large
 
 ## Navigation
 
-The rail of icons at the side of the window opens each page. Point at a page icon, or move to it with Tab, to see its name. The Zeni logo opens Transactions.
+The rail of icons at the side of the window opens each page. Point at a page icon, or move to it with Tab, to see its name. The Zeni logo opens Transactions. To pick a different page, use **Settings > System > Logo opens**.
 
 To see the names beside the icons, press **Expand navigation** or Ctrl+B. The navigation pane opens over the page. It closes when you:
 

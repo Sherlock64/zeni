@@ -8,6 +8,7 @@ import { CommandErrorAlert } from "@/components/command-error-alert";
 import { CsvLayoutsCard } from "@/components/csv-layouts-card";
 import { TransfersCard } from "@/components/transfers-card";
 import { LayoutCard } from "@/components/layout-card";
+import { LogoCard } from "@/components/logo-card";
 import { PrimaryColorCard } from "@/components/primary-color-card";
 import { OllamaCard } from "@/components/ollama-card";
 import { InfoHint } from "@/components/info-hint";
@@ -101,6 +102,7 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="system" className={panel}>
           <AboutCard />
+          <LogoCard />
         </TabsContent>
       </Tabs>
     </Page>

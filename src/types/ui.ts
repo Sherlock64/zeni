@@ -372,8 +372,14 @@ export type LineDraft = { key: number; name: string; amount: string; categoryId:
 
 export type CategoryPillProps = { name: string; needsReview?: boolean; className?: string };
 
+export type PagePath = "/transactions" | "/review" | "/transfers" | "/nicknames" | "/categories" | "/accounts" | "/settings";
+
+export type NavItem = { to: PagePath; label: string; icon: LucideIcon };
+
+export type LogoLinkProps = { onClick?: () => void; children?: ReactNode };
+
 export type NavRailProps = {
-  items: readonly { to: LinkProps["to"]; label: string; icon: LucideIcon }[];
+  items: readonly NavItem[];
   unreviewed: number;
   side: SidebarPosition;
   paletteOpen: boolean;

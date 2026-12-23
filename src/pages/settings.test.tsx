@@ -48,7 +48,7 @@ test.each([
   ["Data", ["Backups", "CSV layouts", "Transfers", "Nicknames"]],
   ["AI", ["Ollama"]],
   ["Security", ["Security"]],
-  ["System", ["System"]],
+  ["System", ["System", "Zeni logo"]],
 ])("the %s tab shows only its cards", async (name, titles) => {
   renderPage();
   await findTab(name);
@@ -193,6 +193,33 @@ test.each([
   await settle();
   expect(selected()).toBe(name);
   expect(document.activeElement).toBe(document.body);
+});
+
+test("the logo target defaults to Transactions and is saved", async () => {
+  localStorage.clear();
+  onTestFinished(() => localStorage.clear());
+  const history = () => createMemoryHistory({ initialEntries: ["/settings?tab=system"] });
+  const first = renderWithClient(<RouterProvider router={createRouter({ routeTree, history: history() })} />);
+  const select = await screen.findByRole("combobox", { name: "Logo opens" });
+  expect(select.textContent).toBe("Transactions");
+
+  fireEvent.keyDown(select, { key: "ArrowDown" });
+  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+    "Transactions",
+    "Review",
+    "Transfers",
+    "Nicknames",
+    "Categories",
+    "Accounts",
+    "Settings",
+  ]);
+  fireEvent.keyDown(screen.getByRole("option", { name: "Accounts" }), { key: "Enter" });
+  await waitFor(() => expect(select.textContent).toBe("Accounts"));
+  expect(localStorage.getItem("zeni.logoTarget")).toBe("/accounts");
+
+  first.unmount();
+  renderPage("?tab=system");
+  expect((await screen.findByRole("combobox", { name: "Logo opens" })).textContent).toBe("Accounts");
 });
 
 test("shows no Error handling card", async () => {
