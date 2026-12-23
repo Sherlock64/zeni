@@ -1,5 +1,22 @@
 # Changelog
 
+## 12.1.0
+
+- In a window 1200 wide or less, or 720 high or less, text size is capped at 100%. Your saved size returns when the window grows.
+- Settings > Appearance has a primary colour choice: Emerald (default), Teal, Sky, Blue, Violet, Pink or Lime. It changes buttons, the active page in the rail, focus rings, the background glow and the logo in the app. The window and taskbar icon stay emerald.
+- Primary buttons now lighten on hover, so their text stays readable in every colour.
+- Settings > Appearance > Layout has a Position choice: Left (default) or Right. It moves the rail and the navigation pane to that side.
+- Settings > Appearance > Layout has an Expand on hover switch, off by default. When on, resting the pointer on the rail opens the navigation pane, and moving the pointer off the pane closes it.
+- Press Ctrl K, or the `>_` button below Settings, to open a command palette. Type to reach any page or Settings tab, or to import a file, categorize, back up, or add a category or nickname. The navigation pane has the same button.
+- Settings > Appearance > Layout has a Command palette switch, on by default. Off, the buttons are hidden and Ctrl K does nothing.
+- Settings > System has a Logo opens choice. It picks the page that the Zeni logo opens: Transactions (default), Review, Transfers, Nicknames, Categories, Accounts or Settings.
+- The Zeni logo in the navigation pane is now a link too. It opens the same page and closes the pane.
+- Drag the edge of the navigation pane to make it narrower or wider, or focus the grip on the edge and press the arrow keys. It goes from the width of its longest name up to the width it had before, and Zeni keeps your choice after a restart.
+- Settings > Appearance > Primary colour has a Custom choice. It opens a colour picker with a hex field and a preview. "Use this colour" applies any colour you pick, and Zeni keeps it after a restart.
+- Settings > Appearance > Position has two new choices, Top and Bottom. They replace the rail with one bar that shows every page by name, with Settings and the `>_` button at the right end.
+- When the names don't fit the window, the bar shows only the icons, and pointing at one shows its name.
+- With a bar, Expand on hover is greyed out and Ctrl B does nothing, because there is no navigation pane to open.
+
 ## 12.0.0
 
 - The sidebar is now a narrow rail of icons. **Expand navigation** or Ctrl+B opens the page names in a pane over the page, and the Zeni logo opens Transactions.
