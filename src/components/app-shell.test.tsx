@@ -849,7 +849,7 @@ test("only the main mouse button drags the edge", async () => {
   layOutPane();
   await renderHome();
   await openPane();
-  fireEvent.pointerDown(grip(), { button: 2, clientX: 256 });
+  fireEvent.pointerDown(grip(), { pointerId: 1, button: 2, clientX: 256 });
   fireEvent.pointerMove(grip(), { clientX: 224 });
   expect(paneRem()).toBe(16);
 });
