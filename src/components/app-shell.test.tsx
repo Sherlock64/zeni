@@ -765,7 +765,7 @@ function layOutPane() {
 }
 
 function dragGrip(from: number, ...path: number[]) {
-  fireEvent.pointerDown(grip(), { button: 0, clientX: from });
+  fireEvent.pointerDown(grip(), { pointerId: 1, button: 0, clientX: from });
   for (const clientX of path) fireEvent.pointerMove(grip(), { clientX });
 }
 
@@ -849,14 +849,14 @@ test("only the main mouse button drags the edge", async () => {
   layOutPane();
   await renderHome();
   await openPane();
-  fireEvent.pointerDown(grip(), { button: 2, clientX: 256 });
+  fireEvent.pointerDown(grip(), { pointerId: 1, button: 2, clientX: 256 });
   fireEvent.pointerMove(grip(), { clientX: 224 });
   expect(paneRem()).toBe(16);
 });
 
 test("a drag captures the pointer, so leaving a pane opened by hovering can't end it", async () => {
   layOutPane();
-  const capture = vi.spyOn(Element.prototype, "setPointerCapture");
+  const capture = vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
   onTestFinished(() => capture.mockRestore());
   await renderWithHoverOn();
   hoverOpen();
