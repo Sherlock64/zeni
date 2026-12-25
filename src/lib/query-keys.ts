@@ -1,4 +1,5 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { SecurityStatus } from "@/types/bindings/SecurityStatus";
 import type { QueryChange } from "@/types/ui";
 
 export const LEDGER_KEY = ["ledger"] as const;
@@ -49,6 +50,13 @@ const STALE: Record<QueryChange, readonly QueryKey[] | null> = {
 
 export async function invalidate(client: QueryClient, change: QueryChange): Promise<void> {
   const keys = STALE[change];
-  if (keys === null) return client.invalidateQueries();
+  if (keys === null) {
+    await client.invalidateQueries({ queryKey: SECURITY_STATUS_KEY });
+    const locked = client.getQueryData<SecurityStatus>(SECURITY_STATUS_KEY)?.state === "locked";
+    return client.invalidateQueries({
+      predicate: ({ queryKey }) => queryKey[0] !== SECURITY_STATUS_KEY[0],
+      refetchType: locked ? "none" : "active",
+    });
+  }
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
 }

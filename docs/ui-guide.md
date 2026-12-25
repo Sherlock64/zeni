@@ -12,6 +12,9 @@ For changes in `src/` pages, components, hooks or styles.
 - Backend only through `src/lib/commands.ts`, never `invoke`. `useQuery` reads, `useMutation` writes.
 - Query keys live in `src/lib/query-keys.ts`. The leaf is the command name. Row-derived views go under `["ledger", ...]`.
 - After a write, call `invalidate(queryClient, change)` only. Never call `invalidateQueries`.
+  - A restore locks the backend until `security_status` loads the key again.
+  - So `restore` refetches that query first, and the other queries after it.
+  - If Zeni stays locked, the others are only marked stale. They load after the unlock.
 - A query read in two components has one `queryOptions` object in `src/lib/queries.ts`. Every reader uses it.
 - Write a hook in `src/hooks/` only where it hides real logic (polling, several queries, derived state). Don't write one to wrap a single `useQuery`. Never copy query data into state with an effect.
 - Busy mutation → set `aria-disabled` on the button and guard the handler. Don't use `disabled`.

@@ -3,7 +3,9 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { FAKE_MASTER_PASSWORD } from "@/lib/fake-backend";
 import { routeTree } from "@/router";
 import { backend, deferred, never, renderWithClient, settle } from "@/test-setup";
+import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { NicknameSettings } from "@/types/bindings/NicknameSettings";
+import type { SecurityStatus } from "@/types/bindings/SecurityStatus";
 
 window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 window.scrollTo = () => {};
@@ -458,4 +460,74 @@ test("the Nicknames card title has an info icon and keeps its heading name", asy
   renderPage("?tab=data&setting=nicknames");
   expect(await screen.findByRole("button", { name: "About Nicknames" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Nicknames", level: 2 })).toBeTruthy();
+});
+
+function lockOnRestore(statusAfterRestore: SecurityStatus) {
+  const answers = { backup_settings: backend.get("backup_settings"), list_backups: backend.get("list_backups") as BackupFile[] };
+  const safety: BackupFile = { ...answers.list_backups[0], fileName: "zeni-20261115-141000-safety.zip", kind: "safety", createdAt: "2026-11-15 14:10:00" };
+  const before = backend.get("security_status") as SecurityStatus;
+  let restored = false;
+  let session = true;
+  const guarded = (answer: () => unknown) => () => {
+    if (!session) throw { kind: "Locked", message: "Unlock Zeni first." };
+    return answer();
+  };
+  backend
+    .on("restore_backup", () => {
+      restored = true;
+      session = false;
+      return null;
+    })
+    .on("security_status", async () => {
+      if (!restored) return before;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      session = statusAfterRestore.state === "unlocked";
+      return statusAfterRestore;
+    })
+    .on("unlock", () => {
+      session = true;
+      statusAfterRestore = before;
+      return null;
+    })
+    .on("backup_settings", guarded(() => answers.backup_settings))
+    .on("list_backups", guarded(() => (restored ? [safety, ...answers.list_backups] : answers.list_backups)));
+}
+
+async function restoreFirstBackup() {
+  renderData();
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Restore the / }))[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Replace my data" }));
+}
+
+test("after a restore, the backup settings and the new safety copy load once the key is back", async () => {
+  lockOnRestore({ state: "unlocked", keyringSaved: true, recoveryCodesLeft: 8 });
+  await restoreFirstBackup();
+  expect(await screen.findByText("Backup restored")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Restore the safety copy from Nov 15, 2026 at 14:10" })).toBeTruthy();
+  await settle();
+  expect(screen.getByLabelText("Automatic backups to keep")).toBeTruthy();
+  expect(screen.queryByText("Couldn't load backup settings")).toBeNull();
+  expect(screen.queryByText("Couldn't list backups")).toBeNull();
+});
+
+test("a restored backup that needs its master password opens the unlock screen", async () => {
+  lockOnRestore({ state: "locked", reason: "keyMissing", canUndoRestore: true });
+  await restoreFirstBackup();
+  expect(await screen.findByRole("heading", { level: 1, name: "Unlock Zeni" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Undo restore" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Backups" })).toBeNull();
+});
+
+test("unlocking after a restore shows no leftover backup errors while the card reloads", async () => {
+  lockOnRestore({ state: "locked", reason: "keyMissing", canUndoRestore: true });
+  await restoreFirstBackup();
+  fireEvent.change(await screen.findByLabelText("Master password"), { target: { value: FAKE_MASTER_PASSWORD } });
+  await settle();
+  const releases = [backend.hold("backup_settings"), backend.hold("list_backups")];
+  fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+  expect(await screen.findByRole("heading", { name: "Backups" })).toBeTruthy();
+  await settle();
+  expect(screen.queryByText("Unlock Zeni first.")).toBeNull();
+  for (const release of releases) release();
+  expect(await screen.findByRole("button", { name: "Restore the safety copy from Nov 15, 2026 at 14:10" })).toBeTruthy();
 });
