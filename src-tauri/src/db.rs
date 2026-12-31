@@ -566,6 +566,75 @@ mod tests {
     }
 
     #[test]
+    fn budget_migration_marks_the_card_payment_category_even_when_renamed() {
+        let card = "SELECT id FROM categories WHERE card_payment = 1";
+        for (name, before, expected) in [
+            ("kept", "SELECT 1", vec![22]),
+            (
+                "renamed",
+                "UPDATE categories SET name = 'Visa' WHERE id = 22",
+                vec![22],
+            ),
+            (
+                "own",
+                "DELETE FROM categories WHERE id = 22; \
+                 INSERT INTO categories (id, name, kind, sort_order) \
+                 VALUES (90, 'credit card payment', 'transfer', 90)",
+                vec![90],
+            ),
+            ("deleted", "DELETE FROM categories WHERE id = 22", vec![]),
+            (
+                "spending",
+                "UPDATE categories SET kind = 'spending' WHERE id = 22",
+                vec![],
+            ),
+        ] {
+            let dir = temp_dir(&format!("migrate-0015-{name}"));
+            let _ = fs::remove_dir_all(&dir);
+            let path = dir.join("zeni.db");
+            create_private_dir(&dir).unwrap();
+            tauri::async_runtime::block_on(async {
+                let mut v14 = sqlx::migrate!("./migrations");
+                v14.migrations = v14
+                    .migrations
+                    .iter()
+                    .filter(|m| m.version <= 14)
+                    .cloned()
+                    .collect();
+                let options = SqliteConnectOptions::new()
+                    .filename(&path)
+                    .create_if_missing(true);
+                let pool = SqlitePool::connect_with(options).await.unwrap();
+                v14.run(&pool).await.unwrap();
+                sqlx::raw_sql(before).execute(&pool).await.unwrap();
+                sqlx::raw_sql(
+                    "INSERT INTO model_builds (name, base_model, example_count, sent) \
+                     VALUES ('zeni-1', 'phi4-mini', 1, '{}')",
+                )
+                .execute(&pool)
+                .await
+                .unwrap();
+                pool.close().await;
+
+                let pool = open(&path).await.unwrap();
+                let marked: Vec<i64> = sqlx::query_scalar(card).fetch_all(&pool).await.unwrap();
+                assert_eq!(marked, expected, "{name}");
+                let stale = "SELECT out_of_date FROM model_builds";
+                let after: i64 = sqlx::query_scalar(stale).fetch_one(&pool).await.unwrap();
+                assert_eq!(after, 0, "the update leaves builds up to date");
+                sqlx::raw_sql("UPDATE categories SET name = 'Food' WHERE id = 4")
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                let after: i64 = sqlx::query_scalar(stale).fetch_one(&pool).await.unwrap();
+                assert_eq!(after, 1, "a later edit still marks them");
+                pool.close().await;
+            });
+            fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
     fn account_names_migration_numbers_repeats_and_joins_owner_spellings() {
         let dir = temp_dir("migrate-0014");
         let _ = fs::remove_dir_all(&dir);

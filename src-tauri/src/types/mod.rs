@@ -1,6 +1,7 @@
 mod accounts;
 mod attachments;
 mod backup;
+mod budget;
 mod categories;
 mod categorize;
 mod clock;
@@ -24,6 +25,7 @@ mod updates;
 pub use accounts::*;
 pub use attachments::*;
 pub use backup::*;
+pub use budget::*;
 pub use categories::*;
 pub use categorize::*;
 pub use clock::*;

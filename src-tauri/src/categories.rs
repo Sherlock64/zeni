@@ -13,9 +13,10 @@ const MAX_DESCRIPTION_CHARS: usize = 200;
 macro_rules! select {
     ($clause:literal) => {
         concat!(
-            "SELECT c.id, c.name, c.description, c.kind, c.sort_order, c.built_in, \
+            "SELECT c.id, c.name, c.description, c.kind, c.sort_order, c.built_in, c.card_payment, \
              COALESCE(r.n, 0) AS row_count, \
-             (SELECT COUNT(*) FROM nicknames WHERE default_category_id = c.id) AS nickname_count \
+             (SELECT COUNT(*) FROM nicknames WHERE default_category_id = c.id) AS nickname_count, \
+             (SELECT COUNT(DISTINCT month) FROM budget_bills WHERE category_id = c.id) AS budget_month_count \
              FROM categories c LEFT JOIN (SELECT category_id, COUNT(*) AS n \
              FROM (SELECT raw_transaction_id, category_id FROM effective_categories UNION SELECT raw_transaction_id, category_id FROM transaction_lines) GROUP BY category_id) r ON r.category_id = c.id ",
             $clause
@@ -32,7 +33,9 @@ fn category(row: SqliteRow) -> Result<Category, AppError> {
         sort_order: row.try_get("sort_order")?,
         row_count: row.try_get("row_count")?,
         nickname_count: row.try_get("nickname_count")?,
+        budget_month_count: row.try_get("budget_month_count")?,
         built_in: row.try_get("built_in")?,
+        card_payment: row.try_get("card_payment")?,
     })
 }
 
@@ -276,6 +279,7 @@ mod tests {
             name: name.into(),
             description: description.into(),
             kind: CategoryKind::Spending,
+            card_payment: false,
         }
     }
 
@@ -372,6 +376,46 @@ mod tests {
     }
 
     #[test]
+    fn only_a_transfer_category_keeps_the_card_payment_mark() {
+        run("card-payment", async |state, _| {
+            let listed = list(state).await.unwrap();
+            let marked: Vec<&str> = listed
+                .iter()
+                .filter(|c| c.card_payment)
+                .map(|c| c.name.as_str())
+                .collect();
+            assert_eq!(marked, ["Credit card payment"]);
+            let request = |name: &str, kind| NewCategory {
+                name: name.into(),
+                description: String::new(),
+                kind,
+                card_payment: true,
+            };
+            let card = add(state, request("Visa", CategoryKind::Transfer))
+                .await
+                .unwrap();
+            assert!(card.card_payment);
+            let food = add(state, request("Pets", CategoryKind::Spending))
+                .await
+                .unwrap();
+            assert!(!food.card_payment);
+            let changed = update(
+                state,
+                UpdateCategoryRequest {
+                    id: card.id,
+                    name: "Visa".into(),
+                    description: String::new(),
+                    kind: CategoryKind::Income,
+                    card_payment: true,
+                },
+            )
+            .await
+            .unwrap();
+            assert!(!changed.card_payment);
+        });
+    }
+
+    #[test]
     fn a_fresh_database_lists_the_starter_categories_in_order() {
         run("categories-starter", async |state, _| {
             let categories = list(state).await.unwrap();
@@ -404,6 +448,7 @@ mod tests {
                 state,
                 NewCategory {
                     kind: CategoryKind::Income,
+                    card_payment: false,
                     ..new("  Side gig ", "  Freelance work  ")
                 },
             )
@@ -454,6 +499,7 @@ mod tests {
                     name: " GROCERIES ".into(),
                     description: " Food ".into(),
                     kind: CategoryKind::Spending,
+                    card_payment: false,
                 },
             )
             .await
@@ -474,6 +520,7 @@ mod tests {
                 name: name.into(),
                 description: description.into(),
                 kind: CategoryKind::Income,
+                card_payment: false,
             };
             let cases = [
                 (request("", ""), "Enter a category name."),
@@ -525,6 +572,7 @@ mod tests {
                     name: "Groceries".into(),
                     description: "Food".into(),
                     kind: CategoryKind::Transfer,
+                    card_payment: false,
                 },
             )
             .await
@@ -735,6 +783,7 @@ mod tests {
                         name: "Food".into(),
                         description: String::new(),
                         kind: CategoryKind::Spending,
+                        card_payment: false,
                     },
                 )
                 .await
@@ -782,6 +831,7 @@ mod tests {
                 name: "Pets".into(),
                 description: String::new(),
                 kind: CategoryKind::Spending,
+                card_payment: false,
             };
             assert!(matches!(
                 update(&state, update_request).await,
@@ -831,6 +881,7 @@ mod tests {
                     name: "Moves".into(),
                     description: "x".into(),
                     kind: CategoryKind::Spending,
+                    card_payment: false,
                 },
             )
             .await;
@@ -863,6 +914,7 @@ mod tests {
                         name: "Renamed".into(),
                         description: "x".into(),
                         kind: CategoryKind::Income,
+                        card_payment: false,
                     },
                 )
                 .await;

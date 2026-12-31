@@ -41,8 +41,12 @@ pub struct Category {
     pub row_count: u32,
     /// Nicknames defaulting to it.
     pub nickname_count: u32,
+    /// Months of the budget with a bill in it.
+    pub budget_month_count: u32,
     /// The app's own category; it can't be renamed, edited or deleted.
     pub built_in: bool,
+    /// A transfer category that counts as spending on the Budget page.
+    pub card_payment: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -52,6 +56,8 @@ pub struct NewCategory {
     pub name: String,
     pub description: String,
     pub kind: CategoryKind,
+    /// Kept only for the transfer kind.
+    pub card_payment: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -63,6 +69,8 @@ pub struct UpdateCategoryRequest {
     pub name: String,
     pub description: String,
     pub kind: CategoryKind,
+    /// Kept only for the transfer kind.
+    pub card_payment: bool,
 }
 
 #[derive(Debug, Deserialize, TS)]

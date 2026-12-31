@@ -7,15 +7,16 @@ use tauri_plugin_opener::OpenerExt;
 use crate::keyring::SecretService;
 use crate::types::{
     Account, AccountDeleteCounts, AccountNumbers, AppError, AppInfo, AppState, AttachFilesRequest,
-    AttachFilesResult, Attachment, AttachmentRequest, BackupFile, BackupSettings, BuildPreview,
-    BuildRequest, Category, ChooseImportAccountRequest, CommitImportRequest,
-    ContinueStartupRequest, CsvLayout, CsvMapping, CsvPreviewRow, DeleteAccountRequest,
-    DeleteCategoryRequest, DeleteCsvLayoutRequest, DeleteNicknameRequest,
-    DeleteNicknameRuleRequest, ImportFileRequest, ImportRecord, ImportStep, ImportSummary,
-    JobStatus, LinkTransferRowsRequest, ListAttachmentsRequest, ListTransactionLinesRequest,
-    ListTransferLinksRequest, MarkReviewedRequest, ModelBuild, NewAccount, NewCategory, Nickname,
-    NicknameSettings, OllamaSettings, OllamaStatus, ReadReceiptPageRequest, ReceiptPage,
-    RecoverRequest, RecoveryCodes, ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest,
+    AttachFilesResult, Attachment, AttachmentRequest, BackupFile, BackupSettings, Bill,
+    BudgetMonth, BudgetMonthRequest, BuildPreview, BuildRequest, Category,
+    ChooseImportAccountRequest, CommitImportRequest, ContinueStartupRequest, CsvLayout, CsvMapping,
+    CsvPreviewRow, DeleteAccountRequest, DeleteBillRequest, DeleteCategoryRequest,
+    DeleteCsvLayoutRequest, DeleteNicknameRequest, DeleteNicknameRuleRequest, ImportFileRequest,
+    ImportRecord, ImportStep, ImportSummary, JobStatus, LinkTransferRowsRequest,
+    ListAttachmentsRequest, ListTransactionLinesRequest, ListTransferLinksRequest,
+    MarkReviewedRequest, ModelBuild, NewAccount, NewBill, NewCategory, Nickname, NicknameSettings,
+    OllamaSettings, OllamaStatus, ReadReceiptPageRequest, ReceiptPage, RecoverRequest,
+    RecoveryCodes, ReleaseNotes, ReorderCategoriesRequest, RestoreBackupRequest,
     RevealAccountNumbersRequest, RevertImportRequest, ReviewGroup, RuleInput, SaveCsvLayoutRequest,
     SaveNicknameRuleRequest, SaveTransactionLinesRequest, SecurityStatus,
     SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
@@ -24,13 +25,14 @@ use crate::types::{
     SetUpdateChecksRequest, SetupRequest, SetupResponse, SpendingQuery, SpendingSummary,
     StartCategorizeRequest, StartModelDownloadRequest, Startup, StartupStatus, TransactionLine,
     TransactionPage, TransactionQuery, TransferLinkList, TransferLinkRequest, TransferScan,
-    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateCategoryRequest,
-    UpdateCsvLayoutRequest, UpdateNicknameRequest, UpdateNicknameRuleRequest, UpdateStatus,
+    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateBillRequest,
+    UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
+    UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
-    accounts, attachments, backup, builds, categories, categorize, csv_layouts, db, imports, jobs,
-    lines, nicknames, ollama, overlay, receipts, release_notes, review, security, spending,
-    startup, transactions, transfers, updates,
+    accounts, attachments, backup, budget, builds, categories, categorize, csv_layouts, db,
+    imports, jobs, lines, nicknames, ollama, overlay, receipts, release_notes, review, security,
+    spending, startup, transactions, transfers, updates,
 };
 
 async fn picked(
@@ -432,6 +434,35 @@ pub async fn unlink_transfer(
     request: TransferLinkRequest,
 ) -> Result<(), AppError> {
     transfers::unlink(&state, request).await
+}
+
+#[tauri::command]
+pub async fn budget_month(
+    state: State<'_, AppState>,
+    request: BudgetMonthRequest,
+) -> Result<BudgetMonth, AppError> {
+    budget::month(&state, request).await
+}
+
+#[tauri::command]
+pub async fn add_bill(state: State<'_, AppState>, request: NewBill) -> Result<Bill, AppError> {
+    budget::add(&state, request).await
+}
+
+#[tauri::command]
+pub async fn update_bill(
+    state: State<'_, AppState>,
+    request: UpdateBillRequest,
+) -> Result<Bill, AppError> {
+    budget::update(&state, request).await
+}
+
+#[tauri::command]
+pub async fn delete_bill(
+    state: State<'_, AppState>,
+    request: DeleteBillRequest,
+) -> Result<(), AppError> {
+    budget::delete(&state, request).await
 }
 
 #[tauri::command]
