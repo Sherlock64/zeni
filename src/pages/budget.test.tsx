@@ -258,6 +258,58 @@ test("a filled form adds the bill to the month on screen", async () => {
   await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
+test("adding a bill in one month leaves the next month alone", async () => {
+  backend.set("budget_bills", { "2026-10": [bill(2, "Music")], "2026-11": [bill(5, "Music")] });
+  renderPage();
+  await table();
+  press("Add bill");
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Bill"), { target: { value: "Rent" } });
+  fireEvent.change(dialog.getByLabelText("Monthly amount"), { target: { value: "900" } });
+  await choose(await dialog.findByRole("combobox", { name: "Category" }), "Housing");
+  await choose(dialog.getByRole("combobox", { name: "Owner" }), "Sam");
+  fireEvent.click(dialog.getByRole("radio", { name: "Need" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Save bill" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(bills().map((saved) => saved.name)).toEqual(["Music", "Rent"]);
+  expect(bills("2026-11").map((saved) => saved.name)).toEqual(["Music"]);
+});
+
+test("the pencil waits for a change still saving in the row, so the form shows it", async () => {
+  renderPage();
+  const amount = await amountOf("Music");
+  const release = backend.hold("update_bill");
+  fireEvent.change(amount, { target: { value: "75" } });
+  fireEvent.blur(amount);
+  press("Edit Music");
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  release();
+  const dialog = within(await screen.findByRole("dialog", { name: "Edit Music" }));
+  expect((dialog.getByLabelText("Monthly amount") as HTMLInputElement).value).toBe("75.00");
+  fireEvent.change(dialog.getByLabelText("Bill"), { target: { value: "Radio" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save bill" }));
+  await waitFor(() => expect(saved(2)).toMatchObject({ name: "Radio", amountCents: 7500 }));
+});
+
+test("Escape and leaving the field do nothing while an amount is saving", async () => {
+  const update = vi.fn();
+  renderPage();
+  const amount = await amountOf("Music");
+  const release = backend.hold("update_bill");
+  fireEvent.change(amount, { target: { value: "75" } });
+  fireEvent.keyDown(amount, { key: "Enter" });
+  await settle();
+  fireEvent.keyDown(amount, { key: "Escape" });
+  expect(amount.value).toBe("75");
+  expect(amount.readOnly).toBe(true);
+  backend.on("update_bill", update);
+  fireEvent.blur(amount);
+  await settle();
+  expect(update).not.toHaveBeenCalled();
+  release();
+});
+
 test("the pencil opens the filled form, and only what changed is saved", async () => {
   backend.set("budget_bills", { "2026-10": [bill(2, "Music", { categoryId: null, owner: "Gone" })] });
   renderPage();
