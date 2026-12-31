@@ -35,6 +35,8 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `nicknames.rs` (matching engine, rule CRUD, stale setting)
   - Import commit calls `match_import`.
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
+- `budget.rs` (budget months and bills: copy a month on first open, add, change and delete a bill, planned and real totals)
+  - It reads spending from `ledger.rs`.
 - `overlay.rs` (set a row's category and note, or many rows' category with `set_many`)
   - It reads the `effective_categories` view.
 - `ollama.rs` (`OllamaClient` port, settings, status, download)
@@ -107,6 +109,9 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `components/backup-card.tsx` is the Backups card in Settings (folder, retention, back up now, restore)
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page
+- `pages/budget.tsx` is the Budget page
+  - `components/budget-table.tsx` lists the bills by category and saves changes made in a row.
+  - `components/bill-dialog.tsx` adds, changes and removes a bill.
 - `components/rename-dialog.tsx` (right-click Rename it on Transactions) and the Nicknames card in Settings use `components/nickname-rule-fields.tsx`
 - Categories and Ollama:
   - `pages/categories.tsx` (list, drag reorder, with `category-form.tsx` and `category-delete-dialog.tsx`)
@@ -166,7 +171,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
   - `snapshot.html` and `src/snapshot.ts` are the dev-only mocked-IPC entry for snapshots. The release build excludes them.
 - `plans/`: `ROADMAP.md` plans major new features. It holds ideas, not strict rules.
 - `docs/`:
-  - User guides: `verify.md` (drive the real app with tauri-driver), `install.md` (install, update, uninstall and required checks), `categories.md` (Ollama, review and builds), `text-size.md`.
+  - User guides: `verify.md` (drive the real app with tauri-driver), `install.md` (install, update, uninstall and required checks), `categories.md` (Ollama, review and builds), `budget.md` (months and bills), `text-size.md`.
   - `architecture.md` (component and flow diagrams), `glossary.md` (domain terms), `database.md` (schema detail).
   - `backend-guide.md`, `database-guide.md`, `ui-guide.md`, `ci-guide.md` (rules for working in each area).
   - `docs-guide.md` (how docs and skill files are written).
@@ -179,7 +184,7 @@ flowchart LR
   subgraph Shell["Tauri 2 shell (one desktop window)"]
     direction LR
     subgraph UI["React UI (src/)"]
-      Pages["Pages: setup, unlock, accounts,<br/>transactions, review, nicknames,<br/>categories, settings"]
+      Pages["Pages: setup, unlock, accounts,<br/>transactions, review, nicknames,<br/>categories, budget, settings"]
       Router["TanStack Router"]
       Query["TanStack Query"]
       Cmds["Typed command layer<br/>src/lib/commands.ts<br/>+ ts-rs bindings (src/types/bindings/)"]
@@ -197,23 +202,24 @@ flowchart LR
       Ledger["ledger.rs<br/>transaction reads, account scope"]
       Backup["backup.rs"]
       Cat["Categories<br/>categories.rs, overlay.rs, review.rs,<br/>spending.rs"]
+      Budget["budget.rs"]
       Jobs["jobs.rs<br/>one job slot (AppState.jobs)"]
       Run["categorize.rs, builds.rs"]
       Start["startup.rs, version.rs<br/>pre-update backup"]
       Updates["updates.rs, release_notes.rs<br/>update check, CHANGELOG.md notes"]
       Oll["ollama.rs<br/>client, 127.0.0.1 only"]
-      Wrappers --> Security & Accounts & Import & Tx & Backup & Cat & Run & Jobs
+      Wrappers --> Security & Accounts & Import & Tx & Backup & Cat & Budget & Run & Jobs
       Run --> Jobs & Oll
       Oll --> Jobs
       Backup -- "stop_and_wait" --> Jobs
       Security --> Crypto & Keyring
       Accounts --> Crypto
-      Tx & Cat & Run & Import --> Ledger
+      Tx & Cat & Budget & Run & Import --> Ledger
     end
     Cmds -- "invoke (IPC)" --> Wrappers
   end
   subgraph Data["Where data lives"]
-    DB[("SQLite zeni.db<br/>raw imports: imports, raw_transactions (never updated)<br/>derived: accounts, CSV layouts, nicknames, categories, model builds, settings")]
+    DB[("SQLite zeni.db<br/>raw imports: imports, raw_transactions (never updated)<br/>derived: accounts, CSV layouts, nicknames, categories, budgets, model builds, settings")]
     OSK[("OS keyring<br/>Secret Service: data key")]
     BK[("Backup folder<br/>timestamped zip archives")]
     OL[("Ollama on this computer<br/>127.0.0.1:port")]

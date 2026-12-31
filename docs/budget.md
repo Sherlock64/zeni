@@ -1,0 +1,62 @@
+# Budget
+
+The Budget page shows what you plan to pay each month next to what you really spent. Open **Budget** in the rail, or search for it in the command palette. Your imported data never changes.
+
+## Before you start
+
+Every bill has an owner, and the owners come from your accounts. While an account has no owner, the page lists that account and shows no budget. Click **Go to Accounts** and add the owner there.
+
+## Months
+
+The page opens on the current month. The arrows beside the month's name move one month at a time. You can plan up to one month ahead.
+
+- Each month has its own bills. A change in one month never changes another.
+- The first time you open a month, it starts as a copy of the latest earlier month that has bills.
+- You can change past months.
+- A month before your first budget has no bills. The page says "No bills planned yet" and offers **Add bill**.
+
+## Bills
+
+A bill is something you expect to pay every month, such as rent.
+
+1. Click **Add bill**.
+2. Fill in the name, the monthly amount, the category, the owner and the type.
+3. Click **Save bill**.
+
+| Field | What to enter |
+|---|---|
+| **Bill** | A name of 1 to 100 characters |
+| **Monthly amount** | An amount such as `49.99`, up to $1,000,000,000 |
+| **Category** | A spending category, or a transfer category marked **Card payments** |
+| **Owner** | One of the owners on your accounts |
+| **Type** | **Need** or **Want** |
+
+You can change the type, the owner and the amount in the table. An amount saves when you press Enter or leave the field. Press Escape to undo what you typed. Zeni doesn't save an amount it can't read, and says why below the field.
+
+To change any field or remove the bill, click its pencil.
+
+## Planned and real
+
+The table groups bills by category. Each category shows two totals:
+
+- **Total planned**: the sum of its bills.
+- **Real**: what you spent in that category that month. It follows the [spending rules](categories.md#spending-rules).
+
+When Real is higher than planned, it is red and says **Over**. Zeni compares categories. It never matches a transaction to a bill.
+
+**Spent**, above the table, is all your spending for the month. It includes categories with no bill, and money out with no category.
+
+### Credit card payments
+
+Payments to a credit card count as spending on this page, and you can plan a bill for them. Other transfers never count.
+
+Zeni knows a card payment by its category. The starter category **Credit card payment** is already marked. To mark another one, edit it on the **Categories** page, choose the kind **Transfer** and tick **Credit card payments**.
+
+## When names change
+
+- **Category renamed**: its bills show the new name.
+- **Category deleted**: its bills in every month move to the category you choose. If you choose none, they stay under **Uncategorized** with the same amounts, and Real shows a dash. Use the pencil to give them a category.
+- **Owner renamed**: when no other account has the old name, bills in every month get the new name. Otherwise they keep the old one.
+- **Account deleted**: its owner's bills stay.
+
+Backups hold your budgets, and a restore brings them back.

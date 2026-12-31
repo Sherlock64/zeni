@@ -32,6 +32,8 @@ To give transactions short names: [docs/nicknames.md](docs/nicknames.md).
 
 To categorize transactions, with or without a local Ollama model: [docs/categories.md](docs/categories.md).
 
+To plan your monthly bills: [docs/budget.md](docs/budget.md).
+
 How the app fits together: [docs/architecture.md](docs/architecture.md).
 
 ## Commands

@@ -74,6 +74,9 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
   - `built_in` is 0/1. `built_in = 1` marks a locked row.
   - At most one built-in row is a transfer. The partial unique index `categories_one_built_in` enforces it, on `built_in WHERE built_in = 1 AND kind = 'transfer'`.
   - The migration seeds 22 starter rows.
+  - `card_payment` (0/1, added in `0015_budget.sql`) marks a transfer category that counts as spending on the Budget page. `categories.rs` clears it for any other kind.
+    - The migration marks the user's transfer category named Credit card payment (any case). If none has that name, it marks the starter row, id 22, when it is still a transfer.
+    - It recreates `categories_out_of_date_update` around that update, so model builds stay up to date.
 - Built-in category: `0008_transfer_links.sql` adds **Account transfer** (kind `transfer`, `built_in = 1`).
   - If a category was already named Account transfer (any case), the migration first renames it to `Account transfer (<id>)`. It keeps the kind, description and rows.
   - The backend refuses to rename, re-describe, change the kind of or delete a built-in row.
@@ -108,6 +111,22 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
   - `auto_categorize` (absent means on, `0` off)
   - `build_examples` (examples per category, 1-20). Absent means 5.
   - `build_over_window` (`1` builds use every example past Ollama's window, `0` trims to it). Absent means off.
+
+## Budget
+
+Added in `0015_budget.sql`. Guide: [budget.md](budget.md).
+
+- `budget_months`: one row per month that has its own budget. `month` is `YYYY-MM`.
+  - `budget::month` adds the row and copies the bills the first time a month is opened.
+  - It adds nothing when no earlier month has bills, or while an account has no owner.
+- `budget_bills`: one row per bill. Columns:
+  - `month`: `ON DELETE CASCADE`.
+  - `name`: 1 to 100 characters.
+  - `bill_type`: `need` or `want`.
+  - `owner`: the owner's name as text. `accounts::update` renames it when no other account has the old name.
+  - `amount_cents`: 0 or more.
+  - `category_id`: `ON DELETE SET NULL`. `categories::delete` moves the bills first when the user picks a replacement.
+- Real amounts are computed on read, never stored.
 
 ## Transfer links
 

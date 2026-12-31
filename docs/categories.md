@@ -10,6 +10,8 @@ Open **Categories** in the rail. A new database starts with 22 categories, plus 
 - **Description**: 0 to 200 characters. A good description helps the model choose.
 - **Kind**: **Spending**, **Income** or **Transfer**. The kind decides how a category counts in [spending totals](#spending-rules).
 
+- **Credit card payments**: a checkbox for transfer categories. A ticked one counts as spending on the [Budget page](budget.md#credit-card-payments) and has a **Card payments** badge.
+
 To add a category, fill the form and save. To edit one, change it and save. To reorder, drag a handle, or focus it and press Space, then use the arrow keys. A kind change applies at once.
 
 ### Sales tax, Tip and Discount
@@ -29,6 +31,8 @@ If you already had a category named **Account transfer**, the update renames you
 To delete a category, use its delete button. If transactions or nicknames use it, Zeni shows how many and asks where to move them. Choose **Leave uncategorized** to clear them instead. Moved rows keep who set them. With no replacement:
 - A row you set yourself to the deleted category falls back to its nickname's default category, if it has one.
 - Otherwise it becomes uncategorized.
+
+Bills in your budget move the same way. See [budget.md](budget.md#when-names-change).
 
 While a categorize run is going, every edit control on the page is disabled with "Wait for categorizing to finish".
 
@@ -145,10 +149,10 @@ A build teaches the model from your rows. In the **Ollama** card, under **Model 
 
 ## Spending rules
 
-The backend has one shared spending query for dashboards in a later version. No page shows it yet. It works on each row's effective category: Account transfer for a linked transfer, else yours, else the nickname's default, else the model's.
+The [Budget page](budget.md) uses these rules. They work on each row's effective category: Account transfer for a linked transfer, else yours, else the nickname's default, else the model's.
 
 - Spending is minus the sum of amounts in **Spending** categories. A refund reduces it: -$50.00 and +$10.00 in Groceries is $40.00 spent.
 - Income is the sum of amounts in **Income** categories.
-- Rows in **Transfer** categories count in neither. Both rows of a linked transfer count here, whatever category they had before the link.
+- Rows in **Transfer** categories count in neither. The Budget page makes one exception, for [credit card payments](budget.md#credit-card-payments). Both rows of a linked transfer count here, whatever category they had before the link.
 - A [split](transactions.md#split-a-transaction-into-lines) row counts by its lines, each in its own category, plus any Discrepancy in the row's category. A line with no category counts as uncategorized.
 - Uncategorized rows are reported on their own, with a count and a total.
