@@ -76,7 +76,7 @@ mod tests {
 
     fn fixture(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
-        f.account("Checking");
+        f.account("Spare");
         for (account, date, amount, category) in ROWS {
             let id = f
                 .row()

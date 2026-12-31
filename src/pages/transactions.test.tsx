@@ -502,6 +502,15 @@ test("filters_button_opens_panel_in_dialog_and_hide_toggle_hides_sidebar", async
   expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-30");
 });
 
+test("no_owner_is_offered_only_while_an_account_has_no_owner", async () => {
+  setAccountRows();
+  backend.set("list_accounts", (backend.get("list_accounts") as Account[]).filter((account) => account.owner));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  fireEvent.keyDown(await screen.findByRole("combobox", { name: "Owner" }), { key: "ArrowDown" });
+  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["All owners", "Amy", "Zed"]);
+});
+
 test("filtering_by_account_type_and_owner_shows_matching_rows", async () => {
   setAccountRows();
   renderPage();

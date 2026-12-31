@@ -17,7 +17,7 @@ pub enum AccountKind {
 pub struct NewAccount {
     pub name: String,
     pub kind: AccountKind,
-    /// Blank means no owner.
+    /// Required. An owner another account has, ignoring case, keeps that spelling.
     pub owner: String,
     pub bank_name: String,
     pub account_number: String,
@@ -32,7 +32,7 @@ pub struct Account {
     pub id: i64,
     pub name: String,
     pub kind: AccountKind,
-    /// Empty when the account has no owner.
+    /// Empty only for an older account that has no owner yet.
     pub owner: String,
     pub bank_name: String,
 }

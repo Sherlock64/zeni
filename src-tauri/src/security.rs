@@ -250,7 +250,7 @@ pub async fn complete_setup(
         .bind(&key_id)
         .execute(&mut *transaction)
         .await?;
-    accounts::insert(&mut transaction, &key, &account).await?;
+    accounts::insert(&mut transaction, &key, account).await?;
     transaction.commit().await?;
 
     let keyring_saved = keyring.store(&key_id, &key).await;

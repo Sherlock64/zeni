@@ -11,7 +11,7 @@ The filters narrow the list:
 - **Category**: show one category, **Uncategorized**, or **All categories**. See [categories.md](categories.md).
 - **Account name**: show one account, or **All accounts**.
 - **Account type**: show one account type, **Checking** or **Savings**, or **All types**.
-- **Owner**: show the accounts of one owner, **No owner** for accounts without one, or **All owners**.
+- **Owner**: show the accounts of one owner, or **All owners**. **No owner** shows only while an account has no owner.
 
 Account name, type and owner each pick one value. Set several at once to narrow further: a checking account with type Checking and owner "Sam" shows only its rows.
 

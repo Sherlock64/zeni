@@ -49,13 +49,14 @@ test("checks routing numbers with the ABA checksum", () => {
 test("shows every validation error on submit, focuses the first, and saves nothing", async () => {
   renderPage();
   type("Account name", " ");
+  type("Owner", " ");
   fireEvent.click(screen.getByRole("button", { name: "Set up Zeni" }));
   expect(errorOf("Master password")).toBe("Use at least 12 characters.");
   expect(errorOf("Account name")).toBe("Enter an account name.");
   expect(errorOf("Bank name")).toBe("Enter the bank name.");
   expect(errorOf("Account number")).toBe("Use 4 to 17 digits.");
   expect(errorOf("Routing number")).toBe("Enter a valid 9-digit routing number.");
-  expect(screen.getByLabelText("Owner").getAttribute("aria-invalid")).toBeNull();
+  expect(errorOf("Owner")).toBe("Enter the account owner.");
   expect(document.activeElement).toBe(screen.getByLabelText("Master password"));
   await waitFor(() => expect(gate()).toBe("needsSetup"));
   expect(backend.get("list_accounts")).toEqual([]);

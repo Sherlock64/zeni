@@ -28,7 +28,12 @@ export const accountNumberError = (value: string) => (/^\d{4,17}$/.test(digits(v
 export const routingNumberError = (value: string) =>
   routingNumberValid(value) ? undefined : "Enter a valid 9-digit routing number.";
 
-export const ownerError = (value: string) => (value.trim() ? textError(value, "the account owner") : undefined);
+export const ACCOUNT_NAME_TAKEN = "You already have an account with this name. Choose another.";
+
+export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export const accountNameError = (value: string, taken: string[]) =>
+  textError(value, "an account name") ?? (taken.some((name) => sameText(name, value)) ? ACCOUNT_NAME_TAKEN : undefined);
 
 const LINE_AMOUNT_MAX = 1000000000000000n;
 

@@ -6,7 +6,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 
 - **Account**: a bank account the user adds. Zeni encrypts its account and routing numbers (`accounts.rs`).
 - **Account type**: checking or savings (`AccountKind`, column `accounts.kind`). The Accounts page groups accounts by it.
-- **Owner**: an optional label on an account. It only groups accounts. Blank means no owner.
+- **Owner**: the label on an account that says whose it is. It only groups accounts, and one owner can have any number of them. It is required. An older account can have no owner until its next edit.
 - **Delete account**: hard-deletes an account with its imports and raw transactions, after a pre-delete backup. The user can't delete the last account ([backup.md](backup.md#automatic-backups)).
 - **Import**: one imported OFX, QFX or CSV file, stored as one `imports` row. Zeni keeps it even when every row was a duplicate (`imports.rs`).
 - **Raw transaction**: one imported row in `raw_transactions`. Zeni never modifies it and deletes it only when the user reverts its import.

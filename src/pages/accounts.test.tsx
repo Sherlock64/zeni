@@ -150,6 +150,91 @@ test("edits name, type, owner and bank; the numbers aren't editable", async () =
   ]);
 });
 
+async function openEdit(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `Edit ${name}` }));
+  return within(await screen.findByRole("dialog"));
+}
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Save account" }));
+const savedAccounts = () => backend.get("list_accounts") as Account[];
+const alex: Account = { ...account, id: 8, name: "Rainy day", owner: "Alex" };
+const TAKEN = "You already have an account with this name. Choose another.";
+
+test("an account with no owner needs one at its next edit", async () => {
+  backend.set("list_accounts", [{ ...account, owner: "" }]);
+  renderPage();
+  const dialog = await openEdit("Checking");
+  expect(dialog.queryByText(/optional/i)).toBeNull();
+  save();
+  expect(errorOf("Owner")).toBe("Enter the account owner.");
+  expect(document.activeElement).toBe(screen.getByLabelText("Owner"));
+  expect(savedAccounts()[0].owner).toBe("");
+
+  type("Owner", "Jo");
+  save();
+  await waitFor(() => expect(savedAccounts()[0].owner).toBe("Jo"));
+});
+
+test("a name another account has is refused on the field, ignoring case and spaces", async () => {
+  backend.set("list_accounts", [account, alex]);
+  renderPage();
+  await openEdit("Rainy day");
+  type("Account name", " CHECKING ");
+  save();
+  expect(errorOf("Account name")).toBe(TAKEN);
+  expect(document.activeElement).toBe(screen.getByLabelText("Account name"));
+  expect(savedAccounts()).toEqual([account, alex]);
+
+  type("Account name", "RAINY DAY");
+  save();
+  await waitFor(() => expect(savedAccounts()[1].name).toBe("RAINY DAY"));
+});
+
+test("a taken name found only by the backend shows on the field, not as an alert", async () => {
+  backend.fail("update_account", { kind: "Validation", message: TAKEN });
+  renderPage();
+  await openEdit("Checking");
+  save();
+  await waitFor(() => expect(errorOf("Account name")).toBe(TAKEN));
+  expect(document.activeElement).toBe(screen.getByLabelText("Account name"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Owner suggests existing owners while typing, by keyboard or mouse", async () => {
+  backend.set("list_accounts", [account, alex, { ...alex, id: 9, name: "Spare" }, { ...alex, id: 10, name: "Old", owner: "" }]);
+  renderPage();
+  await openEdit("Old");
+  const owner = screen.getByLabelText("Owner") as HTMLInputElement;
+  expect(screen.queryByRole("listbox")).toBeNull();
+  type("Owner", "a");
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Alex", "Sam Rivera"]);
+
+  fireEvent.keyDown(owner, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(screen.getByRole("dialog")).toBeTruthy();
+
+  fireEvent.keyDown(owner, { key: "ArrowDown" });
+  fireEvent.keyDown(owner, { key: "ArrowDown" });
+  expect(screen.getByRole("option", { selected: true }).textContent).toBe("Sam Rivera");
+  fireEvent.keyDown(owner, { key: "Enter" });
+  expect(owner.value).toBe("Sam Rivera");
+  expect(screen.queryByRole("listbox")).toBeNull();
+
+  type("Owner", "al");
+  fireEvent.click(screen.getByRole("option", { name: "Alex" }));
+  expect(owner.value).toBe("Alex");
+  type("Owner", "zoe");
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+test("an owner typed in another case saves the existing spelling, and one owner can have many accounts", async () => {
+  backend.set("list_accounts", [account, alex]);
+  renderPage();
+  await openEdit("Rainy day");
+  type("Owner", "sam rivera");
+  save();
+  await waitFor(() => expect(savedAccounts().map((a) => a.owner)).toEqual(["Sam Rivera", "Sam Rivera"]));
+});
+
 test("a blank owner shows no owner label", async () => {
   backend.set("list_accounts", [{ ...account, owner: "" }]);
   renderPage();
@@ -157,7 +242,7 @@ test("a blank owner shows no owner label", async () => {
   expect(screen.queryByText("Owner", { selector: "dt" })).toBeNull();
 });
 
-test("each invalid field shows its own error, and a blank owner is fine", async () => {
+test("each invalid field shows its own error", async () => {
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
   const dialog = within(await screen.findByRole("dialog"));
@@ -170,7 +255,7 @@ test("each invalid field shows its own error, and a blank owner is fine", async 
   expect(errorOf("Bank name")).toBe("Enter the bank name.");
   expect(errorOf("Account number")).toBe("Use 4 to 17 digits.");
   expect(errorOf("Routing number")).toBe("Enter a valid 9-digit routing number.");
-  expect(screen.getByLabelText("Owner").hasAttribute("aria-invalid")).toBe(false);
+  expect(errorOf("Owner")).toBe("Enter the account owner.");
   expect(document.activeElement).toBe(screen.getByLabelText("Account name"));
   expect(screen.getByRole("dialog").textContent).not.toContain("011000016");
   expect(backend.get("list_accounts")).toHaveLength(1);
@@ -181,6 +266,7 @@ test("shows a save error in the dialog and keeps it open", async () => {
   renderPage();
   fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
   type("Account name", "Rainy day");
+  type("Owner", "Alex");
   type("Bank name", "Second Bank");
   type("Account number", "98765432");
   type("Routing number", "021000021");

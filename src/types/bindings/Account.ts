@@ -3,6 +3,6 @@ import type { AccountKind } from "./AccountKind";
 
 export type Account = { id: number, name: string, kind: AccountKind, 
 /**
- * Empty when the account has no owner.
+ * Empty only for an older account that has no owner yet.
  */
 owner: string, bankName: string, };
