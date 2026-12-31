@@ -34,6 +34,7 @@ async function pick(combobox: HTMLElement, name: RegExp) {
 function saveAccount(form: HTMLElement, numbers: { accountNumber?: string; routingNumber: string }) {
   const type = (label: string, value: string) => fireEvent.change(within(form).getByRole("textbox", { name: label }), { target: { value } });
   type("Account name", "Rainy day");
+  fireEvent.change(within(form).getByRole("combobox", { name: "Owner" }), { target: { value: "Alex" } });
   type("Bank name", "Second Bank");
   if (numbers.accountNumber) type("Account number", numbers.accountNumber);
   type("Routing number", numbers.routingNumber);

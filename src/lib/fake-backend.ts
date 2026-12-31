@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { errorMessages, fixtures, securityStatus } from "@/lib/snapshot-fixtures";
-import { lineAmountError } from "@/lib/validation";
+import { ACCOUNT_NAME_TAKEN, lineAmountError, sameText } from "@/lib/validation";
 import type { Account } from "@/types/bindings/Account";
 import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { BackupFile } from "@/types/bindings/BackupFile";
@@ -147,6 +147,18 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
   const startJob = (command: string) => (state.job_status = state[command]);
 
+  const savedFields = (fields: Omit<Account, "id">, others: Account[]): Omit<Account, "id"> => {
+    const owner = fields.owner.trim();
+    if (!owner) throw { kind: "Validation", message: "owner must not be empty" };
+    if (others.some((other) => sameText(other.name, fields.name))) throw { kind: "Validation", message: ACCOUNT_NAME_TAKEN };
+    return {
+      ...fields,
+      name: fields.name.trim(),
+      owner: others.find((other) => sameText(other.owner, owner))?.owner ?? owner,
+      bankName: fields.bankName.trim(),
+    };
+  };
+
   const handlers: Record<string, FakeHandler> = {
     complete_setup: (request: SetupRequest) => {
       const response = get<SetupResponse>("complete_setup");
@@ -169,14 +181,15 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
         return bare(saved.accountNumber) === bare(accountNumber) && bare(saved.routingNumber) === bare(routingNumber);
       });
       if (existing) return existing;
-      const account: Account = { ...fields, id: nextId(accounts), name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
+      const account: Account = { ...savedFields(fields, accounts), id: nextId(accounts) };
       state.list_accounts = [...accounts, account];
       numbers.set(account.id, { accountNumber, routingNumber });
       return account;
     },
     update_account: ({ accountId, ...fields }: UpdateAccountRequest) => {
-      const account: Account = { id: accountId, ...fields, name: fields.name.trim(), owner: fields.owner.trim(), bankName: fields.bankName.trim() };
-      state.list_accounts = get<Account[]>("list_accounts").map((a) => (a.id === accountId ? account : a));
+      const accounts = get<Account[]>("list_accounts");
+      const account: Account = { id: accountId, ...savedFields(fields, accounts.filter((a) => a.id !== accountId)) };
+      state.list_accounts = accounts.map((a) => (a.id === accountId ? account : a));
       return account;
     },
     delete_account: (request: DeleteAccountRequest) => {

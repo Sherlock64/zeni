@@ -37,12 +37,12 @@ test("failOnce rejects once with the given error, then answers again", async () 
 });
 
 test("adding an account with saved numbers returns that account and adds nothing", async () => {
-  const fields = { name: "Rainy day", kind: "savings", owner: "", bankName: "Second Bank" } as const;
+  const fields = { name: "Rainy day", kind: "savings", owner: "Alex", bankName: "Second Bank" } as const;
   const added = await addAccount({ ...fields, accountNumber: "98765432", routingNumber: "021000021" });
   const count = (await listAccounts()).length;
   expect(await addAccount({ ...fields, name: "Again", accountNumber: "9876 5432", routingNumber: "021 000 021" })).toEqual(added);
   expect(await listAccounts()).toHaveLength(count);
-  const otherBank = await addAccount({ ...fields, accountNumber: "98765432", routingNumber: "011000015" });
+  const otherBank = await addAccount({ ...fields, name: "Other bank", accountNumber: "98765432", routingNumber: "011000015" });
   expect(otherBank.id).not.toBe(added.id);
 });
 

@@ -11,7 +11,9 @@ Schema detail for backend work. The rules (location, permissions, migrations, im
 ## Accounts
 
 - `accounts.kind` is `checking` or `savings` (a `CHECK`). Accounts made before 0007 are `checking`.
-- `accounts.owner` stays `NOT NULL`: no owner is stored as `''`.
+- `accounts.name` is unique ignoring ASCII case (index `accounts_name`, 0014). `accounts.rs` also ignores the case of other letters.
+- `accounts.owner` is `NOT NULL`. `accounts.rs` requires it on every add and edit. An older account with no owner holds `''`.
+  - An owner that another account has, ignoring case, is saved in that account's spelling.
 - Deleting an account (`accounts::delete`) is a hard delete in one transaction.
   - It deletes `raw_transactions` and `imports` for the account first (`raw_transactions.account_id` has no cascade), then the `accounts` row.
   - `transaction_categories` and `nickname_matches` cascade from the raw rows.

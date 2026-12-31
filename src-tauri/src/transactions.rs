@@ -145,7 +145,7 @@ mod tests {
 
     fn fixture(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
-        f.account("Checking");
+        f.account("Spare");
         for (date, amount, description, memo) in ROWS {
             f.row()
                 .date(date)
@@ -310,7 +310,7 @@ mod tests {
 
     fn amounts(name: &str) -> Fixture {
         let f = Fixture(TestDb::new(name));
-        f.account("Checking");
+        f.account("Spare");
         for (id, cents) in [
             (1, -99_500),
             (2, 9_950),

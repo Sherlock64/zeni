@@ -566,6 +566,80 @@ mod tests {
     }
 
     #[test]
+    fn account_names_migration_numbers_repeats_and_joins_owner_spellings() {
+        let dir = temp_dir("migrate-0014");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("zeni.db");
+        create_private_dir(&dir).unwrap();
+        let long = "x".repeat(100);
+        let long_variant = format!("{}y", "x".repeat(99));
+        let accounts = [
+            ("Checking", "sam"),
+            ("Checking (2)", ""),
+            ("checking", "Sam"),
+            ("CHECKING", "Alex"),
+            ("Bills", "SAM"),
+            (&long, "alex"),
+            (&long, "Jo"),
+            (&long_variant, "Jo"),
+            (&long_variant, ""),
+        ];
+        tauri::async_runtime::block_on(async {
+            let mut v13 = sqlx::migrate!("./migrations");
+            v13.migrations = v13
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 13)
+                .cloned()
+                .collect();
+            let options = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            v13.run(&pool).await.unwrap();
+            for (name, owner) in accounts {
+                sqlx::query(
+                    "INSERT INTO accounts (name, owner, bank_name, account_number, routing_number) \
+                     VALUES (?, ?, 'Bank', x'00', x'00')",
+                )
+                .bind(name)
+                .bind(owner)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            pool.close().await;
+
+            let pool = open(&path).await.unwrap();
+            let rows: Vec<(String, String)> =
+                sqlx::query_as("SELECT name, owner FROM accounts ORDER BY id")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            let cut = "x".repeat(94);
+            let expected = [
+                ("Checking", "sam"),
+                ("Checking (2)", ""),
+                ("checking (3)", "sam"),
+                ("CHECKING (4)", "Alex"),
+                ("Bills", "sam"),
+                (&long, "Alex"),
+                (&format!("{cut} (2)"), "Jo"),
+                (&long_variant, "Jo"),
+                (&format!("{cut} (3)"), ""),
+            ]
+            .map(|(name, owner)| (name.to_owned(), owner.to_owned()));
+            assert_eq!(rows, expected);
+            let repeat = sqlx::query("UPDATE accounts SET name = 'BILLS' WHERE id = 1")
+                .execute(&pool)
+                .await;
+            assert!(repeat.is_err());
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn transfer_migration_renames_a_users_account_transfer_and_adds_the_built_in_one() {
         let dir = temp_dir("migrate-0008");
         let _ = fs::remove_dir_all(&dir);

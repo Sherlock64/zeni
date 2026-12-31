@@ -15,7 +15,7 @@ pub fn validate(account: NewAccount) -> Result<NewAccount, AppError> {
     Ok(NewAccount {
         name: text("name", &account.name)?,
         kind: account.kind,
-        owner: owner(&account.owner)?,
+        owner: text("owner", &account.owner)?,
         bank_name: text("bankName", &account.bank_name)?,
         account_number: digits("accountNumber", &account.account_number, 4, 17)?,
         routing_number: routing_number(&account.routing_number)?,
@@ -35,11 +35,32 @@ fn text(field: &str, value: &str) -> Result<String, AppError> {
     Ok(value.to_owned())
 }
 
-fn owner(value: &str) -> Result<String, AppError> {
-    if value.trim().is_empty() {
-        return Ok(String::new());
+fn same(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+async fn owner_beside_others(
+    connection: &mut SqliteConnection,
+    id: Option<i64>,
+    name: &str,
+    owner: String,
+) -> Result<String, AppError> {
+    let others = sqlx::query!(
+        "SELECT name, owner FROM accounts WHERE id IS NOT ? ORDER BY id",
+        id
+    )
+    .fetch_all(connection)
+    .await?;
+    if others.iter().any(|other| same(&other.name, name)) {
+        return Err(AppError::Validation(
+            "You already have an account with this name. Choose another.".into(),
+        ));
     }
-    text("owner", value)
+    Ok(others
+        .into_iter()
+        .map(|other| other.owner)
+        .find(|other| same(other, &owner))
+        .unwrap_or(owner))
 }
 
 fn digits(field: &str, value: &str, min: usize, max: usize) -> Result<String, AppError> {
@@ -72,8 +93,9 @@ fn routing_number(value: &str) -> Result<String, AppError> {
 pub async fn insert(
     connection: &mut SqliteConnection,
     key: &DataKey,
-    account: &NewAccount,
-) -> Result<i64, AppError> {
+    account: NewAccount,
+) -> Result<Account, AppError> {
+    let owner = owner_beside_others(connection, None, &account.name, account.owner).await?;
     let account_number =
         crypto::encrypt(key, ACCOUNT_NUMBER_AAD, account.account_number.as_bytes())?;
     let routing_number =
@@ -83,14 +105,20 @@ pub async fn insert(
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
         account.name,
         account.kind,
-        account.owner,
+        owner,
         account.bank_name,
         account_number,
         routing_number,
     )
     .fetch_one(connection)
     .await?;
-    Ok(id)
+    Ok(Account {
+        id,
+        name: account.name,
+        kind: account.kind,
+        owner,
+        bank_name: account.bank_name,
+    })
 }
 
 pub async fn find_by_number(
@@ -135,41 +163,38 @@ pub async fn add(state: &AppState, account: NewAccount) -> Result<Account, AppEr
     let account = validate(account)?;
     let pool = security::pool(state)?;
     let key = security::session_key(state)?;
-    let mut connection = pool.acquire().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let existing = find_by_number(
-        &mut connection,
+        &mut tx,
         &key,
         &account.account_number,
         Some(&account.routing_number),
     )
     .await?;
     if let Some(id) = existing {
-        drop(connection);
+        drop(tx);
         return list(state)
             .await?
             .into_iter()
             .find(|a| a.id == id)
             .ok_or_else(|| AppError::NotFound("That account doesn't exist.".into()));
     }
-    let id = insert(&mut connection, &key, &account).await?;
-    Ok(Account {
-        id,
-        name: account.name,
-        kind: account.kind,
-        owner: account.owner,
-        bank_name: account.bank_name,
-    })
+    let added = insert(&mut tx, &key, account).await?;
+    tx.commit().await?;
+    Ok(added)
 }
 
 pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<Account, AppError> {
-    let account = Account {
+    let mut account = Account {
         id: request.account_id,
         name: text("name", &request.name)?,
         kind: request.kind,
-        owner: owner(&request.owner)?,
+        owner: text("owner", &request.owner)?,
         bank_name: text("bankName", &request.bank_name)?,
     };
-    let pool = security::pool(state)?;
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    account.owner =
+        owner_beside_others(&mut tx, Some(account.id), &account.name, account.owner).await?;
     let updated = sqlx::query!(
         "UPDATE accounts SET name = ?, kind = ?, owner = ?, bank_name = ? WHERE id = ?",
         account.name,
@@ -178,11 +203,12 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
         account.bank_name,
         account.id,
     )
-    .execute(&pool)
+    .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(no_account());
     }
+    tx.commit().await?;
     Ok(account)
 }
 
@@ -387,6 +413,7 @@ mod tests {
         assert_eq!(run(list(&db.state)).unwrap().len(), 1);
 
         let other_bank = NewAccount {
+            name: "Other bank".into(),
             routing_number: "021000021".into(),
             ..sample_account()
         };
@@ -404,29 +431,132 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn blank_owner_is_no_owner() {
-        let db = TestDb::unlocked("accounts-blank-owner");
-        let added = run(add(&db.state, savings("   "))).unwrap();
-        assert_eq!(added.owner, "");
-        let edited = run(update(
+    fn edit(db: &TestDb, account_id: i64, name: &str, owner: &str) -> Result<Account, AppError> {
+        run(update(
             &db.state,
             UpdateAccountRequest {
-                account_id: 1,
-                name: "Checking".into(),
+                account_id,
+                name: name.into(),
                 kind: AccountKind::Checking,
-                owner: " ".into(),
+                owner: owner.into(),
                 bank_name: "First Bank".into(),
             },
         ))
-        .unwrap();
-        assert_eq!(edited.owner, "");
-        assert!(
-            run(list(&db.state))
-                .unwrap()
-                .iter()
-                .all(|a| a.owner.is_empty())
+    }
+
+    fn message<T>(result: Result<T, AppError>) -> String {
+        match result {
+            Err(AppError::Validation(message)) => message,
+            Err(other) => panic!("expected a validation error, got {other:?}"),
+            Ok(_) => panic!("expected a validation error, got a saved account"),
+        }
+    }
+
+    #[test]
+    fn an_account_needs_an_owner() {
+        let db = TestDb::unlocked("accounts-owner-required");
+        let blank = "owner must not be empty";
+        assert_eq!(message(run(add(&db.state, savings("   ")))), blank);
+        assert_eq!(message(edit(&db, 1, "Checking", " ")), blank);
+
+        db.exec("UPDATE accounts SET owner = '' WHERE id = 1");
+        assert_eq!(run(list(&db.state)).unwrap()[0].owner, "");
+        assert_eq!(message(edit(&db, 1, "Bills", "")), blank);
+        assert_eq!(edit(&db, 1, "Bills", "Jo").unwrap().owner, "Jo");
+    }
+
+    #[test]
+    fn a_name_another_account_has_is_refused() {
+        let db = TestDb::unlocked("accounts-name-taken");
+        let taken = "You already have an account with this name. Choose another.";
+        let named = |name: &str| NewAccount {
+            name: name.into(),
+            ..savings("Alex")
+        };
+        for name in ["Checking", " cHECKING "] {
+            assert_eq!(message(run(add(&db.state, named(name)))), taken);
+        }
+        let added = run(add(&db.state, named("Épargne"))).unwrap();
+        assert_eq!(message(edit(&db, added.id, " checking", "Alex")), taken);
+        assert_eq!(message(edit(&db, 1, "éPARGNE", "Alex")), taken);
+        assert_eq!(edit(&db, 1, "CHECKING", "Alex").unwrap().name, "CHECKING");
+        assert_eq!(run(list(&db.state)).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_form_knows_the_taken_name_message() {
+        let db = TestDb::unlocked("accounts-name-message");
+        let again = NewAccount {
+            name: "Checking".into(),
+            ..savings("Alex")
+        };
+        let message = message(run(add(&db.state, again)));
+        assert!(include_str!("../../src/lib/validation.ts").contains(&format!("\"{message}\"")));
+    }
+
+    #[test]
+    fn saves_at_the_same_time_let_one_take_the_name() {
+        let taken = "You already have an account with this name. Choose another.";
+        let one_wins = |results: Vec<Result<Account, AppError>>| {
+            let (saved, refused): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+            assert_eq!(saved.len(), 1);
+            for result in refused {
+                assert_eq!(message(result), taken);
+            }
+        };
+        for round in 0..5 {
+            let db = TestDb::unlocked("accounts-same-time");
+            let added = std::thread::scope(|scope| {
+                let threads: Vec<_> = (0..8)
+                    .map(|n| {
+                        let account = NewAccount {
+                            account_number: format!("{round}{n}5555"),
+                            ..savings("Alex")
+                        };
+                        let state = &db.state;
+                        scope.spawn(move || run(add(state, account)))
+                    })
+                    .collect();
+                threads.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            one_wins(added);
+
+            let ids: Vec<i64> = (0..8).map(|n| db.account(&format!("Spare {n}"))).collect();
+            let edited = std::thread::scope(|scope| {
+                let threads: Vec<_> = ids
+                    .iter()
+                    .map(|&id| {
+                        let db = &db;
+                        scope.spawn(move || edit(db, id, "Shared", "Alex"))
+                    })
+                    .collect();
+                threads.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            one_wins(edited);
+        }
+    }
+
+    #[test]
+    fn an_owner_takes_the_spelling_another_account_uses() {
+        let db = TestDb::unlocked("accounts-owner-spelling");
+        assert_eq!(
+            edit(&db, 1, "Checking", "SHERLOCK").unwrap().owner,
+            "SHERLOCK"
         );
+        assert_eq!(edit(&db, 1, "Checking", "Sam").unwrap().owner, "Sam");
+
+        let added = run(add(&db.state, savings(" sam "))).unwrap();
+        assert_eq!(added.owner, "Sam");
+        assert_eq!(
+            edit(&db, added.id, "Rainy day", "SAM").unwrap().owner,
+            "Sam"
+        );
+        let owners: Vec<_> = run(list(&db.state))
+            .unwrap()
+            .into_iter()
+            .map(|a| a.owner)
+            .collect();
+        assert_eq!(owners, ["Sam", "Sam"]);
     }
 
     #[test]
@@ -464,7 +594,7 @@ mod tests {
             account_id,
             name: name.into(),
             kind: AccountKind::Checking,
-            owner: String::new(),
+            owner: "Jo".into(),
             bank_name: "Bank".into(),
         };
         assert!(matches!(
@@ -705,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn text_fields_are_at_most_100_chars_and_only_owner_may_be_blank() {
+    fn text_fields_are_1_to_100_chars() {
         for (field, set) in [
             ("name", (|a, v| a.name = v) as fn(&mut NewAccount, String)),
             ("owner", |a, v| a.owner = v),
@@ -719,9 +849,9 @@ mod tests {
                 format!("{field} must be at most 100 characters")
             );
         }
-        assert!(with(|a| a.owner = "   ".into()).is_ok());
         for (field, set) in [
             ("name", (|a, v| a.name = v) as fn(&mut NewAccount, String)),
+            ("owner", |a, v| a.owner = v),
             ("bankName", |a, v| a.bank_name = v),
         ] {
             assert_eq!(

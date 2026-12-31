@@ -88,6 +88,12 @@ export type AccountDeleteDialogProps = {
   onCloseAutoFocus: (event: Event) => void;
 };
 
+export type OwnerFieldProps = Omit<TextFieldProps, "label" | "value" | "onChange"> & {
+  owners: string[];
+  value: string;
+  onValueChange: (value: string) => void;
+};
+
 export type AccountDialogProps = {
   editing: Account | null;
   open: boolean;

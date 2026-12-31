@@ -3,6 +3,6 @@ import type { AccountKind } from "./AccountKind";
 
 export type NewAccount = { name: string, kind: AccountKind, 
 /**
- * Blank means no owner.
+ * Required. An owner another account has, ignoring case, keeps that spelling.
  */
 owner: string, bankName: string, accountNumber: string, routingNumber: string, };

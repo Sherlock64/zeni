@@ -41,10 +41,12 @@ These change what the data is, so they come before anything that reports on it.
 
 ### Monthly budget
 
-- Budget lines attached to categories, with a nickname as a shortcut to a line.
-- 50/30/20 bucket per line; planned vs actual per month; rollups by type and owner.
-- Budget editor.
-- One-time seed from the Monthly Tracker (see appendix).
+- A Budget page: what the user planned for the month next to what happened, per category and per owner.
+- Bills: named monthly amounts in a category, each with an owner and a type (need or want). Planned and real are compared per category, never by matching a transaction to a bill.
+- Savings and Income per owner. Savings is saved, not spent.
+- A 50/30/20 split from planned income and planned amounts, plus an Unplanned amount.
+- Needs budget: a list of spending that has no bill yet.
+- Each month is its own copy. A new month starts as a copy of the last one.
 
 ### Bills and recurring charges
 
@@ -114,15 +116,15 @@ These change what the data is, so they come before anything that reports on it.
 
 ## Appendix: Budget details (Monthly budget)
 
-**Source:** the app replaces the Household Budget Google Sheet. Only the Monthly Tracker tab is imported, once, by an AI agent with Sheets access (other tabs are outdated). The agent produces a seed file the app loads; the app needs no Google sign-in. After that, budgets are edited in the app.
+**Source:** the app replaces the Household Budget Google Sheet. Nothing is imported: the user types each bill in once, and edits budgets in the app. The Monthly Tracker tab is the reference for what the page must cover (other tabs are outdated).
 
 **Monthly Tracker inventory:**
 
 - Income list: name, amount, owner.
-- Expense lines (about 37): name, monthly amount, total balance owed (loans and cards), type, 50/30/20 bucket, owner.
+- Expense lines (about 37): name, monthly amount, type, 50/30/20 bucket, owner.
 - Type list (10): Home, Extra, Idemnity (typo for Indemnity), Utility, Loan, Credit Card, Food, Pet, Medical, Savings.
-- Summary: total income, total expenses, total debt, non-house debt.
+- Summary: total income, total expenses.
 - Goals: 50/30/20 targets vs actual, plus an Unplanned amount.
-- Rollups: spending and debt by type; debt and income per person; monthly unplanned per person.
+- Rollups: spending by type; income and monthly unplanned per person.
 
-**Budget lines:** name, monthly amount, type, 50/30/20 bucket, owner, due day, linked category. Balances owed stay on the budget lines until credit card and loan accounts exist (see Future items). Income gets its own small table. The Sheet's Loan Estimator and Savings Calculator are replaced by the What-if planner and Savings goals.
+**Bills:** name, monthly amount, category, owner, type (need or want). Income is planned per owner. The Sheet's Loan Estimator and Savings Calculator are replaced by the What-if planner and Savings goals.
