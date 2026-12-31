@@ -12,6 +12,7 @@ How Zeni should look and behave on screen. Check a UI change against the items t
   - A bigger window allows 90% to 150%.
 - Pages sit in `Page`, which centres content and caps its width.
 - Below the `lg` width, wide tables switch to a stacked list (see Transactions).
+  - The Budget table switches on its own width, 60rem, with the `stacked` variant in `src/index.css`. So a large text size or an open navigation pane stacks it too.
 
 ## Colour and theme
 - Dark only.
@@ -39,7 +40,7 @@ How Zeni should look and behave on screen. Check a UI change against the items t
 - The command palette is a dialog with a filter field and one list. An empty result says "No matches".
   - A palette action runs the handler of its on-page button, so busy, error and confirm states match.
 - Position can also be Top or Bottom. One bar then replaces the rail and the navigation pane: the logo and the pages on the left, Settings and `>_` at the right end.
-  - Each page shows its icon and name, with no tooltip. Below 62rem of bar width every page shows only its icon, with the rail's tooltip and count badge. The bar never scrolls.
+  - Each page shows its icon and name, with no tooltip. Below 68rem of bar width every page shows only its icon, with the rail's tooltip and count badge. The bar never scrolls.
   - The active page has the same highlight as in the rail.
   - The bar stays in view. Its height is `--nav-bar-height` in `src/index.css`. Anything that sticks to the top of a page sticks at `--page-top`, below the bar. `scroll-padding` keeps jumped-to and focused items clear of it. It is off while focus is in the bar, so moving through the bar never scrolls the page.
 - The navigation pane opens over the page from the rail's side and never pushes it.

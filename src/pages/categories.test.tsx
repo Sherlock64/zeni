@@ -17,7 +17,9 @@ const category = (id: number, name: string, extra: Partial<Category> = {}): Cate
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  budgetMonthCount: 0,
   builtIn: false,
+  cardPayment: false,
   ...extra,
 });
 const housing = category(1, "Housing", { rowCount: 3, nicknameCount: 1 });
@@ -331,4 +333,30 @@ test("a category row's pill name is readable in full through its title", async (
   await screen.findByText("Groceries", { selector: "[data-slot='category-pill'] *, [data-slot='category-pill']" });
   const pill = document.querySelector("li [data-slot='category-pill'][title='Groceries']");
   expect(pill).toBeTruthy();
+});
+
+test("a transfer category can be marked as card payments", async () => {
+  backend.set("list_categories", [groceries, category(9, "Visa", { kind: "transfer" })]);
+  renderPage();
+  await screen.findByText("Visa");
+  expect(screen.queryByRole("checkbox", { name: "Credit card payments" })).toBeNull();
+  expect(screen.queryByText("Card payments")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Visa" }));
+  const box = await screen.findByRole("checkbox", { name: "Credit card payments" });
+  expect(box.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole("button", { name: "Save category" }));
+  await waitFor(() => expect(saved().find((c) => c.name === "Visa")?.cardPayment).toBe(true));
+  expect(await screen.findByText("Card payments")).toBeTruthy();
+});
+
+test("another kind drops the card payments mark", async () => {
+  backend.set("list_categories", [category(9, "Visa", { kind: "transfer", cardPayment: true })]);
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Visa" }));
+  expect((await screen.findByRole("checkbox", { name: "Credit card payments" })).getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(screen.getByRole("radio", { name: "Spending" }));
+  expect(screen.queryByRole("checkbox", { name: "Credit card payments" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save category" }));
+  await waitFor(() => expect(saved()[0]).toMatchObject({ kind: "spending", cardPayment: false }));
 });

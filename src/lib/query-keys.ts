@@ -8,6 +8,8 @@ export const CATEGORIES_KEY = [...LEDGER_KEY, "list_categories"] as const;
 export const NICKNAMES_KEY = [...LEDGER_KEY, "list_nicknames"] as const;
 export const REVIEW_GROUPS_KEY = [...LEDGER_KEY, "review_groups"] as const;
 export const UNREVIEWED_COUNT_KEY = [...LEDGER_KEY, "unreviewed_count"] as const;
+export const BUDGET_KEY = [...LEDGER_KEY, "budget_month"] as const;
+export const BILL_CHANGE_KEY = ["update_bill"] as const;
 export const RULE_MATCHES_KEY = [...LEDGER_KEY, "count_rule_matches"] as const;
 
 export const OLLAMA_KEY = ["ollama"] as const;
@@ -32,8 +34,9 @@ export const UPDATE_STATUS_KEY = ["update_status"] as const;
 export const RELEASE_NOTES_KEY = ["release_notes"] as const;
 
 const STALE: Record<QueryChange, readonly QueryKey[] | null> = {
-  accounts: [ACCOUNTS_KEY],
+  accounts: [ACCOUNTS_KEY, BUDGET_KEY],
   accountDelete: [ACCOUNTS_KEY, LEDGER_KEY, IMPORTS_KEY, BACKUPS_KEY],
+  budget: [BUDGET_KEY, CATEGORIES_KEY],
   category: [LEDGER_KEY],
   nickname: [LEDGER_KEY],
   attachment: [LEDGER_KEY],

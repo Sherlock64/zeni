@@ -13,7 +13,7 @@ beforeEach(() => {
 window.matchMedia = () => ({ addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 window.scrollTo = () => {};
 
-const PAGES = ["Transactions", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
+const PAGES = ["Transactions", "Budget", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
 
 async function renderApp(path = "/transactions") {
   const history = createMemoryHistory({ initialEntries: [path] });

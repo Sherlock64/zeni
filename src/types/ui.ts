@@ -6,6 +6,9 @@ import type { LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Account } from "@/types/bindings/Account";
 import type { BackupFile } from "@/types/bindings/BackupFile";
+import type { Bill } from "@/types/bindings/Bill";
+import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
+import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
 import type { Category } from "@/types/bindings/Category";
 import type { CsvMapping } from "@/types/bindings/CsvMapping";
 import type { CsvMappingNeeded } from "@/types/bindings/CsvMappingNeeded";
@@ -29,6 +32,7 @@ import type { CommandError } from "@/types/command";
 export type QueryChange =
   | "accounts"
   | "accountDelete"
+  | "budget"
   | "category"
   | "attachment"
   | "nickname"
@@ -245,6 +249,8 @@ export type CategorySelectProps = {
   id?: string;
   "aria-label"?: string;
   "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  spendingOnly?: boolean;
   disabled?: boolean;
   defaultOpen?: boolean;
 } & (
@@ -378,7 +384,7 @@ export type LineDraft = { key: number; name: string; amount: string; categoryId:
 
 export type CategoryPillProps = { name: string; needsReview?: boolean; className?: string };
 
-export type PagePath = "/transactions" | "/review" | "/transfers" | "/nicknames" | "/categories" | "/accounts" | "/settings";
+export type PagePath = "/transactions" | "/budget" | "/review" | "/transfers" | "/nicknames" | "/categories" | "/accounts" | "/settings";
 
 export type NavItem = { to: PagePath; label: string; icon: LucideIcon };
 
@@ -445,3 +451,28 @@ export type CustomColorDialogProps = {
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
 };
+
+export type BillDialogTarget = { month: string; owners: string[]; bill: Bill | null };
+
+export type BillDialogProps = {
+  target: BillDialogTarget;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+};
+
+export type BillFormProps = BillDialogTarget & { onClose: () => void };
+
+export type BudgetTableProps = { budget: BudgetMonth; onEdit: (bill: Bill, opener: HTMLElement) => void };
+
+export type BillRowProps = { bill: Bill; owners: string[]; onEdit: BudgetTableProps["onEdit"] };
+
+export type BillChange = Pick<UpdateBillRequest, "billType" | "owner" | "amount">;
+
+export type BillCellProps = { bill: Bill };
+
+export type OwnerCellProps = BillCellProps & { owners: string[] };
+
+export type CellErrorProps = { id: string; error: CommandError | null; saved: boolean };
+
+export type FormFieldProps = { id: string; label: string; error?: string; children: ReactNode };

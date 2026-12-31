@@ -30,7 +30,7 @@ export function CategoryDeleteDialog({ category, open, onOpenChange, onCloseAuto
       onOpenChange(false);
     },
   });
-  const used = category ? category.rowCount + category.nicknameCount > 0 : false;
+  const used = category ? category.rowCount + category.nicknameCount + category.budgetMonthCount > 0 : false;
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !remove.isPending && onOpenChange(next)}>
@@ -39,8 +39,8 @@ export function CategoryDeleteDialog({ category, open, onOpenChange, onCloseAuto
           <AlertDialogTitle className="break-words">Delete {category?.name}?</AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
             {used && category
-              ? `${category.name} is used by ${count(category.rowCount, "transaction", "transactions")} and ${count(category.nicknameCount, "nickname", "nicknames")}.`
-              : "No transactions or nicknames use it."}
+              ? `${category.name} is used by ${count(category.rowCount, "transaction", "transactions")} and ${count(category.nicknameCount, "nickname", "nicknames")}${category.budgetMonthCount > 0 ? `, and has bills in ${count(category.budgetMonthCount, "month", "months")} of your budget` : ""}.`
+              : "No transactions, nicknames or bills use it."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {used && category && (

@@ -19,6 +19,14 @@ rowCount: number,
  */
 nicknameCount: number, 
 /**
+ * Months of the budget with a bill in it.
+ */
+budgetMonthCount: number, 
+/**
  * The app's own category; it can't be renamed, edited or deleted.
  */
-builtIn: boolean, };
+builtIn: boolean, 
+/**
+ * A transfer category that counts as spending on the Budget page.
+ */
+cardPayment: boolean, };

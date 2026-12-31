@@ -1,4 +1,4 @@
-import { lineAmountError } from "@/lib/validation";
+import { billAmountCents, billAmountError, lineAmountError } from "@/lib/validation";
 
 const accepted = [
   "4.99",
@@ -50,4 +50,28 @@ test("lineAmountError accepts what money.rs accepts and rejects the rest", () =>
 test("lineAmountError gives a message that says what to type", () => {
   expect(lineAmountError("abc")).toMatch(/\d/);
   expect(lineAmountError("1.005")).not.toBe(lineAmountError("abc"));
+});
+
+test.each([
+  ["0", 0],
+  [" 49.99 ", 4999],
+  ["$1,234.5", 123450],
+  ["1,234,567", 123456700],
+  ["1000000000", 100000000000],
+])("a bill amount of %s is %i cents", (typed, cents) => {
+  expect(billAmountError(typed)).toBeUndefined();
+  expect(billAmountCents(typed)).toBe(cents);
+});
+
+test.each([
+  ["", "Enter an amount like 49.99."],
+  ["12,34", "Enter an amount like 49.99."],
+  ["1,2345", "Enter an amount like 49.99."],
+  ["1.234,56", "Enter an amount like 49.99."],
+  ["4.999", "Use whole cents, like 49.99."],
+  ["-5", "The amount can't be below zero."],
+  ["1000000000.01", "Use at most $1,000,000,000."],
+  ["99999999999999999999", "Use at most $1,000,000,000."],
+])("a bill amount of '%s' is refused", (typed, why) => {
+  expect(billAmountError(typed)).toBe(why);
 });

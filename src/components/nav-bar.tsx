@@ -7,8 +7,8 @@ import { LogoLink } from "@/components/zeni-logo";
 import { navPages } from "@/lib/nav-items";
 import type { NavBarItemProps, NavBarProps } from "@/types/ui";
 
-const WHEN_NAMES_FIT = "hidden @min-[62rem]:inline";
-const WHEN_ICONS_ONLY = "@min-[62rem]:hidden";
+const WHEN_NAMES_FIT = "hidden @min-[68rem]:inline";
+const WHEN_ICONS_ONLY = "@min-[68rem]:hidden";
 
 export function NavBar({ items, unreviewed, side, onOpenPalette }: NavBarProps) {
   const tooltipSide = side === "top" ? "bottom" : "top";

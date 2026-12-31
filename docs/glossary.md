@@ -6,7 +6,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 
 - **Account**: a bank account the user adds. Zeni encrypts its account and routing numbers (`accounts.rs`).
 - **Account type**: checking or savings (`AccountKind`, column `accounts.kind`). The Accounts page groups accounts by it.
-- **Owner**: the label on an account that says whose it is. It only groups accounts, and one owner can have any number of them. It is required. An older account can have no owner until its next edit.
+- **Owner**: the label on an account that says whose it is. It groups accounts and says who pays a bill. One owner can have any number of accounts. It is required. An older account can have no owner until its next edit.
 - **Delete account**: hard-deletes an account with its imports and raw transactions, after a pre-delete backup. The user can't delete the last account ([backup.md](backup.md#automatic-backups)).
 - **Import**: one imported OFX, QFX or CSV file, stored as one `imports` row. Zeni keeps it even when every row was a duplicate (`imports.rs`).
 - **Raw transaction**: one imported row in `raw_transactions`. Zeni never modifies it and deletes it only when the user reverts its import.
@@ -56,6 +56,15 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Categorize run**: one background "Categorize now", "Recategorize all" or post-import pass.
 - **Categorize step**: the decision after each Ollama reply in a categorize run (`CategorizeStep`: save, retry, couldn't categorize or stop), from the pure `categorize::step`. It is a step, not a plan, because each depends on the last reply (#152).
 - **Job slot**: the one place (`AppState.jobs`) that holds the running Ollama job (run, download or build) and the last outcome. The UI polls `job_status` ([ADR 0001](adr/0001-derived-effective-category-and-polled-job-slot.md)).
+
+## Budget
+
+- **Budget month**: one month's own set of bills, a row in `budget_months`. It starts as a copy of the latest earlier month that has bills (`budget.rs`, [budget.md](budget.md#months)).
+- **Bill**: a named amount the user plans to pay in one month, with a category, an owner and a bill type. It is a row in `budget_bills`. Zeni never matches a transaction to it.
+- **Bill type**: `need` or `want` (`BillType`).
+- **Planned**: the sum of the bills in a category or a month.
+- **Real**: what was spent in a category in a month, by the [spending rules](categories.md#spending-rules).
+- **Card payment category**: a transfer category that counts as spending on the Budget page (`categories.card_payment`).
 
 ## Security
 

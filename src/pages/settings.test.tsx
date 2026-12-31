@@ -208,6 +208,7 @@ test("the logo target defaults to Transactions and is saved", async () => {
   fireEvent.keyDown(select, { key: "ArrowDown" });
   expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
     "Transactions",
+    "Budget",
     "Review",
     "Transfers",
     "Nicknames",

@@ -1,11 +1,18 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { errorMessages, fixtures, securityStatus } from "@/lib/snapshot-fixtures";
-import { ACCOUNT_NAME_TAKEN, lineAmountError, sameText } from "@/lib/validation";
+import { shiftMonth } from "@/lib/dates";
+import { ACCOUNT_NAME_TAKEN, billAmountCents, billAmountError, lineAmountError, sameText } from "@/lib/validation";
 import type { Account } from "@/types/bindings/Account";
 import type { AccountNumbers } from "@/types/bindings/AccountNumbers";
 import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
+import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
+import type { NewBill } from "@/types/bindings/NewBill";
+import type { DeleteBillRequest } from "@/types/bindings/DeleteBillRequest";
+import type { BudgetMonthRequest } from "@/types/bindings/BudgetMonthRequest";
+import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
+import type { Bill } from "@/types/bindings/Bill";
 import type { Category } from "@/types/bindings/Category";
 import type { ChooseImportAccountRequest } from "@/types/bindings/ChooseImportAccountRequest";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
@@ -69,7 +76,7 @@ import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameReque
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
 import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
-import type { FakeBackend, FakeHandler, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferRowsRequest, FakeTransferStatus } from "@/types/command";
+import type { FakeBackend, FakeHandler, FakeSpending, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferRowsRequest, FakeTransferStatus } from "@/types/command";
 
 export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
@@ -159,7 +166,72 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     };
   };
 
+  const billStore = () => get<Record<string, Bill[]>>("budget_bills");
+  const changeBills = (change: (bill: Bill) => Bill) => {
+    state.budget_bills = Object.fromEntries(Object.entries(billStore()).map(([month, bills]) => [month, bills.map(change)]));
+  };
+  const openMonth = (month: string) => {
+    if (month > shiftMonth(get<string>("budget_today"), 1)) throw { kind: "Validation", message: "You can plan up to one month ahead." };
+    const source = Object.keys(billStore()).filter((other) => other < month && billStore()[other].length > 0).sort().at(-1);
+    if (billStore()[month] || !source) return;
+    let id = nextId(Object.values(billStore()).flat());
+    state.budget_bills = { ...billStore(), [month]: billStore()[source].map((bill) => ({ ...bill, id: id++ })) };
+  };
+  const billAmount = (amount: string) => {
+    const problem = billAmountError(amount);
+    if (problem) throw { kind: "Validation", message: problem };
+    return billAmountCents(amount);
+  };
+  const countsInBudget = (category: Category) => category.kind === "spending" || category.cardPayment;
+  const budgetOf = (month: string): BudgetMonth => {
+    const accounts = get<Account[]>("list_accounts");
+    const budget: BudgetMonth = {
+      month,
+      lastMonth: shiftMonth(get<string>("budget_today"), 1),
+      accountsWithoutOwner: accounts.filter((a) => !a.owner).map((a) => a.name),
+      owners: [...new Set(accounts.map((a) => a.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+      categories: [],
+      plannedCents: 0,
+      spentCents: 0,
+    };
+    if (budget.accountsWithoutOwner.length > 0) return budget;
+    openMonth(month);
+    const bills = billStore()[month] ?? [];
+    const spending = get<Record<string, FakeSpending[]>>("budget_spending")[month] ?? [];
+    const sum = (list: Bill[]) => list.reduce((total, bill) => total + bill.amountCents, 0);
+    const group = (category: Category | null): BudgetMonth["categories"][number] => {
+      const own = bills.filter((bill) => bill.categoryId === (category?.id ?? null));
+      const real = spending.find((s) => s.categoryId === category?.id)?.cents ?? 0;
+      return { categoryId: category?.id ?? null, name: category?.name ?? null, plannedCents: sum(own), realCents: category && countsInBudget(category) ? real : null, bills: own };
+    };
+    return {
+      ...budget,
+      categories: [...categories(), null].map(group).filter((g) => g.bills.length > 0),
+      plannedCents: sum(bills),
+      spentCents: spending.reduce((total, s) => total + s.cents, 0),
+    };
+  };
+
   const handlers: Record<string, FakeHandler> = {
+    budget_month: (request: BudgetMonthRequest) => budgetOf(request.month ?? get<string>("budget_today")),
+    add_bill: ({ month, amount, ...fields }: NewBill) => {
+      const amountCents = billAmount(amount);
+      openMonth(month);
+      const added: Bill = { ...fields, name: fields.name.trim(), amountCents, id: nextId(Object.values(billStore()).flat()) };
+      state.budget_bills = { ...billStore(), [month]: [...(billStore()[month] ?? []), added] };
+      return added;
+    },
+    update_bill: ({ amount, ...fields }: UpdateBillRequest) => {
+      const bill = Object.values(billStore()).flat().find((b) => b.id === fields.id);
+      if (!bill) throw { kind: "NotFound", message: "That bill no longer exists." };
+      const updated: Bill = { ...bill, ...fields, amountCents: amount === undefined ? bill.amountCents : billAmount(amount) };
+      changeBills((b) => (b.id === bill.id ? updated : b));
+      return updated;
+    },
+    delete_bill: ({ id }: DeleteBillRequest) => {
+      state.budget_bills = Object.fromEntries(Object.entries(billStore()).map(([month, bills]) => [month, bills.filter((b) => b.id !== id)]));
+      return null;
+    },
     complete_setup: (request: SetupRequest) => {
       const response = get<SetupResponse>("complete_setup");
       password = request.masterPassword;
@@ -228,12 +300,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
 
     add_category: (request: NewCategory) => {
       const list = categories();
-      const added: Category = { ...request, id: nextId(list), sortOrder: list.length + 1, rowCount: 0, nicknameCount: 0, builtIn: false };
+      const added: Category = { ...request, id: nextId(list), sortOrder: list.length + 1, rowCount: 0, nicknameCount: 0, budgetMonthCount: 0, builtIn: false, cardPayment: request.cardPayment && request.kind === "transfer" };
       state.list_categories = [...list, added];
       return added;
     },
     update_category: (request: UpdateCategoryRequest) => {
-      const updated = { ...categories().find((c) => c.id === request.id)!, ...request };
+      const updated = { ...categories().find((c) => c.id === request.id)!, ...request, cardPayment: request.cardPayment && request.kind === "transfer" };
       state.list_categories = categories().map((c) => (c.id === request.id ? updated : c));
       return updated;
     },
@@ -244,6 +316,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       state.list_categories = categories()
         .filter((c) => c.id !== request.id)
         .map((c) => (c.id === request.replacementId ? { ...c, rowCount: c.rowCount + gone.rowCount, nicknameCount: c.nicknameCount + gone.nicknameCount } : c));
+      changeBills((bill) => (bill.categoryId === request.id ? { ...bill, categoryId: request.replacementId } : bill));
       return null;
     },
 

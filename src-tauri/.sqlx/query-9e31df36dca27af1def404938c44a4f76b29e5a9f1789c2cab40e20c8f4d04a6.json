@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO budget_bills (month, name, bill_type, owner, amount_cents, category_id) SELECT ?1, name, bill_type, owner, amount_cents, category_id FROM budget_bills WHERE month = ?2 ORDER BY id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9e31df36dca27af1def404938c44a4f76b29e5a9f1789c2cab40e20c8f4d04a6"
+}

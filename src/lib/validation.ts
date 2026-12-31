@@ -55,3 +55,18 @@ export const lineAmountCents = (input: string): number => {
   const cents = Number(match[2]) * 100 + Number((match[3] ?? "").slice(0, 2).padEnd(2, "0"));
   return match[1] ? -cents : cents;
 };
+
+const BILL_AMOUNT_MAX = 100000000000;
+
+const withoutSeparators = (value: string) => (/^-?\$?-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(value) ? value.replaceAll(",", "") : value);
+
+export const billAmountCents = (input: string) => lineAmountCents(withoutSeparators(input.trim()));
+
+export const billAmountError = (input: string): string | undefined => {
+  const problem = lineAmountError(withoutSeparators(input.trim()));
+  if (problem?.startsWith("Use whole cents")) return "Use whole cents, like 49.99.";
+  if (problem?.startsWith("Enter")) return "Enter an amount like 49.99.";
+  const cents = billAmountCents(input);
+  if (cents < 0) return "The amount can't be below zero.";
+  if (problem || cents > BILL_AMOUNT_MAX) return "Use at most $1,000,000,000.";
+};

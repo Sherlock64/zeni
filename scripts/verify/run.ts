@@ -9,7 +9,7 @@ import { startXvfb } from "./xvfb.ts";
 
 const PASSWORD = "zeni-dev-verify-pw";
 const SIZES: VerifySize[] = [{ width: 1200, height: 720 }, { width: 1920, height: 1080 }];
-const PAGES = ["Transactions", "Review", "Nicknames", "Categories", "Accounts", "Settings"];
+const PAGES = ["Transactions", "Budget", "Review", "Nicknames", "Categories", "Accounts", "Settings"];
 
 const ticket = process.argv[2];
 if (!ticket || !/^\d+$/.test(ticket)) throw new Error("usage: node scripts/verify/run.ts <ticket> [--no-build]");

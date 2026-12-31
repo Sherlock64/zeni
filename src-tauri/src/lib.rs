@@ -1,6 +1,7 @@
 mod accounts;
 mod attachments;
 mod backup;
+mod budget;
 mod builds;
 mod categories;
 mod categorize;
@@ -122,6 +123,10 @@ pub fn run() {
             commands::link_transfer,
             commands::link_transfer_rows,
             commands::unlink_transfer,
+            commands::budget_month,
+            commands::add_bill,
+            commands::update_bill,
+            commands::delete_bill,
             commands::list_categories,
             commands::add_category,
             commands::update_category,

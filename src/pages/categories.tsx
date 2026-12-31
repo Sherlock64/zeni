@@ -62,6 +62,7 @@ function CategoryRow({ category, position, total, locked, lockId, onEdit, onDele
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <CategoryPill name={category.name} className="[&>span]:break-words [&>span]:whitespace-normal" />
           <Badge variant={category.kind === "spending" ? "outline" : "secondary"}>{kindLabels[category.kind]}</Badge>
+          {category.cardPayment && <Badge variant="outline">Card payments</Badge>}
           {category.builtIn && (
             <Badge variant="outline">
               <LockIcon aria-hidden="true" />

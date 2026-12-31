@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!\", name, bill_type AS \"bill_type: BillType\", owner,\n             amount_cents AS \"amount_cents: Cents\", category_id\n           FROM budget_bills WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "bill_type: BillType",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "bill_type"
+          }
+        }
+      },
+      {
+        "name": "owner",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "category_id",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "category_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "952ba894038e8869779a8d39d761b53fd29e3a71c5d42ee6f36318216330c101"
+}

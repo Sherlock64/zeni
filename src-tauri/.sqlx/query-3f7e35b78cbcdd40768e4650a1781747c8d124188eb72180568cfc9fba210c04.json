@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT kind = 'spending' OR card_payment = 1 AS \"counts!: bool\"\n           FROM categories WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "counts!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3f7e35b78cbcdd40768e4650a1781747c8d124188eb72180568cfc9fba210c04"
+}

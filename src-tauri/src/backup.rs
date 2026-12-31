@@ -916,11 +916,12 @@ mod tests {
 
     use super::*;
     use crate::accounts::sample_account;
-    use crate::startup;
     use crate::testkit::{FixedClock, PASSWORD, TestDb, missing_db, run};
     use crate::types::{
-        JobKind, JobOutcome, SecurityStatus, SetupRequest, SystemClock, UnlockRequest,
+        BillType, BudgetMonthRequest, DeleteBillRequest, JobKind, JobOutcome, NewBill,
+        SecurityStatus, SetupRequest, SystemClock, UnlockRequest,
     };
+    use crate::{budget, startup};
 
     const OTHER_PASSWORD: &str = "a different long password";
 
@@ -1388,6 +1389,33 @@ mod tests {
         assert_eq!(f.undo_path(), None);
         assert!(safety.exists(), "the safety copy stays in the folder");
         assert_eq!(f.status()["state"], "unlocked");
+    }
+
+    #[test]
+    fn budgets_come_back_after_a_restore() {
+        let f = fixture("restore-budget");
+        f.setup(PASSWORD, "Checking");
+        let budget =
+            |f: &Fixture| run(budget::month(&f.state, BudgetMonthRequest { month: None })).unwrap();
+        let month = budget(&f).month;
+        let bill = run(budget::add(
+            &f.state,
+            NewBill {
+                month,
+                name: "Rent".into(),
+                bill_type: BillType::Need,
+                owner: sample_account().owner,
+                amount: "1000".into(),
+                category_id: f.category_id("Housing"),
+            },
+        ))
+        .unwrap();
+        let before = budget(&f);
+        let old = f.back_up();
+        run(budget::delete(&f.state, DeleteBillRequest { id: bill.id })).unwrap();
+        assert_ne!(budget(&f), before);
+        f.restore(by_name(&old)).unwrap();
+        assert_eq!(budget(&f), before);
     }
 
     #[test]

@@ -24,7 +24,7 @@ function renderApp(history = createMemoryHistory({ initialEntries: ["/"] })) {
 
 const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
 
-const PAGES = ["Transactions", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
+const PAGES = ["Transactions", "Budget", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
 
 function rail() {
   const element = document.querySelector<HTMLElement>('[data-slot="nav-rail"]');
@@ -928,7 +928,7 @@ test("the bar lists every page, marks the active one and shows the unreviewed co
     ),
   );
   const review = barNav().getByRole("link", { name: "Review, 3 unreviewed" });
-  expect(within(review).getAllByText("3").map((count) => count.className.includes("@min-[62rem]:hidden"))).toEqual([false, true]);
+  expect(within(review).getAllByText("3").map((count) => count.className.includes("@min-[68rem]:hidden"))).toEqual([false, true]);
   expect(barNav().getByRole("link", { name: "Transactions" }).getAttribute("aria-current")).toBe("page");
 
   fireEvent.click(barNav().getByRole("link", { name: "Settings" }));
