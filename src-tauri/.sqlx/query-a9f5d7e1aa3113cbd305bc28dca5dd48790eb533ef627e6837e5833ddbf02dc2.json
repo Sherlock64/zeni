@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM budget_months WHERE month = ?) AS \"opened!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "opened!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a9f5d7e1aa3113cbd305bc28dca5dd48790eb533ef627e6837e5833ddbf02dc2"
+}

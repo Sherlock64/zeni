@@ -2,8 +2,8 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
 use crate::types::{
-    AppError, AppState, Category, DeleteCategoryRequest, NewCategory, ReorderCategoriesRequest,
-    UpdateCategoryRequest,
+    AppError, AppState, Category, CategoryKind, DeleteCategoryRequest, NewCategory,
+    ReorderCategoriesRequest, UpdateCategoryRequest,
 };
 use crate::{jobs, security};
 
@@ -109,12 +109,13 @@ pub async fn add(state: &AppState, request: NewCategory) -> Result<Category, App
     let mut tx = security::pool(state)?.begin().await?;
     let (name, description) = validate(&mut tx, None, &request.name, &request.description).await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO categories (name, description, kind, sort_order) \
-         VALUES (?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories)) RETURNING id",
+        "INSERT INTO categories (name, description, kind, card_payment, sort_order) \
+         VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories)) RETURNING id",
     )
     .bind(name)
     .bind(description)
     .bind(request.kind)
+    .bind(request.card_payment && request.kind == CategoryKind::Transfer)
     .fetch_one(&mut *tx)
     .await?;
     let added = by_id(&mut tx, id).await?;
@@ -136,14 +137,16 @@ pub async fn update(
         &request.description,
     )
     .await?;
-    let updated =
-        sqlx::query("UPDATE categories SET name = ?, description = ?, kind = ? WHERE id = ?")
-            .bind(name)
-            .bind(description)
-            .bind(request.kind)
-            .bind(request.id)
-            .execute(&mut *tx)
-            .await?;
+    let updated = sqlx::query(
+        "UPDATE categories SET name = ?, description = ?, kind = ?, card_payment = ? WHERE id = ?",
+    )
+    .bind(name)
+    .bind(description)
+    .bind(request.kind)
+    .bind(request.card_payment && request.kind == CategoryKind::Transfer)
+    .bind(request.id)
+    .execute(&mut *tx)
+    .await?;
     if updated.rows_affected() == 0 {
         return Err(not_found());
     }
@@ -228,6 +231,7 @@ pub async fn delete(state: &AppState, request: DeleteCategoryRequest) -> Result<
                 "UPDATE transaction_categories SET model_category_id = ?1 WHERE model_category_id = ?2",
                 "UPDATE nicknames SET default_category_id = ?1 WHERE default_category_id = ?2",
                 "UPDATE transaction_lines SET category_id = ?1 WHERE category_id = ?2",
+                "UPDATE budget_bills SET category_id = ?1 WHERE category_id = ?2",
             ] {
                 sqlx::query(sql)
                     .bind(replacement)
@@ -264,7 +268,7 @@ mod tests {
 
     use super::*;
     use crate::testkit::{TestDb, missing_db, raw_row};
-    use crate::types::{CategoryKind, Cents, JobKind, JobOutcome};
+    use crate::types::{Cents, JobKind, JobOutcome};
 
     fn run<T>(name: &str, test: impl AsyncFnOnce(&AppState, &SqlitePool) -> T) -> T {
         let db = TestDb::empty(name);

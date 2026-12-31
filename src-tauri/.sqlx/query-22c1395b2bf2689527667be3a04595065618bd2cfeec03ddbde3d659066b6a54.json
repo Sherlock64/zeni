@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT b.id AS \"id!\", b.name, b.bill_type AS \"bill_type: BillType\", b.owner,\n             b.amount_cents AS \"amount_cents: Cents\", b.category_id\n           FROM budget_bills b LEFT JOIN categories c ON c.id = b.category_id\n           WHERE b.month = ? ORDER BY c.id IS NULL, c.sort_order, c.id, b.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "bill_type: BillType",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "bill_type"
+          }
+        }
+      },
+      {
+        "name": "owner",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "amount_cents"
+          }
+        }
+      },
+      {
+        "name": "category_id",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_bills",
+            "name": "category_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "22c1395b2bf2689527667be3a04595065618bd2cfeec03ddbde3d659066b6a54"
+}

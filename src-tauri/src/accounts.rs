@@ -7,7 +7,7 @@ use crate::types::{
     DataKey, DeleteAccountRequest, LedgerFilter, NewAccount, RevealAccountNumbersRequest,
     UpdateAccountRequest,
 };
-use crate::{attachments, backup, ledger, security};
+use crate::{attachments, backup, budget, ledger, security};
 
 const MAX_TEXT_CHARS: usize = 100;
 
@@ -35,7 +35,7 @@ fn text(field: &str, value: &str) -> Result<String, AppError> {
     Ok(value.to_owned())
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
@@ -195,6 +195,10 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
     let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
     account.owner =
         owner_beside_others(&mut tx, Some(account.id), &account.name, account.owner).await?;
+    let stored = sqlx::query!("SELECT id, owner FROM accounts")
+        .fetch_all(&mut *tx)
+        .await?;
+    let before = stored.iter().find(|row| row.id == account.id);
     let updated = sqlx::query!(
         "UPDATE accounts SET name = ?, kind = ?, owner = ?, bank_name = ? WHERE id = ?",
         account.name,
@@ -207,6 +211,15 @@ pub async fn update(state: &AppState, request: UpdateAccountRequest) -> Result<A
     .await?;
     if updated.rows_affected() == 0 {
         return Err(no_account());
+    }
+    if let Some(before) = before
+        && !before.owner.trim().is_empty()
+        && before.owner != account.owner
+        && !stored
+            .iter()
+            .any(|row| row.id != account.id && same(&row.owner, &before.owner))
+    {
+        budget::rename_owner(&mut tx, &before.owner, &account.owner).await?;
     }
     tx.commit().await?;
     Ok(account)

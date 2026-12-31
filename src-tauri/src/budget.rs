@@ -1,29 +1,399 @@
+use std::collections::HashMap;
+
+use chrono::{Datelike, Months, NaiveDate};
+use sqlx::SqliteConnection;
+
+use crate::money::parse_amount;
 use crate::types::{
-    AppError, AppState, Bill, BudgetMonth, BudgetMonthRequest, DeleteBillRequest, NewBill,
-    UpdateBillRequest,
+    AmountError, AmountStyle, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
+    BudgetMonthRequest, CategoryKind, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup, NewBill,
+    TransactionFlow, UpdateBillRequest,
 };
+use crate::{accounts, ledger, security};
 
-fn missing<T>() -> Result<T, AppError> {
-    Err(AppError::Database("not built".into()))
+const MAX_NAME_CHARS: usize = 100;
+const MAX_BILL_CENTS: i64 = 100_000_000_000;
+
+fn too_large() -> AppError {
+    AppError::Database("The budget totals are too large.".into())
 }
 
-pub async fn month(
-    _state: &AppState,
-    _request: BudgetMonthRequest,
-) -> Result<BudgetMonth, AppError> {
-    missing()
+fn no_bill() -> AppError {
+    AppError::NotFound("That bill no longer exists.".into())
 }
 
-pub async fn add(_state: &AppState, _request: NewBill) -> Result<Bill, AppError> {
-    missing()
+fn month_text(day: NaiveDate) -> String {
+    format!("{:04}-{:02}", day.year(), day.month())
 }
 
-pub async fn update(_state: &AppState, _request: UpdateBillRequest) -> Result<Bill, AppError> {
-    missing()
+fn last_month(state: &AppState) -> String {
+    let next = state.clock.now().date().checked_add_months(Months::new(1));
+    month_text(next.unwrap_or(NaiveDate::MAX))
 }
 
-pub async fn delete(_state: &AppState, _request: DeleteBillRequest) -> Result<(), AppError> {
-    missing()
+fn check_month(state: &AppState, month: &str) -> Result<(), AppError> {
+    let real = NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d")
+        .is_ok_and(|day| month_text(day) == month);
+    if !real {
+        return Err(AppError::Validation("month must be YYYY-MM".into()));
+    }
+    if month > last_month(state).as_str() {
+        return Err(AppError::Validation(
+            "You can plan up to one month ahead.".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn without_separators(text: &str) -> Option<String> {
+    if !text.contains(',') {
+        return Some(text.to_owned());
+    }
+    let (whole, fraction) = text.split_at(text.find('.').unwrap_or(text.len()));
+    let mut groups = whole.split(',');
+    let first = groups.next()?.trim_start_matches(['-', '$']);
+    let grouped = (1..=3).contains(&first.len()) && groups.all(|group| group.len() == 3);
+    (grouped && !fraction.contains(',')).then(|| text.replace(',', ""))
+}
+
+fn amount(text: &str) -> Result<Cents, AppError> {
+    let cents = without_separators(text.trim())
+        .ok_or(AmountError::NotAnAmount)
+        .and_then(|plain| parse_amount(&plain, AmountStyle::Csv));
+    let problem = match cents {
+        Ok(cents) if cents.get() < 0 => "The amount can't be below zero.",
+        Ok(cents) if cents.get() > MAX_BILL_CENTS => "Use at most $1,000,000,000.",
+        Ok(cents) => return Ok(cents),
+        Err(AmountError::NotAnAmount) => "Enter an amount like 49.99.",
+        Err(AmountError::NotWholeCents) => "Use whole cents, like 49.99.",
+    };
+    Err(AppError::Validation(problem.into()))
+}
+
+fn name(text: &str) -> Result<String, AppError> {
+    let name = text.trim();
+    if name.is_empty() {
+        return Err(AppError::Validation("Enter a bill name.".into()));
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(AppError::Validation(format!(
+            "Use at most {MAX_NAME_CHARS} characters."
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+async fn check_category(conn: &mut SqliteConnection, id: i64) -> Result<(), AppError> {
+    let counts = sqlx::query_scalar!(
+        r#"SELECT kind = 'spending' OR card_payment = 1 AS "counts!: bool"
+           FROM categories WHERE id = ?"#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(|| AppError::NotFound("That category no longer exists.".into()))?;
+    if counts {
+        Ok(())
+    } else {
+        Err(AppError::Validation("Pick a spending category.".into()))
+    }
+}
+
+async fn owners(conn: &mut SqliteConnection) -> Result<Vec<String>, AppError> {
+    let stored = sqlx::query_scalar!("SELECT owner FROM accounts ORDER BY id")
+        .fetch_all(conn)
+        .await?;
+    let mut owners: Vec<String> = Vec::new();
+    for owner in stored {
+        if !owner.trim().is_empty() && !owners.iter().any(|seen| accounts::same(seen, &owner)) {
+            owners.push(owner);
+        }
+    }
+    owners.sort_by_key(|owner| owner.to_lowercase());
+    Ok(owners)
+}
+
+fn known_owner(owners: &[String], given: &str) -> Option<String> {
+    owners
+        .iter()
+        .find(|owner| accounts::same(owner, given))
+        .cloned()
+}
+
+fn unknown_owner() -> AppError {
+    AppError::Validation("Pick an owner from your accounts.".into())
+}
+
+async fn opened(conn: &mut SqliteConnection, month: &str) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM budget_months WHERE month = ?) AS "opened!: bool""#,
+        month,
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+async fn latest_before(
+    conn: &mut SqliteConnection,
+    month: &str,
+) -> Result<Option<String>, AppError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT MAX(month) AS "month: String" FROM budget_bills WHERE month < ?"#,
+        month,
+    )
+    .fetch_one(conn)
+    .await?)
+}
+
+async fn create_month(conn: &mut SqliteConnection, month: &str) -> Result<(), AppError> {
+    if opened(conn, month).await? {
+        return Ok(());
+    }
+    let source = latest_before(conn, month).await?;
+    sqlx::query!("INSERT INTO budget_months (month) VALUES (?)", month)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "INSERT INTO budget_bills (month, name, bill_type, owner, amount_cents, category_id) \
+         SELECT ?1, name, bill_type, owner, amount_cents, category_id \
+         FROM budget_bills WHERE month = ?2 ORDER BY id",
+        month,
+        source,
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn bills(conn: &mut SqliteConnection, month: &str) -> Result<Vec<Bill>, AppError> {
+    Ok(sqlx::query_as!(
+        Bill,
+        r#"SELECT b.id AS "id!", b.name, b.bill_type AS "bill_type: BillType", b.owner,
+             b.amount_cents AS "amount_cents: Cents", b.category_id
+           FROM budget_bills b LEFT JOIN categories c ON c.id = b.category_id
+           WHERE b.month = ? ORDER BY c.id IS NULL, c.sort_order, c.id, b.id"#,
+        month,
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+async fn bill(conn: &mut SqliteConnection, id: i64) -> Result<Bill, AppError> {
+    sqlx::query_as!(
+        Bill,
+        r#"SELECT id AS "id!", name, bill_type AS "bill_type: BillType", owner,
+             amount_cents AS "amount_cents: Cents", category_id
+           FROM budget_bills WHERE id = ?"#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await?
+    .ok_or_else(no_bill)
+}
+
+async fn spending(
+    conn: &mut SqliteConnection,
+    month: &str,
+) -> Result<(HashMap<i64, Cents>, Cents), AppError> {
+    let filter = LedgerFilter {
+        from: Some(format!("{month}-01")),
+        to: Some(format!("{month}-31")),
+        ..LedgerFilter::default()
+    };
+    let card_payments = sqlx::query_scalar!("SELECT id FROM categories WHERE card_payment = 1")
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut by_category = HashMap::new();
+    for row in ledger::totals(conn, &filter, LedgerGroup::Category).await? {
+        if let (Some(id), Some(kind)) = (row.category_id, row.kind)
+            && (kind == CategoryKind::Spending || card_payments.contains(&id))
+        {
+            by_category.insert(id, row.total.checked_neg().ok_or_else(too_large)?);
+        }
+    }
+    let money_out = LedgerFilter {
+        flow: Some(TransactionFlow::Out),
+        ..filter
+    };
+    let uncategorized = ledger::totals(conn, &money_out, LedgerGroup::Category)
+        .await?
+        .into_iter()
+        .find(|row| row.category_id.is_none())
+        .map_or(Some(Cents::default()), |row| row.total.checked_neg());
+    let spent = Cents::checked_sum(by_category.values().copied().chain(uncategorized))
+        .filter(|_| uncategorized.is_some())
+        .ok_or_else(too_large)?;
+    Ok((by_category, spent))
+}
+
+pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<BudgetMonth, AppError> {
+    let pool = security::pool(state)?;
+    let month = request
+        .month
+        .unwrap_or_else(|| month_text(state.clock.now().date()));
+    check_month(state, &month)?;
+    let mut conn = pool.acquire().await?;
+    let owners = owners(&mut conn).await?;
+    let accounts_without_owner =
+        sqlx::query_scalar!("SELECT name FROM accounts WHERE trim(owner) = '' ORDER BY id")
+            .fetch_all(&mut *conn)
+            .await?;
+    let mut budget = BudgetMonth {
+        month,
+        last_month: last_month(state),
+        accounts_without_owner,
+        owners,
+        categories: Vec::new(),
+        planned_cents: Cents::default(),
+        spent_cents: Cents::default(),
+    };
+    if !budget.accounts_without_owner.is_empty() {
+        return Ok(budget);
+    }
+    if !opened(&mut conn, &budget.month).await?
+        && latest_before(&mut conn, &budget.month).await?.is_some()
+    {
+        drop(conn);
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        create_month(&mut tx, &budget.month).await?;
+        tx.commit().await?;
+        conn = pool.acquire().await?;
+    }
+    let (real, spent) = spending(&mut conn, &budget.month).await?;
+    let categories: HashMap<i64, (String, bool)> = sqlx::query!(
+        r#"SELECT id, name, kind = 'spending' OR card_payment = 1 AS "counts!: bool" FROM categories"#
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|row| (row.id, (row.name, row.counts)))
+    .collect();
+    for mut bill in bills(&mut conn, &budget.month).await? {
+        if let Some(owner) = known_owner(&budget.owners, &bill.owner) {
+            bill.owner = owner;
+        }
+        budget.planned_cents = budget
+            .planned_cents
+            .checked_add(bill.amount_cents)
+            .ok_or_else(too_large)?;
+        match budget.categories.last_mut() {
+            Some(group) if group.category_id == bill.category_id => {
+                group.planned_cents = group
+                    .planned_cents
+                    .checked_add(bill.amount_cents)
+                    .ok_or_else(too_large)?;
+                group.bills.push(bill);
+            }
+            _ => {
+                let category = bill.category_id.and_then(|id| categories.get(&id));
+                let counts = category.is_some_and(|(_, counts)| *counts);
+                let spent = bill.category_id.and_then(|id| real.get(&id)).copied();
+                budget.categories.push(BudgetCategory {
+                    category_id: bill.category_id,
+                    name: category.map(|(name, _)| name.clone()),
+                    planned_cents: bill.amount_cents,
+                    real_cents: counts.then(|| spent.unwrap_or_default()),
+                    bills: vec![bill],
+                });
+            }
+        }
+    }
+    budget.spent_cents = spent;
+    Ok(budget)
+}
+
+pub async fn add(state: &AppState, request: NewBill) -> Result<Bill, AppError> {
+    let pool = security::pool(state)?;
+    check_month(state, &request.month)?;
+    let name = name(&request.name)?;
+    let amount = amount(&request.amount)?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let owner = known_owner(&owners(&mut tx).await?, &request.owner).ok_or_else(unknown_owner)?;
+    check_category(&mut tx, request.category_id).await?;
+    create_month(&mut tx, &request.month).await?;
+    let id = sqlx::query_scalar!(
+        r#"INSERT INTO budget_bills (month, name, bill_type, owner, amount_cents, category_id)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!""#,
+        request.month,
+        name,
+        request.bill_type,
+        owner,
+        amount,
+        request.category_id,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let added = bill(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(added)
+}
+
+pub async fn update(state: &AppState, request: UpdateBillRequest) -> Result<Bill, AppError> {
+    let new_name = request.name.as_deref().map(name).transpose()?;
+    let new_amount = request.amount.as_deref().map(amount).transpose()?;
+    let mut tx = security::pool(state)?.begin_with("BEGIN IMMEDIATE").await?;
+    let mut changed = bill(&mut tx, request.id).await?;
+    if let Some(name) = new_name {
+        changed.name = name;
+    }
+    if let Some(amount) = new_amount {
+        changed.amount_cents = amount;
+    }
+    if let Some(bill_type) = request.bill_type {
+        changed.bill_type = bill_type;
+    }
+    if let Some(owner) = request.owner.filter(|owner| *owner != changed.owner) {
+        changed.owner = known_owner(&owners(&mut tx).await?, &owner).ok_or_else(unknown_owner)?;
+    }
+    if let Some(id) = request
+        .category_id
+        .filter(|id| changed.category_id != Some(*id))
+    {
+        check_category(&mut tx, id).await?;
+        changed.category_id = Some(id);
+    }
+    sqlx::query!(
+        "UPDATE budget_bills SET name = ?, bill_type = ?, owner = ?, amount_cents = ?, \
+         category_id = ? WHERE id = ?",
+        changed.name,
+        changed.bill_type,
+        changed.owner,
+        changed.amount_cents,
+        changed.category_id,
+        changed.id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(changed)
+}
+
+pub async fn delete(state: &AppState, request: DeleteBillRequest) -> Result<(), AppError> {
+    let removed = sqlx::query!("DELETE FROM budget_bills WHERE id = ?", request.id)
+        .execute(&security::pool(state)?)
+        .await?
+        .rows_affected();
+    if removed == 0 { Err(no_bill()) } else { Ok(()) }
+}
+
+pub async fn rename_owner(
+    conn: &mut SqliteConnection,
+    from: &str,
+    to: &str,
+) -> Result<(), AppError> {
+    let stored = sqlx::query_scalar!("SELECT DISTINCT owner FROM budget_bills")
+        .fetch_all(&mut *conn)
+        .await?;
+    for owner in stored.iter().filter(|owner| accounts::same(owner, from)) {
+        sqlx::query!(
+            "UPDATE budget_bills SET owner = ? WHERE owner = ?",
+            to,
+            owner
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -783,6 +1153,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(changed.owner, "Alex");
+    }
+
+    #[test]
+    fn a_bill_shows_its_owner_as_the_accounts_spell_it() {
+        let f = fixture("owner-spelling");
+        let account = f.owned("Joint", "Alex");
+        run(add(
+            &f.state,
+            NewBill {
+                owner: "Alex".into(),
+                ..f.new_bill("2026-10", "Gym", "30", "Housing")
+            },
+        ))
+        .unwrap();
+        run(accounts::delete(
+            &f.state,
+            DeleteAccountRequest {
+                account_id: account,
+            },
+        ))
+        .unwrap();
+        f.owned("Again", "ALEX");
+        assert_eq!(f.open("2026-10").owners_of_bills(), ["ALEX"]);
     }
 
     #[test]

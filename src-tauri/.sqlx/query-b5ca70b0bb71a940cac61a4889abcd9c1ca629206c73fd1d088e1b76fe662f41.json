@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE budget_bills SET owner = ? WHERE owner = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b5ca70b0bb71a940cac61a4889abcd9c1ca629206c73fd1d088e1b76fe662f41"
+}
