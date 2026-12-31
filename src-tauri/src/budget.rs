@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use chrono::{Datelike, Months, NaiveDate};
 use sqlx::SqliteConnection;
 
-use crate::money::parse_amount;
+use crate::money::parse_typed;
 use crate::types::{
-    AmountError, AmountStyle, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
+    AmountError, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
     BudgetMonthRequest, CategoryKind, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup, NewBill,
     TransactionFlow, UpdateBillRequest,
 };
@@ -45,22 +45,8 @@ fn check_month(state: &AppState, month: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-fn without_separators(text: &str) -> Option<String> {
-    if !text.contains(',') {
-        return Some(text.to_owned());
-    }
-    let (whole, fraction) = text.split_at(text.find('.').unwrap_or(text.len()));
-    let mut groups = whole.split(',');
-    let first = groups.next()?.trim_start_matches(['-', '$']);
-    let grouped = (1..=3).contains(&first.len()) && groups.all(|group| group.len() == 3);
-    (grouped && !fraction.contains(',')).then(|| text.replace(',', ""))
-}
-
 fn amount(text: &str) -> Result<Cents, AppError> {
-    let cents = without_separators(text.trim())
-        .ok_or(AmountError::NotAnAmount)
-        .and_then(|plain| parse_amount(&plain, AmountStyle::Csv));
-    let problem = match cents {
+    let problem = match parse_typed(text) {
         Ok(cents) if cents.get() < 0 => "The amount can't be below zero.",
         Ok(cents) if cents.get() > MAX_BILL_CENTS => "Use at most $1,000,000,000.",
         Ok(cents) => return Ok(cents),
@@ -399,13 +385,14 @@ pub async fn rename_owner(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{FixedClock, TestDb, missing_db, run};
+    use crate::testkit::{FixedClock, TestDb, missing_db, proptest_config, run};
     use crate::types::{
         AccountKind, BillType, BudgetCategory, CategoryKind, Cents, DeleteAccountRequest,
         DeleteCategoryRequest, LineInput, NewCategory, SaveTransactionLinesRequest,
         UpdateAccountRequest, UpdateCategoryRequest,
     };
     use crate::{accounts, categories, lines, security};
+    use proptest::prelude::*;
 
     struct Fixture(TestDb);
 
@@ -1186,5 +1173,35 @@ mod tests {
             Err(AppError::Database(_))
         ));
         assert!(security::pool(&state).is_err());
+    }
+
+    proptest! {
+        #![proptest_config(proptest_config(24))]
+
+        #[test]
+        fn planned_and_spent_are_the_sums_of_their_parts(
+            planned in prop::collection::vec((0i64..=100_000_000, 0usize..3), 1..6),
+            rows in prop::collection::vec((-1_000_000i64..=1_000_000, 0usize..4), 0..6),
+        ) {
+            let f = fixture("totals-property");
+            let names = ["Housing", "Groceries", "Credit card payment"];
+            for (cents, category) in &planned {
+                f.bill("2026-10", "Bill", &Cents::new(*cents).to_string(), names[*category]);
+            }
+            for (cents, category) in &rows {
+                f.spend("2026-10-10", *cents, names.get(*category).copied());
+            }
+            let budget = f.open("2026-10");
+            let sum = |category: usize| planned.iter().filter(|(_, c)| *c == category).map(|(cents, _)| cents).sum::<i64>();
+            let real = |category: usize| -rows.iter().filter(|(_, c)| *c == category).map(|(cents, _)| cents).sum::<i64>();
+            for group in &budget.categories {
+                let category = names.iter().position(|name| Some(*name) == group.name.as_deref()).unwrap();
+                prop_assert_eq!(group.planned_cents.get(), sum(category));
+                prop_assert_eq!(group.real_cents.unwrap().get(), real(category));
+            }
+            let loose: i64 = rows.iter().filter(|(cents, c)| *c == 3 && *cents < 0).map(|(cents, _)| -cents).sum();
+            prop_assert_eq!(budget.planned_cents.get(), planned.iter().map(|(cents, _)| cents).sum::<i64>());
+            prop_assert_eq!(budget.spent_cents.get(), real(0) + real(1) + real(2) + loose);
+        }
     }
 }

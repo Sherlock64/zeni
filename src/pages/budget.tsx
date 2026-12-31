@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useIsMutating, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, UserRoundPenIcon, WalletIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { budgetMonth } from "@/lib/commands";
 import { formatMonth, shiftMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { BUDGET_KEY } from "@/lib/query-keys";
+import { BILL_CHANGE_KEY, BUDGET_KEY } from "@/lib/query-keys";
 import type { Bill } from "@/types/bindings/Bill";
 import type { CommandError } from "@/types/command";
 import type { BillDialogTarget } from "@/types/ui";
@@ -30,15 +30,27 @@ export function BudgetPage() {
   const month = picked ?? budget?.month;
   const atLastMonth = !month || !query.data || month >= query.data.lastMonth;
   const [dialog, setDialog] = useState<{ open: boolean; target: BillDialogTarget | null }>({ open: false, target: null });
+  const [editing, setEditing] = useState<number | null>(null);
+  const savingRow = useIsMutating({ mutationKey: BILL_CHANGE_KEY }) > 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const error = query.error ?? retriedError;
 
+  if (editing !== null && budget && !savingRow) {
+    setEditing(null);
+    const bill = budget.categories.flatMap((category) => category.bills).find(({ id }) => id === editing);
+    if (bill) openForm(bill);
+  }
+
+  function openForm(bill: Bill | null) {
+    if (budget) setDialog({ open: true, target: { month: budget.month, owners: budget.owners, bill } });
+  }
+
   function openDialog(bill: Bill | null, from: HTMLElement) {
-    if (!budget) return;
     opener.current = from;
-    setDialog({ open: true, target: { month: budget.month, owners: budget.owners, bill } });
+    if (bill) setEditing(bill.id);
+    else openForm(null);
   }
 
   function returnFocus(event: Event) {

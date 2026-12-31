@@ -9,6 +9,7 @@ export const NICKNAMES_KEY = [...LEDGER_KEY, "list_nicknames"] as const;
 export const REVIEW_GROUPS_KEY = [...LEDGER_KEY, "review_groups"] as const;
 export const UNREVIEWED_COUNT_KEY = [...LEDGER_KEY, "unreviewed_count"] as const;
 export const BUDGET_KEY = [...LEDGER_KEY, "budget_month"] as const;
+export const BILL_CHANGE_KEY = ["update_bill"] as const;
 export const RULE_MATCHES_KEY = [...LEDGER_KEY, "count_rule_matches"] as const;
 
 export const OLLAMA_KEY = ["ollama"] as const;

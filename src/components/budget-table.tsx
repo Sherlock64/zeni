@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { updateBill } from "@/lib/commands";
 import { formatCents, plainCents } from "@/lib/money";
-import { invalidate } from "@/lib/query-keys";
+import { BILL_CHANGE_KEY, invalidate } from "@/lib/query-keys";
 import type { BillType } from "@/types/bindings/BillType";
 import type { BillCellProps, BillChange, BillRowProps, BudgetTableProps, CellErrorProps, OwnerCellProps } from "@/types/ui";
 
@@ -19,6 +19,7 @@ export const ownerChoices = (owners: string[], current: string) => (!current || 
 function useBillChange(id: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: BILL_CHANGE_KEY,
     mutationFn: (change: BillChange) => updateBill({ id, ...change }),
     onSuccess: () => invalidate(queryClient, "budget"),
   });
@@ -95,6 +96,7 @@ function AmountCell({ bill }: BillCellProps) {
   }
 
   function revert() {
+    if (change.isPending) return;
     setDraft(null);
     change.reset();
   }

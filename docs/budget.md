@@ -31,7 +31,7 @@ A bill is something you expect to pay every month, such as rent.
 | **Owner** | One of the owners on your accounts |
 | **Type** | **Need** or **Want** |
 
-You can change the type, the owner and the amount in the table. An amount saves when you press Enter or leave the field. Press Escape to undo what you typed. Zeni doesn't save an amount it can't read, and says why below the field.
+You can change the type, the owner and the amount in the table. An amount saves when you press Enter or leave the field. Press Escape before that to undo what you typed. Zeni doesn't save an amount it can't read, and says why below the field.
 
 To change any field or remove the bill, click its pencil.
 

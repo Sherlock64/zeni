@@ -155,4 +155,4 @@ The [Budget page](budget.md) uses these rules. They work on each row's effective
 - Income is the sum of amounts in **Income** categories.
 - Rows in **Transfer** categories count in neither. The Budget page makes one exception, for [credit card payments](budget.md#credit-card-payments). Both rows of a linked transfer count here, whatever category they had before the link.
 - A [split](transactions.md#split-a-transaction-into-lines) row counts by its lines, each in its own category, plus any Discrepancy in the row's category. A line with no category counts as uncategorized.
-- Uncategorized rows are reported on their own, with a count and a total.
+- Uncategorized rows are kept apart from both. The Budget page adds only the ones with money out to **Spent**.

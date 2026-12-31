@@ -110,6 +110,22 @@ pub fn parse_printed(text: &str) -> Result<Cents, AmountError> {
     parse_amount(&normalized, AmountStyle::Csv)
 }
 
+fn without_separators(text: &str) -> Option<String> {
+    if !text.contains(',') {
+        return Some(text.to_owned());
+    }
+    let (whole, fraction) = text.split_at(text.find('.').unwrap_or(text.len()));
+    let mut groups = whole.split(',');
+    let first = groups.next()?.trim_start_matches(['-', '$']);
+    let grouped = (1..=3).contains(&first.len()) && groups.all(|group| group.len() == 3);
+    (grouped && !fraction.contains(',')).then(|| text.replace(',', ""))
+}
+
+pub fn parse_typed(text: &str) -> Result<Cents, AmountError> {
+    let plain = without_separators(text.trim()).ok_or(AmountError::NotAnAmount)?;
+    parse_amount(&plain, AmountStyle::Csv)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,6 +286,41 @@ mod tests {
         }
         for text in ["", "abc", "-", "$", "1,2,3x"] {
             assert!(parse_printed(text).is_err(), "{text:?}");
+        }
+    }
+
+    fn grouped(cents: i64) -> String {
+        let text = Cents::new(cents).to_string();
+        let (whole, fraction) = text.split_once('.').unwrap();
+        let (sign, digits) = whole
+            .strip_prefix('-')
+            .map_or(("", whole), |digits| ("-", digits));
+        let groups: Vec<&str> = digits
+            .as_bytes()
+            .rchunks(3)
+            .rev()
+            .map(|group| std::str::from_utf8(group).unwrap())
+            .collect();
+        format!("{sign}${}.{fraction}", groups.join(","))
+    }
+
+    proptest! {
+        #![proptest_config(proptest_config(2000))]
+
+        #[test]
+        fn any_text_parses_as_typed_without_panicking(text in any::<String>()) {
+            let _ = parse_typed(&text);
+        }
+
+        #[test]
+        fn typed_cents_parse_back_with_and_without_separators(cents in -i64::MAX..=i64::MAX) {
+            prop_assert_eq!(parse_typed(&Cents::new(cents).to_string()), Ok(Cents::new(cents)));
+            prop_assert_eq!(parse_typed(&grouped(cents)), Ok(Cents::new(cents)));
+        }
+
+        #[test]
+        fn a_misplaced_separator_is_never_read(whole in "[1-9][0-9]{0,8}", tail in "[0-9]{1,2}|[0-9]{4,6}") {
+            prop_assert_eq!(parse_typed(&format!("{whole},{tail}")), Err(NotAnAmount));
         }
     }
 }
