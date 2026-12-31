@@ -484,6 +484,59 @@ mod tests {
     }
 
     #[test]
+    fn the_form_knows_the_taken_name_message() {
+        let db = TestDb::unlocked("accounts-name-message");
+        let again = NewAccount {
+            name: "Checking".into(),
+            ..savings("Alex")
+        };
+        let message = message(run(add(&db.state, again)));
+        assert!(include_str!("../../src/lib/validation.ts").contains(&format!("\"{message}\"")));
+    }
+
+    #[test]
+    fn saves_at_the_same_time_let_one_take_the_name() {
+        let taken = "You already have an account with this name. Choose another.";
+        let one_wins = |results: Vec<Result<Account, AppError>>| {
+            let (saved, refused): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+            assert_eq!(saved.len(), 1);
+            for result in refused {
+                assert_eq!(message(result), taken);
+            }
+        };
+        for round in 0..5 {
+            let db = TestDb::unlocked("accounts-same-time");
+            let added = std::thread::scope(|scope| {
+                let threads: Vec<_> = (0..8)
+                    .map(|n| {
+                        let account = NewAccount {
+                            account_number: format!("{round}{n}5555"),
+                            ..savings("Alex")
+                        };
+                        let state = &db.state;
+                        scope.spawn(move || run(add(state, account)))
+                    })
+                    .collect();
+                threads.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            one_wins(added);
+
+            let ids: Vec<i64> = (0..8).map(|n| db.account(&format!("Spare {n}"))).collect();
+            let edited = std::thread::scope(|scope| {
+                let threads: Vec<_> = ids
+                    .iter()
+                    .map(|&id| {
+                        let db = &db;
+                        scope.spawn(move || edit(db, id, "Shared", "Alex"))
+                    })
+                    .collect();
+                threads.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            one_wins(edited);
+        }
+    }
+
+    #[test]
     fn an_owner_takes_the_spelling_another_account_uses() {
         let db = TestDb::unlocked("accounts-owner-spelling");
         assert_eq!(

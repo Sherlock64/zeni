@@ -41,7 +41,7 @@ For a CSV file the error names the line, for example "Line 7: Amount 0.00500 isn
 
 The import dialog also has a **Create account** button, even when you already have accounts. It opens the new-account form and selects the account you save.
 
-Matching uses the account number only. When you add an account, Zeni checks whether it already has the account and routing numbers. If it does, Zeni returns that account and adds nothing.
+Matching uses the account number only. When you add an account, Zeni checks whether it already has the account and routing numbers. If it does, Zeni returns that account and adds nothing. A name that another account has is refused first, even with the same numbers.
 
 Each account keeps its own transactions. Duplicate checks, possible duplicates and the balance check look only at earlier imports into the same account, so the same file imported into two accounts is not a duplicate. The import history shows the account each import went into.
 

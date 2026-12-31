@@ -1,5 +1,3 @@
--- Account names are unique and owners share one spelling (#418), both ignoring ASCII case.
--- A repeated name gets the next free number. The base is cut to 94 characters so the result stays within 100.
 WITH RECURSIVE
   numbers (n) AS (
     SELECT 2 UNION ALL SELECT n + 1 FROM numbers WHERE n <= 2 * (SELECT COUNT(*) FROM accounts)

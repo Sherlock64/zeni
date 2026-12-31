@@ -226,6 +226,55 @@ test("Owner suggests existing owners while typing, by keyboard or mouse", async 
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
+async function openOwnerList() {
+  backend.set("list_accounts", [account, alex, { ...alex, id: 9, name: "Old", owner: "" }]);
+  renderPage();
+  await openEdit("Old");
+  type("Owner", "a");
+  return screen.getByLabelText("Owner");
+}
+const highlighted = () => screen.queryByRole("option", { selected: true })?.textContent;
+function movePointer(target: Element, movementX: number) {
+  const event = new MouseEvent("pointermove", { bubbles: true });
+  Object.defineProperties(event, { movementX: { value: movementX }, movementY: { value: 0 } });
+  fireEvent(target, event);
+}
+
+test("a list scrolling under a resting pointer keeps the owner the arrow keys chose", async () => {
+  const owner = await openOwnerList();
+  fireEvent.keyDown(owner, { key: "ArrowDown" });
+  expect(highlighted()).toBe("Alex");
+  const sam = screen.getByRole("option", { name: "Sam Rivera" });
+  movePointer(sam, 0);
+  expect(highlighted()).toBe("Alex");
+  movePointer(sam, 3);
+  expect(highlighted()).toBe("Sam Rivera");
+});
+
+test("pressing the mouse anywhere on the owner list keeps focus in the field", async () => {
+  await openOwnerList();
+  expect(fireEvent.mouseDown(screen.getByRole("listbox"))).toBe(false);
+  expect(fireEvent.mouseDown(screen.getByRole("option", { name: "Alex" }))).toBe(false);
+});
+
+test("the owner field names its highlighted option, and leaving the field closes the list", async () => {
+  const owner = await openOwnerList();
+  expect(owner.getAttribute("aria-activedescendant")).toBeNull();
+  fireEvent.keyDown(owner, { key: "ArrowDown" });
+  expect(owner.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: "Alex" }).id);
+  fireEvent.blur(owner);
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+test("a blank owner is never suggested", async () => {
+  const owner = await openOwnerList();
+  type("Owner", "");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  type("Owner", " ");
+  fireEvent.keyDown(owner, { key: "ArrowDown" });
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Alex", "Sam Rivera"]);
+});
+
 test("an owner typed in another case saves the existing spelling, and one owner can have many accounts", async () => {
   backend.set("list_accounts", [account, alex]);
   renderPage();

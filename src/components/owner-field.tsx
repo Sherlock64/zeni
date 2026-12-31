@@ -60,7 +60,8 @@ export function OwnerField({ owners, value, onValueChange, ...props }: OwnerFiel
           id={id}
           role="listbox"
           aria-label="Owners"
-          className="absolute inset-x-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+          onMouseDown={(event) => event.preventDefault()}
+          className="absolute inset-x-0 top-full z-50 mt-1 max-h-32 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {matches.map((owner, at) => (
             <li
@@ -68,8 +69,9 @@ export function OwnerField({ owners, value, onValueChange, ...props }: OwnerFiel
               id={optionId(at)}
               role="option"
               aria-selected={at === index}
-              onPointerMove={() => setIndex(at)}
-              onMouseDown={(event) => event.preventDefault()}
+              onPointerMove={(event) => {
+                if (event.movementX || event.movementY) setIndex(at);
+              }}
               onClick={() => choose(owner)}
               className="cursor-pointer rounded-md px-2.5 py-1.5 text-sm break-words aria-selected:bg-accent aria-selected:text-accent-foreground"
             >
