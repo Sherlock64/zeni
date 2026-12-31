@@ -13,6 +13,8 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  budgetMonthCount: 0,
+  cardPayment: false,
   builtIn: false,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out")];

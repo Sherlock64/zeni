@@ -6,7 +6,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/budget", label: "Budget", icon: WalletIcon },
   { to: "/review", label: "Review", icon: ListChecksIcon },
   { to: "/transfers", label: "Transfers", icon: ArrowLeftRightIcon },
-  { to: "/nicknames", label: "Nicknames", icon: TagIcon, WalletIcon },
+  { to: "/nicknames", label: "Nicknames", icon: TagIcon },
   { to: "/categories", label: "Categories", icon: ShapesIcon },
   { to: "/accounts", label: "Accounts", icon: LandmarkIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },

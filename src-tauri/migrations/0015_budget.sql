@@ -1,7 +1,5 @@
 ALTER TABLE categories ADD COLUMN card_payment INTEGER NOT NULL DEFAULT 0 CHECK (card_payment IN (0, 1));
--- Marking the starter card payment category is not a list change, so builds stay up to date.
 DROP TRIGGER categories_out_of_date_update;
--- 22 is the id 0006_categories.sql gave Credit card payment, so a renamed one is still found.
 UPDATE categories SET card_payment = 1 WHERE id = (
   SELECT id FROM categories
   WHERE built_in = 0 AND kind = 'transfer' AND (name = 'Credit card payment' OR id = 22)
@@ -14,7 +12,7 @@ CREATE TABLE budget_months (
 CREATE TABLE budget_bills (
     id INTEGER PRIMARY KEY,
     month TEXT NOT NULL REFERENCES budget_months(month) ON DELETE CASCADE,
-    name TEXT NOT NULL,                                -- trimmed, 1..=100 chars
+    name TEXT NOT NULL,
     bill_type TEXT NOT NULL CHECK (bill_type IN ('need', 'want')),
     owner TEXT NOT NULL,
     amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),

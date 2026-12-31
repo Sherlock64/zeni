@@ -4,6 +4,7 @@ import { CommandErrorAlert } from "@/components/command-error-alert";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { usePaletteAction } from "@/hooks/use-palette-action";
@@ -34,6 +35,7 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? "spending");
+  const [cardPayment, setCardPayment] = useState(editing?.cardPayment ?? false);
   const [saved, setSaved] = useState(false);
   const [shown, setShown] = useState(editing);
   if (editing !== shown) {
@@ -41,16 +43,20 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
     setName(editing?.name ?? "");
     setDescription(editing?.description ?? "");
     setKind(editing?.kind ?? "spending");
+    setCardPayment(editing?.cardPayment ?? false);
     if (editing) setSaved(false);
   }
   const save = useMutation({
-    mutationFn: () =>
-      editing ? updateCategory({ id: editing.id, name, description, kind }) : addCategory({ name, description, kind }),
+    mutationFn: () => {
+      const fields = { name, description, kind, cardPayment: cardPayment && kind === "transfer" };
+      return editing ? updateCategory({ id: editing.id, ...fields }) : addCategory(fields);
+    },
     onSuccess: async () => {
       await invalidate(queryClient, "category");
       setName("");
       setDescription("");
       setKind("spending");
+      setCardPayment(false);
       setSaved(true);
       onDone();
     },
@@ -138,6 +144,28 @@ export function CategoryForm({ editing, onDone, locked, lockId }: CategoryFormPr
               ))}
             </RadioGroup>
           </fieldset>
+          {kind === "transfer" && (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${id}-card`}
+                  checked={cardPayment}
+                  disabled={locked}
+                  aria-describedby={`${id}-card-hint`}
+                  onCheckedChange={(next) => {
+                    change();
+                    setCardPayment(next === true);
+                  }}
+                />
+                <Label htmlFor={`${id}-card`} className="font-normal">
+                  Credit card payments
+                </Label>
+              </div>
+              <p id={`${id}-card-hint`} className="text-sm text-muted-foreground">
+                Counts as spending on the Budget page, and can have bills there.
+              </p>
+            </div>
+          )}
           {save.error && !field && (
             <CommandErrorAlert
               title="Couldn't save the category"

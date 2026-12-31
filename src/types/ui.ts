@@ -471,4 +471,8 @@ export type BillChange = Pick<UpdateBillRequest, "billType" | "owner" | "amount"
 
 export type BillCellProps = { bill: Bill };
 
+export type OwnerCellProps = BillCellProps & { owners: string[] };
+
+export type CellErrorProps = { id: string; error: CommandError | null; saved: boolean };
+
 export type FormFieldProps = { id: string; label: string; error?: string; children: ReactNode };

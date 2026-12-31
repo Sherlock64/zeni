@@ -33,6 +33,8 @@ const category = (id: number, name: string, builtIn = false): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  budgetMonthCount: 0,
+  cardPayment: false,
   builtIn,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out"), category(6, "Tip", true), category(7, "Sales tax", true), category(8, "Discount", true)];
