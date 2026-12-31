@@ -17,6 +17,7 @@ async function staleAfter(change: QueryChange) {
 }
 
 const LEDGER = [
+  "BUDGET_KEY",
   "CATEGORIES_KEY",
   "NICKNAMES_KEY",
   "REVIEW_GROUPS_KEY",
@@ -27,7 +28,8 @@ const LEDGER = [
 ];
 
 test.each<[QueryChange, string[]]>([
-  ["accounts", ["ACCOUNTS_KEY"]],
+  ["accounts", ["ACCOUNTS_KEY", "BUDGET_KEY"]],
+  ["budget", ["BUDGET_KEY", "CATEGORIES_KEY"]],
   ["accountDelete", [...LEDGER, "ACCOUNTS_KEY", "BACKUPS_KEY", "IMPORTS_KEY"].sort()],
   ["category", LEDGER],
   ["nickname", LEDGER],

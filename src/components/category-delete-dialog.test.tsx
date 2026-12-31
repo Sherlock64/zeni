@@ -11,7 +11,9 @@ const category = (id: number, name: string, rowCount = 0, nicknameCount = 0): Ca
   sortOrder: id,
   rowCount,
   nicknameCount,
+  budgetMonthCount: 0,
   builtIn: false,
+  cardPayment: false,
 });
 const housing = category(1, "Housing", 3, 1);
 const groceries = category(2, "Groceries", 1, 0);
@@ -71,4 +73,14 @@ test("a failed delete shows the error in the dialog and keeps it open", async ()
   expect(within(alert).getByText("Couldn't delete the category")).toBeTruthy();
   expect(within(alert).getByText("Wait for categorizing to finish.")).toBeTruthy();
   expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test("a category with only bills asks where they go too", async () => {
+  const onOpenChange = renderDialog({ ...dining, budgetMonthCount: 1 });
+  expect(screen.getByText("Dining out is used by 0 transactions and 0 nicknames, and has bills in 1 month of your budget.")).toBeTruthy();
+  const select = await screen.findByRole("combobox", { name: "Move them to" });
+  fireEvent.keyDown(select, { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("option", { name: "Groceries" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 });

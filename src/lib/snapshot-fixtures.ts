@@ -349,6 +349,9 @@ const categories = starterCategories.map(([name, kind, description, rowCount], i
   sortOrder: index + 1,
   rowCount,
   nicknameCount: nicknames.filter((nickname) => nickname.defaultCategoryId === index + 1).length,
+  budgetMonthCount: 0,
+  builtIn: false,
+  cardPayment: name === "Credit card payment",
 }));
 
 const transactionRows = (fixtures.list_transactions as { rows: { id: number }[] }).rows;
@@ -400,7 +403,31 @@ const categorizing = { running: { kind: "categorizeNow", label: "Categorize now"
 
 Object.assign(fixtures, {
   list_categories: categories,
-  add_category: { ...categories[21], id: 23, name: "Pets", description: "Food, vet and grooming", kind: "spending", sortOrder: 23, rowCount: 0, nicknameCount: 0, builtIn: false },
+  add_category: { ...categories[21], id: 23, name: "Pets", description: "Food, vet and grooming", kind: "spending", sortOrder: 23, rowCount: 0, nicknameCount: 0, budgetMonthCount: 0, builtIn: false, cardPayment: false },
+  budget_today: "2026-10",
+  budget_bills: {
+    "2026-10": [
+      { id: 1, name: "Rent", billType: "need", owner: "Sam Rivera", amountCents: 185000, categoryId: 1 },
+      { id: 2, name: "Electricity", billType: "need", owner: "Sam Rivera", amountCents: 9000, categoryId: 2 },
+      { id: 3, name: "Water", billType: "need", owner: "Sam and Alex Rivera", amountCents: 4500, categoryId: 2 },
+      { id: 4, name: "Weekly shop", billType: "need", owner: "Sam and Alex Rivera", amountCents: 12000, categoryId: 4 },
+      { id: 5, name: "Music", billType: "want", owner: "Sam Rivera", amountCents: 1200, categoryId: 9 },
+      { id: 6, name: "Movies and series", billType: "want", owner: "Sam and Alex Rivera", amountCents: 1599, categoryId: 9 },
+      { id: 7, name: "Visa", billType: "need", owner: "Sam Rivera", amountCents: 30000, categoryId: 22 },
+      { id: 8, name: "Old gym", billType: "want", owner: "Sam Rivera", amountCents: 3000, categoryId: null },
+    ],
+  },
+  budget_spending: {
+    "2026-10": [
+      { categoryId: 1, cents: 185000 },
+      { categoryId: 2, cents: 13120 },
+      { categoryId: 4, cents: 14272 },
+      { categoryId: 9, cents: 2799 },
+      { categoryId: 14, cents: 21050 },
+      { categoryId: 22, cents: 27500 },
+      { categoryId: null, cents: 312 },
+    ],
+  },
   update_category: categories[3],
   reorder_categories: categories,
   delete_category: null,
@@ -464,6 +491,27 @@ Object.assign(fixtures, {
 
 export const variants: Record<string, Record<string, Record<string, unknown>>> = {
   categories: { empty: { list_categories: [] } },
+  budget: {
+    empty: { budget_bills: {} },
+    noOwner: {
+      list_accounts: [
+        { id: 1, name: "Checking", kind: "checking", owner: "", bankName: "Example Community Bank" },
+        { id: 2, name: "Joint savings", kind: "savings", owner: "Sam and Alex Rivera", bankName: "Sample Credit Union" },
+      ],
+    },
+    long: {
+      budget_bills: {
+        "2026-10": Array.from({ length: 24 }, (_, index) => ({
+          id: index + 1,
+          name: index % 5 ? `Bill number ${index + 1}` : `A bill with a very long name that wraps over several lines, number ${index + 1}`,
+          billType: index % 2 ? "want" : "need",
+          owner: index % 3 ? "Sam Rivera" : "An owner with a remarkably long name, on no account any more",
+          amountCents: index % 4 ? 1234567 : 100000000000,
+          categoryId: 1 + Math.floor(index / 3),
+        })),
+      },
+    },
+  },
   review: { empty: { review_groups: [], unreviewed_count: 0 } },
   builds: { empty: { list_builds: [] } },
   preview: {

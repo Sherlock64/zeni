@@ -44,7 +44,9 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  budgetMonthCount: 0,
   builtIn: false,
+  cardPayment: false,
 });
 const categories = [category(4, "Groceries"), category(5, "Dining out")];
 const renderPage = () => renderWithClient(<TransactionsPage />).client;

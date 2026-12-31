@@ -12,6 +12,12 @@ import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { BackupSettings } from "@/types/bindings/BackupSettings";
 import type { BuildPreview } from "@/types/bindings/BuildPreview";
 import type { BuildRequest } from "@/types/bindings/BuildRequest";
+import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
+import type { NewBill } from "@/types/bindings/NewBill";
+import type { DeleteBillRequest } from "@/types/bindings/DeleteBillRequest";
+import type { BudgetMonthRequest } from "@/types/bindings/BudgetMonthRequest";
+import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
+import type { Bill } from "@/types/bindings/Bill";
 import type { Category } from "@/types/bindings/Category";
 import type { ChooseImportAccountRequest } from "@/types/bindings/ChooseImportAccountRequest";
 import type { CommitImportRequest } from "@/types/bindings/CommitImportRequest";
@@ -183,6 +189,10 @@ export const unlinkTransfer = (request: TransferLinkRequest) => call<null>("unli
 export const nicknameSettings = () => call<NicknameSettings>("nickname_settings");
 export const setNicknameStaleDays = (request: NicknameSettings) =>
   call<NicknameSettings>("set_nickname_stale_days", { request });
+export const budgetMonth = (request: BudgetMonthRequest) => call<BudgetMonth>("budget_month", { request });
+export const addBill = (request: NewBill) => call<Bill>("add_bill", { request });
+export const updateBill = (request: UpdateBillRequest) => call<Bill>("update_bill", { request });
+export const deleteBill = (request: DeleteBillRequest) => call<null>("delete_bill", { request });
 export const listCategories = () => call<Category[]>("list_categories");
 export const addCategory = (request: NewCategory) => call<Category>("add_category", { request });
 export const updateCategory = (request: UpdateCategoryRequest) => call<Category>("update_category", { request });

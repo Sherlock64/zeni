@@ -1,11 +1,12 @@
-import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon } from "lucide-react";
+import { ArrowLeftRightIcon, LandmarkIcon, ListChecksIcon, ReceiptTextIcon, SettingsIcon, ShapesIcon, TagIcon, WalletIcon } from "lucide-react";
 import type { NavItem, NavPage } from "@/types/ui";
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/transactions", label: "Transactions", icon: ReceiptTextIcon },
+  { to: "/budget", label: "Budget", icon: WalletIcon },
   { to: "/review", label: "Review", icon: ListChecksIcon },
   { to: "/transfers", label: "Transfers", icon: ArrowLeftRightIcon },
-  { to: "/nicknames", label: "Nicknames", icon: TagIcon },
+  { to: "/nicknames", label: "Nicknames", icon: TagIcon, WalletIcon },
   { to: "/categories", label: "Categories", icon: ShapesIcon },
   { to: "/accounts", label: "Accounts", icon: LandmarkIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },

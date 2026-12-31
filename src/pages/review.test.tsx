@@ -17,7 +17,9 @@ const category = (id: number, name: string): Category => ({
   sortOrder: id,
   rowCount: 0,
   nicknameCount: 0,
+  budgetMonthCount: 0,
   builtIn: false,
+  cardPayment: false,
 });
 const row = (id: number, description: string, categoryId: number, extra: Partial<Transaction> = {}): Transaction => ({
   id,

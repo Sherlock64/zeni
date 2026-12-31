@@ -2,6 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, redirect
 import { AppShell } from "@/components/app-shell";
 import { settingsSearch } from "@/lib/settings-tabs";
 import { AccountsPage } from "@/pages/accounts";
+import { BudgetPage } from "@/pages/budget";
 import { CategoriesPage } from "@/pages/categories";
 import { NicknamesPage } from "@/pages/nicknames";
 import { ReviewPage } from "@/pages/review";
@@ -23,6 +24,12 @@ const transactionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/transactions",
   component: TransactionsPage,
+});
+
+const budgetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/budget",
+  component: BudgetPage,
 });
 
 const nicknamesRoute = createRoute({
@@ -65,6 +72,7 @@ const settingsRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   transactionsRoute,
+  budgetRoute,
   reviewRoute,
   transfersRoute,
   nicknamesRoute,

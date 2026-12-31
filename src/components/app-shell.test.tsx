@@ -24,7 +24,7 @@ function renderApp(history = createMemoryHistory({ initialEntries: ["/"] })) {
 
 const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
 
-const PAGES = ["Transactions", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
+const PAGES = ["Transactions", "Budget", "Review", "Transfers", "Nicknames", "Categories", "Accounts", "Settings"];
 
 function rail() {
   const element = document.querySelector<HTMLElement>('[data-slot="nav-rail"]');
