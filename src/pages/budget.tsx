@@ -40,7 +40,7 @@ export function BudgetPage() {
   if (editing !== null && budget && !savingRow) {
     setEditing(null);
     const bill = budget.categories.flatMap((category) => category.bills).find(({ id }) => id === editing);
-    if (bill) openForm(bill);
+    if (bill && !error) openForm(bill);
   }
 
   function openForm(bill: Bill | null) {
@@ -49,8 +49,8 @@ export function BudgetPage() {
 
   function openDialog(bill: Bill | null, from: HTMLElement) {
     opener.current = from;
-    if (bill) setEditing(bill.id);
-    else openForm(null);
+    setEditing(bill?.id ?? null);
+    if (!bill) openForm(null);
   }
 
   function returnFocus(event: Event) {
