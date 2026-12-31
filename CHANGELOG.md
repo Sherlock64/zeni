@@ -1,5 +1,23 @@
 # Changelog
 
+## 12.2.0
+
+- Updated a development tool's dependency (`minimatch`). Nothing changes in the app.
+- Updated a library the app window is built on (`cookie`). Nothing changes in how the app works.
+- Updated the libraries Zeni is built on, including Tauri 2.13. Your data, settings and backups carry over.
+- The category form no longer has an empty gap under "Kind".
+- After you restore a backup, the Backups card shows your backup folder and the list with the new safety copy, instead of two "Unlock Zeni first" errors.
+- Updated a development tool's dependency (`glob`). Nothing changes in the app.
+- Updated three libraries Zeni is built with (`vite`, `@tanstack/react-router` and `lucide-react`). Nothing changes in how the app works.
+- Updated two libraries Zeni is built with (`radix-ui` and `@tanstack/react-query`). Right-clicking a transaction now keeps the text you had selected.
+- Updated four libraries Zeni is built with (`radix-ui`, `@tanstack/react-query`, `tokio` and `thiserror`). An open list now closes when you release the mouse button outside it, not when you press it.
+- Updated a library Zeni is built with (`reqwest`). Nothing changes in how the app works.
+- Updated a library used by Zeni's development tools (`minimatch`). Nothing changes in the app.
+- Updated two libraries Zeni is built with (`serde_json` and `thiserror`). Nothing changes in how the app works.
+- Every account now needs an owner. An account that has none keeps working, and asks for one the next time you edit it.
+- Account names are now unique, ignoring upper and lower case. If two of your accounts share a name, the update keeps the older one as it is and numbers the others, such as "Checking (2)". The update does not catch names or owners that differ only in the case of a letter outside A to Z, such as "Élan" and "élan". If two names differ that way, rename one of them the next time you edit either.
+- Owner suggests the owners you already have while you type, and keeps one spelling per owner. If you typed an owner in different cases before, the update uses the spelling of the oldest account.
+
 ## 12.1.0
 
 - In a window 1200 wide or less, or 720 high or less, text size is capped at 100%. Your saved size returns when the window grows.
