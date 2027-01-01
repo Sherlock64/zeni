@@ -430,8 +430,8 @@ mod tests {
     use crate::testkit::{FixedClock, TestDb, missing_db, proptest_config, run};
     use crate::types::{
         AccountKind, BillType, BudgetCategory, CategoryKind, Cents, DeleteAccountRequest,
-        DeleteCategoryRequest, LineInput, NewCategory, SaveTransactionLinesRequest,
-        UpdateAccountRequest, UpdateCategoryRequest,
+        DeleteCategoryRequest, LineInput, NewCategory, SaveTransactionLinesRequest, SortDirection,
+        TransactionQuery, TransactionSort, UpdateAccountRequest, UpdateCategoryRequest,
     };
     use crate::{accounts, categories, lines, security};
     use proptest::prelude::*;
@@ -1397,6 +1397,71 @@ mod tests {
         f.split(id, &[("10", Some("Groceries"))]);
         assert_eq!(f.loose("2026-10"), Some((1, 2000)));
         assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 1000)]));
+    }
+
+    #[test]
+    fn an_uncategorized_discount_line_leaves_a_row_below_zero() {
+        let f = fixture("needs-loose-discount");
+        f.bill("2026-10", "Food", "100", "Groceries");
+        let id = f.spend("2026-10-01", -2000, None);
+        f.split(id, &[("25", Some("Groceries")), ("-5", None)]);
+        assert_eq!(f.loose("2026-10"), Some((1, -500)));
+        assert_eq!(f.needs_total("2026-10"), -500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 2000);
+    }
+
+    #[test]
+    fn lines_over_the_bank_amount_leave_a_row_below_zero() {
+        let f = fixture("needs-loose-over");
+        f.bill("2026-10", "Food", "100", "Groceries");
+        let id = f.spend("2026-10-01", -20_000, None);
+        f.split(id, &[("215", Some("Groceries"))]);
+        assert_eq!(f.loose("2026-10"), Some((1, -1500)));
+        assert_eq!(f.needs_total("2026-10"), -1500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 20_000);
+    }
+
+    #[test]
+    fn uncategorized_rows_that_cancel_out_are_still_listed() {
+        let f = fixture("needs-loose-zero");
+        let id = f.spend("2026-10-01", -20_000, None);
+        f.split(id, &[("215", Some("Groceries"))]);
+        f.spend("2026-10-02", -1500, None);
+        assert_eq!(f.loose("2026-10"), Some((2, 0)));
+        assert_eq!(f.needs_total("2026-10"), 21_500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 21_500);
+    }
+
+    #[test]
+    fn a_covered_row_with_no_category_of_its_own_is_filtered_but_not_counted() {
+        let f = fixture("needs-covered-filter");
+        let id = f.spend("2026-10-01", -3000, None);
+        f.split(id, &[("30", Some("Groceries"))]);
+        let plain = f.spend("2026-10-02", -100, None);
+        assert_eq!(f.loose("2026-10"), Some((1, 100)));
+        let page = run(crate::transactions::list(
+            &f.state,
+            TransactionQuery {
+                from: Some("2026-10-01".into()),
+                to: Some("2026-10-31".into()),
+                search: None,
+                category_id: None,
+                uncategorized: Some(true),
+                account_id: None,
+                account_kind: None,
+                owner: None,
+                flow: None,
+                amount: None,
+                description: None,
+                sort: TransactionSort::Date,
+                direction: SortDirection::Asc,
+                page: 0,
+                page_size: 50,
+            },
+        ))
+        .unwrap();
+        let listed: Vec<i64> = page.rows.iter().map(|row| row.id).collect();
+        assert_eq!(listed, [id, plain]);
     }
 
     #[test]

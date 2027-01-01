@@ -54,7 +54,9 @@ When Real is higher than planned, it is red and says **Over**. Zeni compares cat
 - A category leaves the list when it has a bill. It comes back if you remove that bill.
 - A category whose refunds cancel its spending is not listed.
 - **Uncategorized** is always last. It counts the transactions with money out and no category. A bill under "Uncategorized" doesn't remove it.
-- **Categorize** opens **Transactions** with the filters set to that month and **Uncategorized**. That list also shows money in, so it can hold more transactions than the row counts.
+- **Categorize** opens **Transactions** with the filters set to that month and **Uncategorized**. That list can hold more transactions than the row counts:
+  - It also shows money in.
+  - It also shows a split transaction with no category of its own, even when all its lines have one.
 
 ### Credit card payments
 

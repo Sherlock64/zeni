@@ -67,13 +67,18 @@ export function useTransactions(start: TransactionsSearch = {}) {
     });
   }
 
-  const filtered = Boolean(
-    query.from || query.to || query.search || searchText.trim() || query.categoryId !== undefined || query.uncategorized ||
-      query.accountId !== undefined || query.accountKind !== undefined || query.owner !== undefined,
-  );
+  const filterCount = [
+    range.from,
+    range.to,
+    query.search || searchText.trim(),
+    query.categoryId !== undefined || query.uncategorized,
+    query.accountId !== undefined,
+    query.accountKind !== undefined,
+    query.owner !== undefined,
+  ].filter(Boolean).length;
   const data = transactions.data;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
-  const noData = data?.total === 0 && !filtered;
+  const noData = data?.total === 0 && filterCount === 0;
 
   if (data && !transactions.isPlaceholderData && query.page >= pageCount) {
     setQuery((q) => ({ ...q, page: pageCount - 1 }));
@@ -104,6 +109,7 @@ export function useTransactions(start: TransactionsSearch = {}) {
     setSearchText,
     range,
     backwards,
+    filterCount,
     noData,
     pageCount,
     status: statusText(),

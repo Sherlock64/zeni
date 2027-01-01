@@ -173,6 +173,28 @@ test("each unbilled category has its amount and Add bill, with uncategorized las
   expect((await listed())[2]).toMatch(/3 transactions/);
 });
 
+test.each([
+  [0, /\$0\.00/],
+  [-500, /-\$5\.00/],
+])("an uncategorized sum of %i cents is still listed with its sign", async (cents, shown) => {
+  backend.set("budget_spending", { "2026-10": [{ categoryId: null, cents, count: 2 }] });
+  renderAt();
+  await openList();
+  expect(await listed()).toEqual([expect.stringMatching(shown)]);
+});
+
+test("the open list closes when the budget fails to load again", async () => {
+  renderAt();
+  const list = await openList();
+  focusAndClick(list.getByRole("button", { name: "Add bill for Travel" }));
+  await billForm();
+  backend.failOnce("budget_month", { kind: "Database", message: "disk full" });
+  await saveBill("Flights");
+  expect(await screen.findByText("disk full")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "October 2026" })));
+});
+
 test("a single uncategorized transaction is counted in the singular", async () => {
   renderAt();
   const list = await openList();
@@ -301,6 +323,7 @@ test("Categorize shows the month's uncategorized transactions, and Clear filters
   expect(dateField("From")).toBe("2026-10-01");
   expect(dateField("To")).toBe("2026-10-31");
   await waitFor(() => expect(categoryFilter()).toBe("Uncategorized"));
+  expect(screen.getByRole("button", { name: "Filters (3)" })).toBeTruthy();
   press("Clear filters");
   await waitFor(() => expect(shownRows()).toHaveLength(7));
   expect(dateField("From")).toBe("");

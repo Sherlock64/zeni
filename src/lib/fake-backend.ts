@@ -211,7 +211,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       .filter((row) => row.spentCents > 0)
       .sort((a, b) => b.spentCents - a.spentCents || a.sortOrder - b.sortOrder)
       .map(({ sortOrder, ...row }) => row);
-    const loose = spending.find((s) => s.categoryId === null && s.cents > 0);
+    const loose = spending.find((s) => s.categoryId === null);
     const uncategorized = loose ? { count: loose.count ?? 1, spentCents: loose.cents } : null;
     const totalCents = unbilled.reduce((total, row) => total + row.spentCents, uncategorized?.spentCents ?? 0);
     return {
