@@ -918,8 +918,8 @@ mod tests {
     use crate::accounts::sample_account;
     use crate::testkit::{FixedClock, PASSWORD, TestDb, missing_db, run};
     use crate::types::{
-        BillType, BudgetMonthRequest, DeleteBillRequest, JobKind, JobOutcome, NewBill,
-        SecurityStatus, SetupRequest, SystemClock, UnlockRequest,
+        BillType, BudgetMonthRequest, DeleteBillRequest, JobKind, JobOutcome, NewBill, PlanKind,
+        SecurityStatus, SetPlannedAmountRequest, SetupRequest, SystemClock, UnlockRequest,
     };
     use crate::{budget, startup};
 
@@ -1410,8 +1410,24 @@ mod tests {
             },
         ))
         .unwrap();
+        let plan = |f: &Fixture, kind, amount: &str| {
+            run(budget::set_planned_amount(
+                &f.state,
+                SetPlannedAmountRequest {
+                    month: budget(f).month,
+                    owner: sample_account().owner,
+                    kind,
+                    amount: amount.into(),
+                },
+            ))
+            .unwrap();
+        };
+        plan(&f, PlanKind::Income, "77");
+        plan(&f, PlanKind::Savings, "33");
         let before = budget(&f);
         let old = f.back_up();
+        plan(&f, PlanKind::Income, "0");
+        plan(&f, PlanKind::Savings, "0");
         run(budget::delete(&f.state, DeleteBillRequest { id: bill.id })).unwrap();
         assert_ne!(budget(&f), before);
         f.restore(by_name(&old)).unwrap();

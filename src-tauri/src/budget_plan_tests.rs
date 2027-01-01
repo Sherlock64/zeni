@@ -537,6 +537,26 @@ fn renaming_to_the_name_of_a_deleted_owner_in_another_case_adds_their_amounts() 
     f.give(1, "Sam");
     let budget = f.open("2026-10");
     assert_eq!(owners_of(&budget.savings), [("Sam", 12_500, 0)]);
+    f.set("2026-10", "Sam", Savings, "10");
+    assert_eq!(
+        owners_of(&f.open("2026-10").savings),
+        [("Sam", 1000, 0)],
+        "one amount is left to replace"
+    );
+}
+
+#[test]
+fn a_new_account_spelling_a_deleted_owner_differently_replaces_their_amount() {
+    let f = fixture("respelled-return");
+    let old = f.owned("Old", "SAM", "savings");
+    f.set("2026-10", "SAM", Savings, "25");
+    f.remove_account(old);
+    f.owned("New", "Sam", "savings");
+    f.set("2026-10", "Sam", Savings, "10");
+    assert_eq!(
+        owners_of(&f.open("2026-10").savings),
+        [("Me", 0, 0), ("Sam", 1000, 0)]
+    );
 }
 
 #[test]

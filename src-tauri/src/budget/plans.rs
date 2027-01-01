@@ -5,8 +5,7 @@ use super::{
 };
 use crate::types::{
     AccountKind, AppError, AppState, BillType, BudgetMonth, BudgetPlan, CategoryKind, Cents,
-    LedgerFilter, LedgerGroup, OwnerPlan, PlanKind, PlannedSplit, SetPlannedAmountRequest,
-    StoredPlan,
+    LedgerGroup, OwnerPlan, PlanKind, PlannedSplit, SetPlannedAmountRequest, StoredPlan,
 };
 use crate::{accounts, ledger, security};
 
@@ -65,31 +64,20 @@ async fn add_real_amounts(
     conn: &mut SqliteConnection,
     budget: &mut BudgetMonth,
 ) -> Result<(), AppError> {
-    let owners = sqlx::query_scalar!("SELECT DISTINCT owner FROM accounts")
+    let accounts = sqlx::query!(r#"SELECT id, owner, kind AS "kind: AccountKind" FROM accounts"#)
         .fetch_all(&mut *conn)
         .await?;
-    for owner in owners {
-        let everything = LedgerFilter {
-            owner: Some(owner.clone()),
-            ..month_filter(&budget.month)
+    let filter = month_filter(&budget.month);
+    for row in ledger::totals(conn, &filter, LedgerGroup::AccountAndCategory).await? {
+        let Some(account) = accounts.iter().find(|a| Some(a.id) == row.account_id) else {
+            continue;
         };
-        let received = ledger::totals(conn, &everything, LedgerGroup::Category)
-            .await?
-            .into_iter()
-            .filter(|row| row.kind == Some(CategoryKind::Income))
-            .map(|row| row.total);
-        let received = Cents::checked_sum(received).ok_or_else(too_large)?;
-        add_real(&mut budget.income, &owner, received)?;
-        let savings_accounts = LedgerFilter {
-            kind: Some(AccountKind::Savings),
-            ..everything
-        };
-        let saved = ledger::totals(conn, &savings_accounts, LedgerGroup::Category)
-            .await?
-            .into_iter()
-            .map(|row| row.total);
-        let saved = Cents::checked_sum(saved).ok_or_else(too_large)?;
-        add_real(&mut budget.savings, &owner, saved)?;
+        if account.kind == AccountKind::Savings {
+            add_real(&mut budget.savings, &account.owner, row.total)?;
+        }
+        if row.kind == Some(CategoryKind::Income) {
+            add_real(&mut budget.income, &account.owner, row.total)?;
+        }
     }
     Ok(())
 }

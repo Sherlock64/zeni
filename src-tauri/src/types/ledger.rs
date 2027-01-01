@@ -60,10 +60,12 @@ pub struct LedgerRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LedgerGroup {
     Category,
+    AccountAndCategory,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct LedgerTotal {
+    pub account_id: Option<i64>,
     pub category_id: Option<i64>,
     pub name: Option<String>,
     pub kind: Option<CategoryKind>,

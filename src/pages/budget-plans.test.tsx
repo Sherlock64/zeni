@@ -231,3 +231,23 @@ test("a planned amount is read-only while it saves and is sent once", async () =
   await settle();
   expect(save).toHaveBeenCalledTimes(1);
 });
+
+test("a refused amount stays behind when the month changes", async () => {
+  renderPage();
+  await card("Savings");
+  const show = async (button: "Next month" | "Previous month", heading: string) => {
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await screen.findByRole("heading", { level: 2, name: heading });
+    await settle();
+  };
+  await show("Next month", "November 2026");
+  await show("Previous month", "October 2026");
+  const input = await field("Planned savings for Alex");
+  type(input, "twelve");
+  fireEvent.blur(input);
+  await waitFor(() => expect(errorOf(input)).toBe("Enter an amount like 49.99."));
+  await show("Next month", "November 2026");
+  const november = await field("Planned savings for Alex");
+  expect(november.value).toBe("600.00");
+  expect(errorOf(november)).toBe("");
+});
