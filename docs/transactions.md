@@ -32,6 +32,8 @@ How the filters appear depends on the width of the Zeni window.
 - **Wide windows (1280 pixels and wider)**: the filters sit in a sidebar on the right of the list. **Hide filters** closes the sidebar to give the list the full width, and **Show filters** opens it again. Zeni does not keep the sidebar's open or closed state when you leave the page or restart.
 - **Narrower windows**: the sidebar is hidden and a **Filters** button sits above the list. It opens the same filters in a dialog. Close the dialog to see the list with your filters applied.
 
+When filters are set but out of sight, the button says how many, such as **Filters (3)** or **Show filters (3)**. The sort does not count.
+
 Both places hold the same filters and the same **Sort by** menu, and changing one changes the other.
 
 **Clear filters** is in both places. It resets every filter (dates, search, category, account, account type and owner) and the sort, back to date, newest first.

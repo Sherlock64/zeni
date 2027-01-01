@@ -52,13 +52,13 @@ function FormField({ id, label, error, children }: FormFieldProps) {
   );
 }
 
-function BillForm({ month, owners, bill, onClose }: BillFormProps) {
+function BillForm({ month, owners, bill, categoryId: startCategoryId, onClose }: BillFormProps) {
   const queryClient = useQueryClient();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(bill?.name ?? "");
   const [amount, setAmount] = useState(bill ? plainCents(bill.amountCents) : "");
-  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? startCategoryId ?? null);
   const [owner, setOwner] = useState(bill?.owner ?? "");
   const [billType, setBillType] = useState<BillType | null>(bill?.billType ?? null);
   const [submitted, setSubmitted] = useState(false);

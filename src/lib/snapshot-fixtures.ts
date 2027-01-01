@@ -421,11 +421,16 @@ Object.assign(fixtures, {
     "2026-10": [
       { categoryId: 1, cents: 185000 },
       { categoryId: 2, cents: 13120 },
+      { categoryId: 3, cents: 8500 },
       { categoryId: 4, cents: 14272 },
+      { categoryId: 5, cents: 18745 },
+      { categoryId: 6, cents: 9630 },
+      { categoryId: 8, cents: 6475 },
       { categoryId: 9, cents: 2799 },
       { categoryId: 14, cents: 21050 },
+      { categoryId: 17, cents: 6000 },
       { categoryId: 22, cents: 27500 },
-      { categoryId: null, cents: 312 },
+      { categoryId: null, cents: 35000, count: 3 },
     ],
   },
   update_category: categories[3],
@@ -493,6 +498,20 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
   categories: { empty: { list_categories: [] } },
   budget: {
     empty: { budget_bills: {} },
+    needsLong: {
+      list_categories: categories.map((category) =>
+        category.id === 7 ? { ...category, name: "Transportation, parking, tolls, transit passes and every other way of getting around town" } : category,
+      ),
+      budget_bills: { "2026-10": [{ id: 1, name: "Rent", billType: "need", owner: "Sam Rivera", amountCents: 185000, categoryId: 1 }] },
+      budget_spending: {
+        "2026-10": [
+          { categoryId: 1, cents: 185000 },
+          ...Array.from({ length: 17 }, (_, index) => ({ categoryId: index + 2, cents: index === 5 ? 123456789 : 45000 - index * 1999 })),
+          { categoryId: 22, cents: 27500 },
+          { categoryId: null, cents: 98765, count: 128 },
+        ],
+      },
+    },
     noOwner: {
       list_accounts: [
         { id: 1, name: "Checking", kind: "checking", owner: "", bankName: "Example Community Bank" },

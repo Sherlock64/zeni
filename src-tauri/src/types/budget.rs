@@ -56,6 +56,43 @@ pub struct BudgetCategory {
     pub bills: Vec<Bill>,
 }
 
+/// A category with spending in the month but no bill.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UnbilledCategory {
+    #[ts(type = "number")]
+    pub category_id: i64,
+    pub name: String,
+    #[ts(type = "number")]
+    pub spent_cents: Cents,
+}
+
+/// The month's money out with no category.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UncategorizedSpending {
+    /// How many transactions; one split into several uncategorized lines counts once.
+    pub count: u32,
+    #[ts(type = "number")]
+    pub spent_cents: Cents,
+}
+
+/// The month's spending that no bill covers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NeedsBudget {
+    /// The sum of everything listed here.
+    #[ts(type = "number")]
+    pub total_cents: Cents,
+    /// Largest first.
+    pub categories: Vec<UnbilledCategory>,
+    /// `None` when all money out has a category.
+    pub uncategorized: Option<UncategorizedSpending>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -75,6 +112,7 @@ pub struct BudgetMonth {
     /// All spending in the month, with or without a bill, uncategorized included.
     #[ts(type = "number")]
     pub spent_cents: Cents,
+    pub needs_budget: NeedsBudget,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

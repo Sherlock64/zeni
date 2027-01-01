@@ -193,6 +193,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       categories: [],
       plannedCents: 0,
       spentCents: 0,
+      needsBudget: { totalCents: 0, categories: [], uncategorized: null },
     };
     if (budget.accountsWithoutOwner.length > 0) return budget;
     openMonth(month);
@@ -204,8 +205,18 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const real = spending.find((s) => s.categoryId === category?.id)?.cents ?? 0;
       return { categoryId: category?.id ?? null, name: category?.name ?? null, plannedCents: sum(own), realCents: category && countsInBudget(category) ? real : null, bills: own };
     };
+    const unbilled = categories()
+      .filter((category) => countsInBudget(category) && !bills.some((bill) => bill.categoryId === category.id))
+      .map((category) => ({ categoryId: category.id, name: category.name, spentCents: spending.find((s) => s.categoryId === category.id)?.cents ?? 0, sortOrder: category.sortOrder }))
+      .filter((row) => row.spentCents > 0)
+      .sort((a, b) => b.spentCents - a.spentCents || a.sortOrder - b.sortOrder)
+      .map(({ sortOrder, ...row }) => row);
+    const loose = spending.find((s) => s.categoryId === null);
+    const uncategorized = loose ? { count: loose.count ?? 1, spentCents: loose.cents } : null;
+    const totalCents = unbilled.reduce((total, row) => total + row.spentCents, uncategorized?.spentCents ?? 0);
     return {
       ...budget,
+      needsBudget: { totalCents, categories: unbilled, uncategorized },
       categories: [...categories(), null].map(group).filter((g) => g.bills.length > 0),
       plannedCents: sum(bills),
       spentCents: spending.reduce((total, s) => total + s.cents, 0),

@@ -35,7 +35,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `nicknames.rs` (matching engine, rule CRUD, stale setting)
   - Import commit calls `match_import`.
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
-- `budget.rs` (budget months and bills: copy a month on first open, add, change and delete a bill, planned and real totals)
+- `budget.rs` (budget months and bills: copy a month on first open, add, change and delete a bill, planned and real totals, spending with no bill)
   - It reads spending from `ledger.rs`.
 - `overlay.rs` (set a row's category and note, or many rows' category with `set_many`)
   - It reads the `effective_categories` view.
@@ -112,6 +112,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `pages/budget.tsx` is the Budget page
   - `components/budget-table.tsx` lists the bills by category and saves changes made in a row.
   - `components/bill-dialog.tsx` adds, changes and removes a bill.
+  - `components/needs-budget-dialog.tsx` lists the spending with no bill, from `BudgetMonth.needsBudget`. Its Categorize link opens Transactions with filters in the address (`lib/transactions-search.ts`).
 - `components/rename-dialog.tsx` (right-click Rename it on Transactions) and the Nicknames card in Settings use `components/nickname-rule-fields.tsx`
 - Categories and Ollama:
   - `pages/categories.tsx` (list, drag reorder, with `category-form.tsx` and `category-delete-dialog.tsx`)
