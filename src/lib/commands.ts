@@ -16,6 +16,7 @@ import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
 import type { NewBill } from "@/types/bindings/NewBill";
 import type { DeleteBillRequest } from "@/types/bindings/DeleteBillRequest";
 import type { BudgetMonthRequest } from "@/types/bindings/BudgetMonthRequest";
+import type { SetPlannedAmountRequest } from "@/types/bindings/SetPlannedAmountRequest";
 import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
 import type { Bill } from "@/types/bindings/Bill";
 import type { Category } from "@/types/bindings/Category";
@@ -193,6 +194,7 @@ export const budgetMonth = (request: BudgetMonthRequest) => call<BudgetMonth>("b
 export const addBill = (request: NewBill) => call<Bill>("add_bill", { request });
 export const updateBill = (request: UpdateBillRequest) => call<Bill>("update_bill", { request });
 export const deleteBill = (request: DeleteBillRequest) => call<null>("delete_bill", { request });
+export const setPlannedAmount = (request: SetPlannedAmountRequest) => call<null>("set_planned_amount", { request });
 export const listCategories = () => call<Category[]>("list_categories");
 export const addCategory = (request: NewCategory) => call<Category>("add_category", { request });
 export const updateCategory = (request: UpdateCategoryRequest) => call<Category>("update_category", { request });

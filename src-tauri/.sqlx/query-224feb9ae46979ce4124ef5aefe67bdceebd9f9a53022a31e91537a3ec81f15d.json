@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO budget_plans (month, owner, kind, amount_cents) SELECT ?1, owner, kind, amount_cents FROM budget_plans WHERE month = ?2 AND amount_cents > 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "224feb9ae46979ce4124ef5aefe67bdceebd9f9a53022a31e91537a3ec81f15d"
+}

@@ -1,3 +1,4 @@
+import type { PlanKind } from "@/types/bindings/PlanKind";
 import type { AppError } from "@/types/bindings/AppError";
 import type { LinkStatus } from "@/types/bindings/LinkStatus";
 import type { ListTransferLinksRequest } from "@/types/bindings/ListTransferLinksRequest";
@@ -35,3 +36,7 @@ export type FakeTransferIdRequest = TransferLinkRequest;
 export type FakeTransferRowsRequest = { outflowId: number; inflowId: number };
 
 export type FakeSpending = { categoryId: number | null; cents: number; count?: number };
+
+export type FakePlan = { owner: string; kind: PlanKind; amountCents: number };
+
+export type FakeReal = { owner: string; savedCents: number; receivedCents: number };

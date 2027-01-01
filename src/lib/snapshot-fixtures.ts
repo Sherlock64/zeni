@@ -405,6 +405,20 @@ Object.assign(fixtures, {
   list_categories: categories,
   add_category: { ...categories[21], id: 23, name: "Pets", description: "Food, vet and grooming", kind: "spending", sortOrder: 23, rowCount: 0, nicknameCount: 0, budgetMonthCount: 0, builtIn: false, cardPayment: false },
   budget_today: "2026-10",
+  budget_plans: {
+    "2026-10": [
+      { owner: "Sam Rivera", kind: "savings", amountCents: 50000 },
+      { owner: "Sam and Alex Rivera", kind: "savings", amountCents: 40000 },
+      { owner: "Sam Rivera", kind: "income", amountCents: 420000 },
+      { owner: "Sam and Alex Rivera", kind: "income", amountCents: 180000 },
+    ],
+  },
+  budget_real: {
+    "2026-10": [
+      { owner: "Sam Rivera", savedCents: 0, receivedCents: 412500 },
+      { owner: "Sam and Alex Rivera", savedCents: 35000, receivedCents: 180000 },
+    ],
+  },
   budget_bills: {
     "2026-10": [
       { id: 1, name: "Rent", billType: "need", owner: "Sam Rivera", amountCents: 185000, categoryId: 1 },
@@ -528,6 +542,23 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
           amountCents: index % 4 ? 1234567 : 100000000000,
           categoryId: 1 + Math.floor(index / 3),
         })),
+      },
+    },
+    overPlan: {
+      budget_plans: {
+        "2026-10": [
+          { owner: "Sam Rivera", kind: "savings", amountCents: 90000 },
+          { owner: "Sam and Alex Rivera", kind: "savings", amountCents: 40000 },
+          { owner: "Jordan Rivera", kind: "savings", amountCents: 20000 },
+          { owner: "Sam Rivera", kind: "income", amountCents: 150000 },
+          { owner: "Sam and Alex Rivera", kind: "income", amountCents: 50000 },
+        ],
+      },
+      budget_real: {
+        "2026-10": [
+          { owner: "Sam Rivera", savedCents: 0, receivedCents: 162500 },
+          { owner: "Sam and Alex Rivera", savedCents: -125000, receivedCents: -2500 },
+        ],
       },
     },
   },

@@ -127,6 +127,7 @@ pub fn run() {
             commands::add_bill,
             commands::update_bill,
             commands::delete_bill,
+            commands::set_planned_amount,
             commands::list_categories,
             commands::add_category,
             commands::update_category,

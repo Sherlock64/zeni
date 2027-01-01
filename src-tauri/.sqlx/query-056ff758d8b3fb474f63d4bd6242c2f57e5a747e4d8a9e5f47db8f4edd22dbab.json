@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT month, owner, kind AS \"kind: PlanKind\", amount_cents AS \"amount_cents: Cents\"\n           FROM budget_plans WHERE month = ? ORDER BY owner",
+  "describe": {
+    "columns": [
+      {
+        "name": "month",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_plans",
+            "name": "month"
+          }
+        }
+      },
+      {
+        "name": "owner",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_plans",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "name": "kind: PlanKind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget_plans",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "amount_cents: Cents",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "budget_plans",
+            "name": "amount_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "056ff758d8b3fb474f63d4bd6242c2f57e5a747e4d8a9e5f47db8f4edd22dbab"
+}

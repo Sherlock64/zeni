@@ -635,6 +635,77 @@ mod tests {
     }
 
     #[test]
+    fn budget_plans_migration_keeps_months_and_bills_and_starts_with_no_planned_amounts() {
+        let dir = temp_dir("migrate-0016");
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("zeni.db");
+        create_private_dir(&dir).unwrap();
+        tauri::async_runtime::block_on(async {
+            let mut v15 = sqlx::migrate!("./migrations");
+            v15.migrations = v15
+                .migrations
+                .iter()
+                .filter(|m| m.version <= 15)
+                .cloned()
+                .collect();
+            let options = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            v15.run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO budget_months (month) VALUES ('2026-09'), ('2026-10'); \
+                 INSERT INTO budget_bills (id, month, name, bill_type, owner, amount_cents, category_id) \
+                 VALUES (7, '2026-09', 'Rent', 'need', 'Me', 100000, 1)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let pool = open(&path).await.unwrap();
+            let months: Vec<String> =
+                sqlx::query_scalar("SELECT month FROM budget_months ORDER BY month")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(months, ["2026-09", "2026-10"]);
+            let bills: Vec<(i64, String, String, String, String, i64, i64)> = sqlx::query_as(
+                "SELECT id, month, name, bill_type, owner, amount_cents, category_id FROM budget_bills",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                bills,
+                [(
+                    7,
+                    "2026-09".into(),
+                    "Rent".into(),
+                    "need".into(),
+                    "Me".into(),
+                    100_000,
+                    1
+                )]
+            );
+            let planned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM budget_plans")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(planned, 0);
+            let row = "INSERT INTO budget_plans (month, owner, kind, amount_cents) \
+                       VALUES ('2026-09', 'Me', 'savings', 1)";
+            sqlx::raw_sql(row).execute(&pool).await.unwrap();
+            assert!(
+                sqlx::raw_sql(row).execute(&pool).await.is_err(),
+                "one amount per month, owner and kind"
+            );
+            pool.close().await;
+        });
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn account_names_migration_numbers_repeats_and_joins_owner_spellings() {
         let dir = temp_dir("migrate-0014");
         let _ = fs::remove_dir_all(&dir);

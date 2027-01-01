@@ -37,6 +37,7 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `categories.rs` (flat category list: CRUD, reorder, delete with replacement)
 - `budget.rs` (budget months and bills: copy a month on first open, add, change and delete a bill, planned and real totals, spending with no bill)
   - It reads spending from `ledger.rs`.
+  - `budget/plans.rs` holds planned savings and income per owner, their real amounts, the planned split and Unplanned.
 - `overlay.rs` (set a row's category and note, or many rows' category with `set_many`)
   - It reads the `effective_categories` view.
 - `ollama.rs` (`OllamaClient` port, settings, status, download)
@@ -110,6 +111,9 @@ Where each part lives. Rules for working in an area: [backend-guide.md](backend-
 - `pages/unlock.tsx` offers Undo restore after a restore
 - `pages/nicknames.tsx` is the Nicknames page
 - `pages/budget.tsx` is the Budget page
+  - `components/budget-summary.tsx` is the top bar: Spent, Saved, Income, the planned split and Unplanned.
+  - `components/plan-card.tsx` is the Savings or the Income card.
+  - `components/amount-field.tsx` is an amount that saves in place, in those cards and in the table.
   - `components/budget-table.tsx` lists the bills by category and saves changes made in a row.
   - `components/bill-dialog.tsx` adds, changes and removes a bill.
   - `components/needs-budget-dialog.tsx` lists the spending with no bill, from `BudgetMonth.needsBudget`. Its Categorize link opens Transactions with filters in the address (`lib/transactions-search.ts`).

@@ -2,6 +2,7 @@ import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
 import type { TransferSide } from "@/types/bindings/TransferSide";
 import type { AccountNeeded } from "@/types/bindings/AccountNeeded";
 import type { ComponentProps, ReactNode, Ref } from "react";
+import type { QueryKey } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { Account } from "@/types/bindings/Account";
@@ -9,6 +10,8 @@ import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { Bill } from "@/types/bindings/Bill";
 import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
 import type { NeedsBudget } from "@/types/bindings/NeedsBudget";
+import type { BudgetPlan } from "@/types/bindings/BudgetPlan";
+import type { PlanKind } from "@/types/bindings/PlanKind";
 import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
 import type { Category } from "@/types/bindings/Category";
 import type { CsvMapping } from "@/types/bindings/CsvMapping";
@@ -484,7 +487,15 @@ export type BudgetTableProps = { budget: BudgetMonth; onEdit: (bill: Bill, opene
 
 export type BillRowProps = { bill: Bill; owners: string[]; onEdit: BudgetTableProps["onEdit"] };
 
-export type BillChange = Pick<UpdateBillRequest, "billType" | "owner" | "amount">;
+export type AmountFieldProps = { label: string; cents: number; mutationKey?: QueryKey; onSave: (amount: string) => Promise<unknown> };
+
+export type PlanCardProps = { month: string; kind: PlanKind; plan: BudgetPlan };
+
+export type BudgetSummaryProps = { budget: BudgetMonth };
+
+export type SummaryAmountProps = { label: string; cents: number; plannedCents?: number };
+
+export type BillChange = Pick<UpdateBillRequest, "billType" | "owner">;
 
 export type BillCellProps = { bill: Bill };
 

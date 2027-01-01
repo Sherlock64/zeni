@@ -359,70 +359,70 @@ pub async fn totals(
     group: LedgerGroup,
 ) -> Result<Vec<LedgerTotal>, AppError> {
     let b = binds(filter);
-    match group {
-        LedgerGroup::Category => Ok(sqlx::query_as!(
-            LedgerTotal,
-            r#"SELECT c.id AS "category_id?: i64", c.name AS "name?: String",
-                 c.kind AS "kind?: CategoryKind", COUNT(DISTINCT r.id) AS "count!: u32",
-                 SUM(x.amount_cents) AS "total!: Cents"
-               FROM raw_transactions r
-               JOIN accounts a ON a.id = r.account_id
-               JOIN effective_categories e ON e.raw_transaction_id = r.id
-               JOIN (
-                 SELECT r2.id AS rid, r2.amount_cents AS amount_cents, e2.category_id AS category_id
-                 FROM raw_transactions r2
-                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
-                 WHERE NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r2.id)
-                 UNION ALL
-                 SELECT l.raw_transaction_id, l.amount_cents * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), l.category_id
-                 FROM transaction_lines l JOIN raw_transactions r2 ON r2.id = l.raw_transaction_id
-                 UNION ALL
-                 SELECT r2.id, r2.amount_cents - SUM(l.amount_cents) * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), e2.category_id
-                 FROM raw_transactions r2
-                 JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
-                 JOIN transaction_lines l ON l.raw_transaction_id = r2.id
-                 GROUP BY r2.id
-                 HAVING abs(r2.amount_cents) <> SUM(l.amount_cents)
-               ) x ON x.rid = r.id
-               LEFT JOIN categories c ON c.id = x.category_id
-               WHERE (?1 IS NULL OR r.account_id = ?1)
-                 AND (?2 IS NULL OR r.posted_date >= ?2)
-                 AND (?3 IS NULL OR r.posted_date <= ?3)
-                 AND (?4 IS NULL OR e.category_id = ?4
-                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
-                 AND (NOT ?5 OR e.category_id IS NULL
-                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
-                 AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
-                 AND (?7 IS NULL OR e.reviewed = ?7)
-                 AND (?8 IS NULL OR r.import_id = ?8)
-                 AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
-                      OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
-                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
-                 AND (?10 IS NULL OR a.kind = ?10)
-                 AND (?11 IS NULL OR a.owner = ?11)
-                 AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
-                 AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)
-                 AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\' OR r.raw_description LIKE ?14 ESCAPE '\')
-               GROUP BY c.id
-               ORDER BY c.sort_order"#,
-            b.account,
-            b.from,
-            b.to,
-            b.category_id,
-            b.uncategorized,
-            b.set_by,
-            b.reviewed,
-            b.import_id,
-            b.search,
-            b.kind,
-            b.owner,
-            b.flow,
-            b.amount,
-            b.description,
-        )
-        .fetch_all(conn)
-        .await?),
-    }
+    let by_account = group == LedgerGroup::AccountAndCategory;
+    Ok(sqlx::query_as!(
+        LedgerTotal,
+        r#"SELECT CASE WHEN ?15 THEN r.account_id END AS "account_id?: i64", c.id AS "category_id?: i64", c.name AS "name?: String",
+             c.kind AS "kind?: CategoryKind", COUNT(DISTINCT r.id) AS "count!: u32",
+             SUM(x.amount_cents) AS "total!: Cents"
+           FROM raw_transactions r
+           JOIN accounts a ON a.id = r.account_id
+           JOIN effective_categories e ON e.raw_transaction_id = r.id
+           JOIN (
+             SELECT r2.id AS rid, r2.amount_cents AS amount_cents, e2.category_id AS category_id
+             FROM raw_transactions r2
+             JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+             WHERE NOT EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r2.id)
+             UNION ALL
+             SELECT l.raw_transaction_id, l.amount_cents * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), l.category_id
+             FROM transaction_lines l JOIN raw_transactions r2 ON r2.id = l.raw_transaction_id
+             UNION ALL
+             SELECT r2.id, r2.amount_cents - SUM(l.amount_cents) * (CASE WHEN r2.amount_cents < 0 THEN -1 ELSE 1 END), e2.category_id
+             FROM raw_transactions r2
+             JOIN effective_categories e2 ON e2.raw_transaction_id = r2.id
+             JOIN transaction_lines l ON l.raw_transaction_id = r2.id
+             GROUP BY r2.id
+             HAVING abs(r2.amount_cents) <> SUM(l.amount_cents)
+           ) x ON x.rid = r.id
+           LEFT JOIN categories c ON c.id = x.category_id
+           WHERE (?1 IS NULL OR r.account_id = ?1)
+             AND (?2 IS NULL OR r.posted_date >= ?2)
+             AND (?3 IS NULL OR r.posted_date <= ?3)
+             AND (?4 IS NULL OR e.category_id = ?4
+              OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
+             AND (NOT ?5 OR e.category_id IS NULL
+              OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
+             AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
+             AND (?7 IS NULL OR e.reviewed = ?7)
+             AND (?8 IS NULL OR r.import_id = ?8)
+             AND (?9 IS NULL OR e.nickname LIKE ?9 ESCAPE '\' OR r.raw_description LIKE ?9 ESCAPE '\'
+                  OR r.memo LIKE ?9 ESCAPE '\' OR e.note LIKE ?9 ESCAPE '\'
+              OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.name LIKE ?9 ESCAPE '\'))
+             AND (?10 IS NULL OR a.kind = ?10)
+             AND (?11 IS NULL OR a.owner = ?11)
+             AND (?12 IS NULL OR (?12 = 'out' AND r.amount_cents < 0) OR (?12 = 'in' AND r.amount_cents > 0))
+             AND (?13 IS NULL OR instr(printf('%d.%02d', abs(r.amount_cents) / 100, abs(r.amount_cents) % 100), ?13) > 0)
+             AND (?14 IS NULL OR e.nickname LIKE ?14 ESCAPE '\' OR r.raw_description LIKE ?14 ESCAPE '\')
+           GROUP BY CASE WHEN ?15 THEN r.account_id END, c.id
+           ORDER BY 1, c.sort_order"#,
+        b.account,
+        b.from,
+        b.to,
+        b.category_id,
+        b.uncategorized,
+        b.set_by,
+        b.reviewed,
+        b.import_id,
+        b.search,
+        b.kind,
+        b.owner,
+        b.flow,
+        b.amount,
+        b.description,
+        by_account,
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 pub fn prompt_row(row: LedgerRow) -> PromptRow {
@@ -927,6 +927,7 @@ mod tests {
         let f = fixture("totals");
         let total = |id: Option<i64>, name: Option<&str>, kind, count, cents| LedgerTotal {
             category_id: id,
+            account_id: None,
             name: name.map(Into::into),
             kind,
             count,
@@ -960,6 +961,49 @@ mod tests {
             .find(|t| t.category_id == Some(4))
             .unwrap();
         assert_eq!(groceries.kind, Some(Income));
+    }
+
+    #[test]
+    fn totals_by_account_and_category_follow_the_filter_and_split_lines() {
+        let f = two_accounts("account-category");
+        f.exec(
+            "INSERT INTO transaction_lines \
+             (raw_transaction_id, position, name, amount_cents, category_id) \
+             VALUES (1, 0, 'Part', 100, 5)",
+        );
+        let by_account = |filter: LedgerFilter| {
+            let mut got: Vec<_> = with_conn(&f, |mut conn| async move {
+                totals(&mut conn, &filter, LedgerGroup::AccountAndCategory).await
+            })
+            .into_iter()
+            .map(|t| (t.account_id, t.category_id, t.count, t.total.get()))
+            .collect();
+            got.sort();
+            got
+        };
+        assert_eq!(
+            by_account(LedgerFilter::default()),
+            [
+                (Some(1), None, 2, -10000),
+                (Some(1), Some(1), 1, -1299),
+                (Some(1), Some(4), 1, -350),
+                (Some(1), Some(5), 2, -550),
+                (Some(1), Some(19), 1, 250000),
+                (Some(2), Some(4), 1, -1),
+            ]
+        );
+        let october_third_on = LedgerFilter {
+            from: Some("2026-10-03".into()),
+            ..LedgerFilter::default()
+        };
+        assert_eq!(
+            by_account(october_third_on),
+            [
+                (Some(1), None, 2, -10000),
+                (Some(1), Some(5), 1, -450),
+                (Some(2), Some(4), 1, -1),
+            ]
+        );
     }
 
     #[test]

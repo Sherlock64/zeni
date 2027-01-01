@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
+import { AmountField, CellError } from "@/components/amount-field";
 import { CategoryPill } from "@/components/category-pill";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { updateBill } from "@/lib/commands";
-import { formatCents, plainCents } from "@/lib/money";
+import { formatCents } from "@/lib/money";
 import { BILL_CHANGE_KEY, invalidate } from "@/lib/query-keys";
 import type { BillType } from "@/types/bindings/BillType";
-import type { BillCellProps, BillChange, BillRowProps, BudgetTableProps, CellErrorProps, OwnerCellProps } from "@/types/ui";
+import type { BillCellProps, BillChange, BillRowProps, BudgetTableProps, OwnerCellProps } from "@/types/ui";
 
 export const billTypeLabels: Record<BillType, string> = { need: "Need", want: "Want" };
 
@@ -23,19 +23,6 @@ function useBillChange(id: number) {
     mutationFn: (change: BillChange) => updateBill({ id, ...change }),
     onSuccess: () => invalidate(queryClient, "budget"),
   });
-}
-
-function CellError({ id, error, saved }: CellErrorProps) {
-  return (
-    <>
-      <p id={id} role="alert" className="text-sm whitespace-normal text-destructive empty:hidden">
-        {error?.message}
-      </p>
-      <span role="status" className="sr-only">
-        {saved && "Saved."}
-      </span>
-    </>
-  );
 }
 
 function TypeCell({ bill }: BillCellProps) {
@@ -85,46 +72,7 @@ function OwnerCell({ bill, owners }: OwnerCellProps) {
 }
 
 function AmountCell({ bill }: BillCellProps) {
-  const errorId = useId();
-  const change = useBillChange(bill.id);
-  const [draft, setDraft] = useState<string | null>(null);
-
-  function save() {
-    if (draft === null || change.isPending) return;
-    if (draft.trim() === plainCents(bill.amountCents)) return revert();
-    change.mutate({ amount: draft }, { onSuccess: () => setDraft(null) });
-  }
-
-  function revert() {
-    if (change.isPending) return;
-    setDraft(null);
-    change.reset();
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <Input
-        inputMode="decimal"
-        autoComplete="off"
-        className="text-right tabular-nums"
-        aria-label={`Amount for ${bill.name}`}
-        aria-invalid={change.error ? true : undefined}
-        aria-describedby={change.error ? errorId : undefined}
-        readOnly={change.isPending}
-        value={draft ?? plainCents(bill.amountCents)}
-        onChange={(event) => {
-          change.reset();
-          setDraft(event.target.value);
-        }}
-        onBlur={() => !change.isError && save()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") save();
-          if (event.key === "Escape") revert();
-        }}
-      />
-      <CellError id={errorId} error={change.error} saved={change.isSuccess} />
-    </div>
-  );
+  return <AmountField label={`Amount for ${bill.name}`} cents={bill.amountCents} mutationKey={BILL_CHANGE_KEY} onSave={(amount) => updateBill({ id: bill.id, amount })} />;
 }
 
 function BillRow({ bill, owners, onEdit }: BillRowProps) {

@@ -114,11 +114,11 @@ Added in `0006_categories.sql`. Guide: [categories.md](categories.md). Design: [
 
 ## Budget
 
-Added in `0015_budget.sql`. Guide: [budget.md](budget.md).
+Added in `0015_budget.sql` and `0016_budget_plans.sql`. Guide: [budget.md](budget.md).
 
 - `budget_months`: one row per month that has its own budget. `month` is `YYYY-MM`.
-  - `budget::month` adds the row and copies the bills the first time a month is opened.
-  - It adds nothing when no earlier month has bills, or while an account has no owner.
+  - `budget::month` adds the row and copies the bills and planned amounts the first time a month is opened.
+  - It adds nothing when no earlier month has bills or a planned amount above zero, or while an account has no owner.
 - `budget_bills`: one row per bill. Columns:
   - `month`: `ON DELETE CASCADE`.
   - `name`: 1 to 100 characters.
@@ -126,7 +126,12 @@ Added in `0015_budget.sql`. Guide: [budget.md](budget.md).
   - `owner`: the owner's name as text. `accounts::update` renames it when no other account has the old name.
   - `amount_cents`: 0 or more.
   - `category_id`: `ON DELETE SET NULL`. `categories::delete` moves the bills first when the user picks a replacement.
-- Real amounts are computed on read, never stored.
+- `budget_plans`: what an owner plans to save or earn in a month. One row per `month`, `owner` and `kind` (the primary key). Columns:
+  - `month`: `ON DELETE CASCADE`.
+  - `owner`: the owner's name as text. `accounts::update` renames it with the bills, and adds the amounts when the new name already has one.
+  - `kind`: `savings` or `income`.
+  - `amount_cents`: 0 or more. No row means nothing planned. A 0 isn't copied to a new month.
+- Real amounts, the planned split and Unplanned are computed on read, never stored.
 
 ## Transfer links
 

@@ -59,11 +59,16 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 
 ## Budget
 
-- **Budget month**: one month's own set of bills, a row in `budget_months`. It starts as a copy of the latest earlier month that has bills (`budget.rs`, [budget.md](budget.md#months)).
+- **Budget month**: one month's own set of bills and planned amounts, a row in `budget_months`. It starts as a copy of the latest earlier month that has bills or a planned amount above zero (`budget.rs`, [budget.md](budget.md#months)).
 - **Bill**: a named amount the user plans to pay in one month, with a category, an owner and a bill type. It is a row in `budget_bills`. Zeni never matches a transaction to it.
 - **Bill type**: `need` or `want` (`BillType`).
 - **Planned**: the sum of the bills in a category or a month.
 - **Real**: what was spent in a category in a month, by the [spending rules](categories.md#spending-rules).
+- **Planned savings**, **planned income**: what an owner plans to save or earn in a month, a row in `budget_plans` (`PlanKind`).
+- **Saved**: money in minus money out of an owner's savings accounts in a month, linked transfers included.
+- **Received**: the money in income categories on an owner's accounts in a month.
+- **Planned split**: planned needs, wants and savings as percentages of planned income, beside 50/30/20 (`PlannedSplit`).
+- **Unplanned**: planned income minus planned bills and planned savings.
 - **Needs budget**: the spending in a month that no bill covers, per category, with uncategorized money out last (`NeedsBudget`).
 - **Card payment category**: a transfer category that counts as spending on the Budget page (`categories.card_payment`).
 

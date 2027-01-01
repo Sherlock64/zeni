@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO budget_plans (month, owner, kind, amount_cents) VALUES (?, ?, ?, ?) ON CONFLICT (month, owner, kind) DO UPDATE SET amount_cents = amount_cents + excluded.amount_cents",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e3ded0a6cee142a1979d5f60b81f74cfe5ae24852e971bc4e8faf555d80284a7"
+}

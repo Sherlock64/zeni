@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM budget_plans WHERE month = ? AND owner = ? AND kind = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "93b1e09d8600a80666ea1af5385ce52a9cfdd4581052c35f2cfde984451eca83"
+}
