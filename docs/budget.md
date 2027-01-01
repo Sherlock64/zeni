@@ -13,7 +13,7 @@ The page opens on the current month. The arrows beside the month's name move one
 - Each month has its own bills. A change in one month never changes another.
 - The first time you open a month, it starts as a copy of the latest earlier month that has bills.
 - You can change past months.
-- A month before your first budget has no bills. The page says "No bills planned yet" and offers **Add bill**.
+- A month before your first budget has no bills. The page says "No bills planned yet" and offers **Add bill**. With spending to show, it also offers **See what you spent**, which opens the [list of spending with no bill](#spending-with-no-bill).
 
 ## Bills
 
@@ -45,6 +45,16 @@ The table groups bills by category. Each category shows two totals:
 When Real is higher than planned, it is red and says **Over**. Zeni compares categories. It never matches a transaction to a bill.
 
 **Spent**, above the table, is all your spending for the month. It includes categories with no bill, and money out with no category.
+
+### Spending with no bill
+
+**Needs budget**, beside **Add bill**, lists the month's spending that no bill covers. The button shows only when there is something to list.
+
+- Each category with spending but no bill has a row, largest first. Click **Add bill** on a row to plan it. The form opens with the category filled in.
+- A category leaves the list when it has a bill. It comes back if you remove that bill.
+- A category whose refunds cancel its spending is not listed.
+- **Uncategorized** is always last. It counts the transactions with money out and no category. A bill under "Uncategorized" doesn't remove it.
+- **Categorize** opens **Transactions** with the filters set to that month and **Uncategorized**. That list also shows money in, so it can hold more transactions than the row counts.
 
 ### Credit card payments
 

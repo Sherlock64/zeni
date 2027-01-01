@@ -4,6 +4,7 @@ import { listTransactions } from "@/lib/commands";
 import { TRANSACTIONS_KEY } from "@/lib/query-keys";
 import type { TransactionQuery } from "@/types/bindings/TransactionQuery";
 import type { TransactionSort } from "@/types/bindings/TransactionSort";
+import type { TransactionsSearch } from "@/types/ui";
 
 const PAGE_SIZE = 50;
 const initialQuery: TransactionQuery = {
@@ -16,10 +17,15 @@ const initialQuery: TransactionQuery = {
   pageSize: PAGE_SIZE,
 };
 
-export function useTransactions() {
-  const [query, setQuery] = useState(initialQuery);
+export function useTransactions(start: TransactionsSearch = {}) {
+  const [query, setQuery] = useState<TransactionQuery>({
+    ...initialQuery,
+    from: start.from ?? null,
+    to: start.to ?? null,
+    uncategorized: start.uncategorized,
+  });
   const [searchText, setSearchText] = useState("");
-  const [range, setRange] = useState({ from: "", to: "" });
+  const [range, setRange] = useState({ from: start.from ?? "", to: start.to ?? "" });
   const backwards = Boolean(range.from && range.to && range.from > range.to);
   const transactions = useQuery({
     queryKey: [...TRANSACTIONS_KEY, query],

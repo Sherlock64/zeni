@@ -27,7 +27,7 @@ import { LEDGER_KEY } from "@/lib/query-keys";
 import { formatCents } from "@/lib/money";
 import type { SetBy } from "@/types/bindings/SetBy";
 import type { Transaction } from "@/types/bindings/Transaction";
-import type { SortHeaderProps } from "@/types/ui";
+import type { SortHeaderProps, TransactionsPageProps } from "@/types/ui";
 
 const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You", transfer: "Transfer" };
 const categoryLabel = (row: Transaction) =>
@@ -39,11 +39,11 @@ const categoryLabel = (row: Transaction) =>
     .filter(Boolean)
     .join(", ");
 
-export function TransactionsPage() {
+export function TransactionsPage({ search }: TransactionsPageProps) {
   const {
     transactions, data, query, searchText, setSearchText, range, backwards, noData, pageCount, status,
     filter, changeRange, sortBy, clearFilters, goTo, retry,
-  } = useTransactions();
+  } = useTransactions(search);
   const [renaming, setRenaming] = useState<Transaction | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [categorizing, setCategorizing] = useState<Transaction | null>(null);
