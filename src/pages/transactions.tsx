@@ -27,7 +27,7 @@ import { LEDGER_KEY } from "@/lib/query-keys";
 import { formatCents } from "@/lib/money";
 import type { SetBy } from "@/types/bindings/SetBy";
 import type { Transaction } from "@/types/bindings/Transaction";
-import type { SortHeaderProps } from "@/types/ui";
+import type { SortHeaderProps, TransactionsPageProps } from "@/types/ui";
 
 const setByLabels: Record<SetBy, string> = { model: "Model", nickname: "Nickname", user: "You", transfer: "Transfer" };
 const categoryLabel = (row: Transaction) =>
@@ -39,11 +39,11 @@ const categoryLabel = (row: Transaction) =>
     .filter(Boolean)
     .join(", ");
 
-export function TransactionsPage() {
+export function TransactionsPage({ search }: TransactionsPageProps) {
   const {
-    transactions, data, query, searchText, setSearchText, range, backwards, noData, pageCount, status,
+    transactions, data, query, searchText, setSearchText, range, backwards, filterCount, noData, pageCount, status,
     filter, changeRange, sortBy, clearFilters, goTo, retry,
-  } = useTransactions();
+  } = useTransactions(search);
   const [renaming, setRenaming] = useState<Transaction | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [categorizing, setCategorizing] = useState<Transaction | null>(null);
@@ -54,6 +54,7 @@ export function TransactionsPage() {
   const filterProps = { query, range, backwards, searchText, setSearchText, changeRange, filter, sortBy, clearFilters };
   const [tooltipRow, setTooltipRow] = useState<number | null>(null);
   const rowHintId = useId();
+  const countLabel = filterCount > 0 ? ` (${filterCount})` : "";
   const [open, setOpen] = useState<{ id: number; split: boolean } | null>(null);
 
   useEffect(() => setOpen(null), [query]);
@@ -358,7 +359,7 @@ export function TransactionsPage() {
               <DialogTrigger asChild>
                 <Button variant="outline" size="sm" className="xl:hidden">
                   <SlidersHorizontalIcon aria-hidden="true" />
-                  Filters
+                  {`Filters${countLabel}`}
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" aria-describedby={undefined}>
@@ -370,7 +371,7 @@ export function TransactionsPage() {
             </Dialog>
             <Button variant="outline" size="sm" className="hidden xl:inline-flex" onClick={() => setSidebar(!sidebar)}>
               <SlidersHorizontalIcon aria-hidden="true" />
-              {sidebar ? "Hide filters" : "Show filters"}
+              {sidebar ? "Hide filters" : `Show filters${countLabel}`}
             </Button>
           </>
         )}

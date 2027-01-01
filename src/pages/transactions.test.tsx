@@ -500,8 +500,52 @@ test("filters_button_opens_panel_in_dialog_and_hide_toggle_hides_sidebar", async
   expect(screen.getByLabelText("From").closest("aside")!.className).toContain("xl:block");
   fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
   expect(screen.queryByLabelText("From")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show filters (1)" }));
   expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-30");
+});
+
+const button = (name: string) => screen.queryByRole("button", { name });
+
+test("with no filter set the filter buttons show no count", async () => {
+  setRows(rowsOf(3));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Amount" }));
+  expect(button("Filters")!.textContent).toBe("Filters");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(button("Show filters")!.textContent).toBe("Show filters");
+});
+
+test("filters the page starts with are counted, except on Hide filters", async () => {
+  setRows(rowsOf(3));
+  renderWithClient(<TransactionsPage search={{ from: "2026-10-01", to: "2026-10-31", uncategorized: true }} />);
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  expect(button("Filters (3)")!.textContent).toBe("Filters (3)");
+  expect(button("Hide filters")!.textContent).toBe("Hide filters");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(button("Show filters (3)")!.textContent).toBe("Show filters (3)");
+});
+
+test("each filter set by hand counts once, and Clear filters removes the count", async () => {
+  setAccountRows();
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-01" } });
+  await waitFor(() => expect(button("Filters (1)")).toBeTruthy());
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-31" } });
+  await waitFor(() => expect(button("Filters (2)")).toBeTruthy());
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "ROW" } });
+  await waitFor(() => expect(button("Filters (3)")).toBeTruthy());
+  await pick("Category", "Uncategorized");
+  await waitFor(() => expect(button("Filters (4)")).toBeTruthy());
+  await pick("Account name", "Bills");
+  await waitFor(() => expect(button("Filters (5)")).toBeTruthy());
+  await pick("Account type", /savings/i);
+  await waitFor(() => expect(button("Filters (6)")).toBeTruthy());
+  await pick("Owner", "Zed");
+  await waitFor(() => expect(button("Filters (7)")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(button("Filters")).toBeTruthy());
 });
 
 test("no_owner_is_offered_only_while_an_account_has_no_owner", async () => {

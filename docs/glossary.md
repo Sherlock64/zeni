@@ -69,6 +69,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Received**: the money in income categories on an owner's accounts in a month.
 - **Planned split**: planned needs, wants and savings as percentages of planned income, beside 50/30/20 (`PlannedSplit`).
 - **Unplanned**: planned income minus planned bills and planned savings.
+- **Needs budget**: the spending in a month that no bill covers, per category, with uncategorized money out last (`NeedsBudget`).
 - **Card payment category**: a transfer category that counts as spending on the Budget page (`categories.card_payment`).
 
 ## Security

@@ -7,6 +7,7 @@ import { BillDialog } from "@/components/bill-dialog";
 import { BudgetSummary } from "@/components/budget-summary";
 import { BudgetTable } from "@/components/budget-table";
 import { CommandErrorAlert } from "@/components/command-error-alert";
+import { NeedsBudgetDialog } from "@/components/needs-budget-dialog";
 import { Page } from "@/components/page";
 import { PlanCard } from "@/components/plan-card";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,9 @@ export function BudgetPage() {
   const savingRow = useIsMutating({ mutationKey: BILL_CHANGE_KEY }) > 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const listTitle = useRef<HTMLHeadingElement>(null);
+  const listOpener = useRef<HTMLElement | null>(null);
   const [retriedError, setRetriedError] = useState<CommandError | null>(null);
   const error = query.error ?? retriedError;
 
@@ -43,19 +47,26 @@ export function BudgetPage() {
     if (bill && !error) openForm(bill);
   }
 
-  function openForm(bill: Bill | null) {
-    if (budget) setDialog({ open: true, target: { month: budget.month, owners: budget.owners, bill } });
+  if (listOpen && error) setListOpen(false);
+
+  function openForm(bill: Bill | null, categoryId?: number) {
+    if (budget) setDialog({ open: true, target: { month: budget.month, owners: budget.owners, bill, categoryId } });
   }
 
-  function openDialog(bill: Bill | null, from: HTMLElement) {
+  function openDialog(bill: Bill | null, from: HTMLElement, categoryId?: number) {
     opener.current = from;
     setEditing(bill?.id ?? null);
-    if (!bill) openForm(null);
+    if (!bill) openForm(null, categoryId);
   }
 
-  function returnFocus(event: Event) {
+  function openList(from: HTMLElement) {
+    listOpener.current = from;
+    setListOpen(true);
+  }
+
+  function focusAfterClose(event: Event, from: HTMLElement | null, fallback: HTMLElement | null) {
     event.preventDefault();
-    (opener.current?.isConnected ? opener.current : heading.current)?.focus();
+    (from?.isConnected ? from : fallback)?.focus();
   }
 
   async function retry() {
@@ -78,6 +89,15 @@ export function BudgetPage() {
       Add bill
     </Button>
   );
+
+  const needsBudget = budget?.needsBudget;
+  const listButton = (label: string) =>
+    needsBudget &&
+    (needsBudget.categories.length > 0 || needsBudget.uncategorized) && (
+      <Button variant="outline" onClick={(event) => openList(event.currentTarget)}>
+        {label}
+      </Button>
+    );
 
   function content() {
     if (error) {
@@ -111,7 +131,10 @@ export function BudgetPage() {
               </EmptyTitle>
               <EmptyDescription>Add what you expect to pay in {formatMonth(budget.month)}. The next month starts as a copy.</EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>{addBill}</EmptyContent>
+            <EmptyContent className="flex-row flex-wrap justify-center">
+              {addBill}
+              {listButton("See what you spent")}
+            </EmptyContent>
           </Empty>
         ) : (
           <BudgetTable key={budget.month} budget={budget} onEdit={openDialog} />
@@ -168,18 +191,34 @@ export function BudgetPage() {
               >
                 <ChevronRightIcon aria-hidden="true" />
               </Button>
-              {!error && budget && budget.categories.length > 0 && <div className="ml-auto">{addBill}</div>}
+              {!error && budget && budget.categories.length > 0 && (
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {listButton("Needs budget")}
+                  {addBill}
+                </div>
+              )}
             </div>
           )}
           {content()}
         </>
+      )}
+      {budget && (
+        <NeedsBudgetDialog
+          month={budget.month}
+          needsBudget={budget.needsBudget}
+          titleRef={listTitle}
+          open={listOpen}
+          onOpenChange={setListOpen}
+          onAddBill={(categoryId, from) => openDialog(null, from, categoryId)}
+          onCloseAutoFocus={(event) => focusAfterClose(event, listOpener.current, heading.current)}
+        />
       )}
       {dialog.target && (
         <BillDialog
           target={dialog.target}
           open={dialog.open}
           onOpenChange={(open) => setDialog({ ...dialog, open })}
-          onCloseAutoFocus={returnFocus}
+          onCloseAutoFocus={(event) => focusAfterClose(event, opener.current, listTitle.current ?? heading.current)}
         />
       )}
     </Page>

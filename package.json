@@ -21,7 +21,7 @@
     "@tauri-apps/plugin-opener": "^2.7.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.97.0",
     "pdfjs-dist": "^6.5.438",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
@@ -41,6 +41,6 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "webdriverio": "^10.2.0"
+    "webdriverio": "^10.3.0"
   }
 }

@@ -221,6 +221,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       income: { plannedCents: 0, realCents: 0, owners: [] },
       split: { needsPercent: 0, wantsPercent: 0, savingsPercent: 0 },
       unplannedCents: 0,
+      needsBudget: { totalCents: 0, categories: [], uncategorized: null },
     };
     if (budget.accountsWithoutOwner.length > 0) return budget;
     openMonth(month);
@@ -235,6 +236,15 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     const savings = planOf(month, "savings", budget.owners);
     const income = planOf(month, "income", budget.owners);
     const share = (cents: number) => (income.plannedCents ? Math.floor((cents * 200 + income.plannedCents) / (income.plannedCents * 2)) : 0);
+    const unbilled = categories()
+      .filter((category) => countsInBudget(category) && !bills.some((bill) => bill.categoryId === category.id))
+      .map((category) => ({ categoryId: category.id, name: category.name, spentCents: spending.find((s) => s.categoryId === category.id)?.cents ?? 0, sortOrder: category.sortOrder }))
+      .filter((row) => row.spentCents > 0)
+      .sort((a, b) => b.spentCents - a.spentCents || a.sortOrder - b.sortOrder)
+      .map(({ sortOrder, ...row }) => row);
+    const loose = spending.find((s) => s.categoryId === null);
+    const uncategorized = loose ? { count: loose.count ?? 1, spentCents: loose.cents } : null;
+    const totalCents = unbilled.reduce((total, row) => total + row.spentCents, uncategorized?.spentCents ?? 0);
     return {
       ...budget,
       savings,
@@ -245,6 +255,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
         savingsPercent: share(savings.plannedCents),
       },
       unplannedCents: income.plannedCents - sum(bills) - savings.plannedCents,
+      needsBudget: { totalCents, categories: unbilled, uncategorized },
       categories: [...categories(), null].map(group).filter((g) => g.bills.length > 0),
       plannedCents: sum(bills),
       spentCents: spending.reduce((total, s) => total + s.cents, 0),

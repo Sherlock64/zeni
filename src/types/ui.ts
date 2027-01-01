@@ -1,7 +1,7 @@
 import type { TransferLinkRow } from "@/types/bindings/TransferLinkRow";
 import type { TransferSide } from "@/types/bindings/TransferSide";
 import type { AccountNeeded } from "@/types/bindings/AccountNeeded";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
@@ -9,6 +9,7 @@ import type { Account } from "@/types/bindings/Account";
 import type { BackupFile } from "@/types/bindings/BackupFile";
 import type { Bill } from "@/types/bindings/Bill";
 import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
+import type { NeedsBudget } from "@/types/bindings/NeedsBudget";
 import type { BudgetPlan } from "@/types/bindings/BudgetPlan";
 import type { PlanKind } from "@/types/bindings/PlanKind";
 import type { UpdateBillRequest } from "@/types/bindings/UpdateBillRequest";
@@ -336,6 +337,10 @@ export type SettingId =
   | "security"
   | "system";
 
+export type TransactionsSearch = { from?: string; to?: string; uncategorized?: boolean };
+
+export type TransactionsPageProps = { search?: TransactionsSearch };
+
 export type SettingsSearch = { tab?: SettingsTab; setting?: SettingId };
 
 export type TransferVerb = "Link" | "Unlink";
@@ -455,7 +460,7 @@ export type CustomColorDialogProps = {
   onCloseAutoFocus: (event: Event) => void;
 };
 
-export type BillDialogTarget = { month: string; owners: string[]; bill: Bill | null };
+export type BillDialogTarget = { month: string; owners: string[]; bill: Bill | null; categoryId?: number };
 
 export type BillDialogProps = {
   target: BillDialogTarget;
@@ -463,6 +468,18 @@ export type BillDialogProps = {
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
 };
+
+export type NeedsBudgetDialogProps = {
+  month: string;
+  needsBudget: NeedsBudget;
+  titleRef: Ref<HTMLHeadingElement>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAddBill: (categoryId: number, opener: HTMLElement) => void;
+  onCloseAutoFocus: (event: Event) => void;
+};
+
+export type NeedsBudgetRowProps = { label: ReactNode; cents: number; children: ReactNode };
 
 export type BillFormProps = BillDialogTarget & { onClose: () => void };
 
