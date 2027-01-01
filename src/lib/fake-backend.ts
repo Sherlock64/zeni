@@ -13,6 +13,8 @@ import type { DeleteBillRequest } from "@/types/bindings/DeleteBillRequest";
 import type { BudgetMonthRequest } from "@/types/bindings/BudgetMonthRequest";
 import type { BudgetMonth } from "@/types/bindings/BudgetMonth";
 import type { Bill } from "@/types/bindings/Bill";
+import type { PlanKind } from "@/types/bindings/PlanKind";
+import type { SetPlannedAmountRequest } from "@/types/bindings/SetPlannedAmountRequest";
 import type { Category } from "@/types/bindings/Category";
 import type { ChooseImportAccountRequest } from "@/types/bindings/ChooseImportAccountRequest";
 import type { CsvLayout } from "@/types/bindings/CsvLayout";
@@ -76,7 +78,7 @@ import type { UpdateNicknameRequest } from "@/types/bindings/UpdateNicknameReque
 import type { UpdateNicknameRuleRequest } from "@/types/bindings/UpdateNicknameRuleRequest";
 import type { TransferSettings } from "@/types/bindings/TransferSettings";
 import type { UpdateStatus } from "@/types/bindings/UpdateStatus";
-import type { FakeBackend, FakeHandler, FakeSpending, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferRowsRequest, FakeTransferStatus } from "@/types/command";
+import type { FakeBackend, FakeHandler, FakePlan, FakeReal, FakeSpending, FakeTransfer, FakeTransferIdRequest, FakeTransferListRequest, FakeTransferRowsRequest, FakeTransferStatus } from "@/types/command";
 
 export const FAKE_MASTER_PASSWORD = "correct horse battery";
 
@@ -170,12 +172,15 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   const changeBills = (change: (bill: Bill) => Bill) => {
     state.budget_bills = Object.fromEntries(Object.entries(billStore()).map(([month, bills]) => [month, bills.map(change)]));
   };
+  const planStore = () => get<Record<string, FakePlan[]>>("budget_plans");
   const openMonth = (month: string) => {
     if (month > shiftMonth(get<string>("budget_today"), 1)) throw { kind: "Validation", message: "You can plan up to one month ahead." };
-    const source = Object.keys(billStore()).filter((other) => other < month && billStore()[other].length > 0).sort().at(-1);
-    if (billStore()[month] || !source) return;
+    const budgeted = (other: string) => (billStore()[other]?.length ?? 0) > 0 || (planStore()[other] ?? []).some((plan) => plan.amountCents > 0);
+    const source = [...Object.keys(billStore()), ...Object.keys(planStore())].filter((other) => other < month && budgeted(other)).sort().at(-1);
+    if (billStore()[month] || planStore()[month] || !source) return;
     let id = nextId(Object.values(billStore()).flat());
-    state.budget_bills = { ...billStore(), [month]: billStore()[source].map((bill) => ({ ...bill, id: id++ })) };
+    state.budget_bills = { ...billStore(), [month]: (billStore()[source] ?? []).map((bill) => ({ ...bill, id: id++ })) };
+    state.budget_plans = { ...planStore(), [month]: (planStore()[source] ?? []).filter((plan) => plan.amountCents > 0).map((plan) => ({ ...plan })) };
   };
   const billAmount = (amount: string) => {
     const problem = billAmountError(amount);
@@ -183,6 +188,25 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     return billAmountCents(amount);
   };
   const countsInBudget = (category: Category) => category.kind === "spending" || category.cardPayment;
+  const planOf = (month: string, kind: PlanKind, owners: string[]): BudgetMonth["savings"] => {
+    const plans = (planStore()[month] ?? []).filter((plan) => plan.kind === kind);
+    const real = get<Record<string, FakeReal[]>>("budget_real")[month] ?? [];
+    const gone = (planStore()[month] ?? []).map((plan) => plan.owner).filter((name) => !owners.some((owner) => sameText(owner, name)));
+    const everyone = [...owners, ...gone.filter((name, index) => gone.findIndex((other) => sameText(other, name)) === index)];
+    const rows = everyone.sort((a, b) => a.localeCompare(b)).map((owner) => {
+      const own = owners.includes(owner) ? real.find((row) => sameText(row.owner, owner)) : undefined;
+      return {
+        owner,
+        plannedCents: plans.find((plan) => sameText(plan.owner, owner))?.amountCents ?? 0,
+        realCents: (kind === "savings" ? own?.savedCents : own?.receivedCents) ?? 0,
+      };
+    });
+    return {
+      plannedCents: rows.reduce((total, row) => total + row.plannedCents, 0),
+      realCents: rows.reduce((total, row) => total + row.realCents, 0),
+      owners: rows,
+    };
+  };
   const budgetOf = (month: string): BudgetMonth => {
     const accounts = get<Account[]>("list_accounts");
     const budget: BudgetMonth = {
@@ -193,6 +217,10 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       categories: [],
       plannedCents: 0,
       spentCents: 0,
+      savings: { plannedCents: 0, realCents: 0, owners: [] },
+      income: { plannedCents: 0, realCents: 0, owners: [] },
+      split: { needsPercent: 0, wantsPercent: 0, savingsPercent: 0 },
+      unplannedCents: 0,
     };
     if (budget.accountsWithoutOwner.length > 0) return budget;
     openMonth(month);
@@ -204,8 +232,19 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       const real = spending.find((s) => s.categoryId === category?.id)?.cents ?? 0;
       return { categoryId: category?.id ?? null, name: category?.name ?? null, plannedCents: sum(own), realCents: category && countsInBudget(category) ? real : null, bills: own };
     };
+    const savings = planOf(month, "savings", budget.owners);
+    const income = planOf(month, "income", budget.owners);
+    const share = (cents: number) => (income.plannedCents ? Math.floor((cents * 200 + income.plannedCents) / (income.plannedCents * 2)) : 0);
     return {
       ...budget,
+      savings,
+      income,
+      split: {
+        needsPercent: share(sum(bills.filter((bill) => bill.billType === "need"))),
+        wantsPercent: share(sum(bills.filter((bill) => bill.billType === "want"))),
+        savingsPercent: share(savings.plannedCents),
+      },
+      unplannedCents: income.plannedCents - sum(bills) - savings.plannedCents,
       categories: [...categories(), null].map(group).filter((g) => g.bills.length > 0),
       plannedCents: sum(bills),
       spentCents: spending.reduce((total, s) => total + s.cents, 0),
@@ -230,6 +269,21 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     },
     delete_bill: ({ id }: DeleteBillRequest) => {
       state.budget_bills = Object.fromEntries(Object.entries(billStore()).map(([month, bills]) => [month, bills.filter((b) => b.id !== id)]));
+      return null;
+    },
+    set_planned_amount: ({ month, owner, kind, amount }: SetPlannedAmountRequest) => {
+      const amountCents = billAmount(amount);
+      const before = { budget_bills: billStore(), budget_plans: planStore() };
+      openMonth(month);
+      const plans = planStore()[month] ?? [];
+      const known = get<Account[]>("list_accounts").find((a) => sameText(a.owner, owner))?.owner ?? plans.find((plan) => sameText(plan.owner, owner))?.owner;
+      if (!known) {
+        Object.assign(state, before);
+        throw { kind: "Validation", message: "Pick an owner from your accounts." };
+      }
+      const others = plans.filter((plan) => plan.kind !== kind || !sameText(plan.owner, known));
+      state.budget_plans = { ...planStore(), [month]: [...others, { owner: known, kind, amountCents }] };
+      state.budget_bills = { ...billStore(), [month]: billStore()[month] ?? [] };
       return null;
     },
     complete_setup: (request: SetupRequest) => {

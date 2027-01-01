@@ -141,7 +141,7 @@ test("a month from before the first budget offers a first bill", async () => {
   await month("October 2026");
   press("Previous month");
   expect(await screen.findByText("No bills planned yet")).toBeTruthy();
-  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("table", { name: "Spending" })).toBeNull();
   expect(screen.getAllByRole("button", { name: "Add bill" })).toHaveLength(1);
 });
 

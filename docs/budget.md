@@ -1,6 +1,6 @@
 # Budget
 
-The Budget page shows what you plan to pay each month next to what you really spent. Open **Budget** in the rail, or search for it in the command palette. Your imported data never changes.
+The Budget page shows what you plan to pay, save and earn each month next to what really happened. Open **Budget** in the rail, or search for it in the command palette. Your imported data never changes.
 
 ## Before you start
 
@@ -10,8 +10,8 @@ Every bill has an owner, and the owners come from your accounts. While an accoun
 
 The page opens on the current month. The arrows beside the month's name move one month at a time. You can plan up to one month ahead.
 
-- Each month has its own bills. A change in one month never changes another.
-- The first time you open a month, it starts as a copy of the latest earlier month that has bills.
+- Each month has its own bills and its own planned savings and income. A change in one month never changes another.
+- The first time you open a month, it starts as a copy of the latest earlier month that has bills or a planned amount above zero.
 - You can change past months.
 - A month before your first budget has no bills. The page says "No bills planned yet" and offers **Add bill**.
 
@@ -52,11 +52,34 @@ Payments to a credit card count as spending on this page, and you can plan a bil
 
 Zeni knows a card payment by its category. The starter category **Credit card payment** is already marked. To mark another one, edit it on the **Categories** page, choose the kind **Transfer** and tick **Credit card payments**.
 
+## Savings and income
+
+The **Savings** and **Income** cards have one row per owner. Type what that owner plans to save or earn in the month. A planned amount saves, and is checked, like a bill's amount. To clear one, enter `0`.
+
+| Real amount | What it counts |
+|---|---|
+| **Saved** | Money in minus money out of the owner's savings accounts that month. Every transaction counts, whatever its category, and so do linked transfers. It can be below zero. |
+| **Received** | The money in **Income** categories on all the owner's accounts. It follows the [spending rules](categories.md#spending-rules). |
+
+Interest with an Income category on a savings account counts in both.
+
+The top of the page adds up **Saved** and **Income** for all owners, each next to its planned total.
+
+## The 50/30/20 split
+
+**Planned split** compares your plan with a common rule of thumb: 50% of income for needs, 30% for wants and 20% for savings.
+
+- **Needs** and **Wants** are the month's bills of that type. **Savings** is the planned savings.
+- Each is a percentage of planned income, rounded to a whole percent. They don't have to add up to 100%.
+- Only planned amounts count. With no planned income, all three show 0%.
+
+**Unplanned** is planned income minus planned bills and planned savings. Below zero means that you planned more than you expect to earn.
+
 ## When names change
 
 - **Category renamed**: its bills show the new name.
 - **Category deleted**: its bills in every month move to the category you choose. If you choose none, they stay under **Uncategorized** with the same amounts, and Real shows a dash. Use the pencil to give them a category.
-- **Owner renamed**: when no other account has the old name, bills in every month get the new name. Otherwise they keep the old one.
-- **Account deleted**: its owner's bills stay.
+- **Owner renamed**: when no other account has the old name, bills and planned amounts in every month get the new name. Otherwise they keep the old one. If the new name already has a planned amount in a month, Zeni adds the two together.
+- **Account deleted**: its owner's bills and planned amounts stay. An owner with no account left keeps a row in the months where they have a planned amount. Enter `0` to take it out of the totals.
 
 Backups hold your budgets, and a restore brings them back.

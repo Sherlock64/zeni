@@ -21,12 +21,12 @@ use crate::types::{
     SaveNicknameRuleRequest, SaveTransactionLinesRequest, SecurityStatus,
     SetAllowOverWindowRequest, SetAutoCategorizeRequest, SetBackupRetentionRequest,
     SetBaseModelRequest, SetExamplesPerCategoryRequest, SetOllamaPortRequest,
-    SetReceiptModelRequest, SetTransactionCategoryRequest, SetTransactionsCategoryRequest,
-    SetUpdateChecksRequest, SetupRequest, SetupResponse, SpendingQuery, SpendingSummary,
-    StartCategorizeRequest, StartModelDownloadRequest, Startup, StartupStatus, TransactionLine,
-    TransactionPage, TransactionQuery, TransferLinkList, TransferLinkRequest, TransferScan,
-    TransferSettings, UnlockRequest, UpdateAccountRequest, UpdateBillRequest,
-    UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
+    SetPlannedAmountRequest, SetReceiptModelRequest, SetTransactionCategoryRequest,
+    SetTransactionsCategoryRequest, SetUpdateChecksRequest, SetupRequest, SetupResponse,
+    SpendingQuery, SpendingSummary, StartCategorizeRequest, StartModelDownloadRequest, Startup,
+    StartupStatus, TransactionLine, TransactionPage, TransactionQuery, TransferLinkList,
+    TransferLinkRequest, TransferScan, TransferSettings, UnlockRequest, UpdateAccountRequest,
+    UpdateBillRequest, UpdateCategoryRequest, UpdateCsvLayoutRequest, UpdateNicknameRequest,
     UpdateNicknameRuleRequest, UpdateStatus,
 };
 use crate::{
@@ -463,6 +463,14 @@ pub async fn delete_bill(
     request: DeleteBillRequest,
 ) -> Result<(), AppError> {
     budget::delete(&state, request).await
+}
+
+#[tauri::command]
+pub async fn set_planned_amount(
+    state: State<'_, AppState>,
+    request: SetPlannedAmountRequest,
+) -> Result<(), AppError> {
+    budget::set_planned_amount(&state, request).await
 }
 
 #[tauri::command]

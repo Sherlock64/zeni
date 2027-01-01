@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(month) AS \"month: String\" FROM (\n             SELECT month FROM budget_bills\n             UNION ALL SELECT month FROM budget_plans WHERE amount_cents > 0\n           ) WHERE month < ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "month: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5f6b1ac159dbd9e7daf6be7292b08a5690729a55ce41a095355b2fb8f3f1826c"
+}

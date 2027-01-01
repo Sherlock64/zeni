@@ -4,16 +4,16 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, UserRoundPenIcon, WalletIc
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { BillDialog } from "@/components/bill-dialog";
+import { BudgetSummary } from "@/components/budget-summary";
 import { BudgetTable } from "@/components/budget-table";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { Page } from "@/components/page";
+import { PlanCard } from "@/components/plan-card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { budgetMonth } from "@/lib/commands";
 import { formatMonth, shiftMonth } from "@/lib/dates";
-import { formatCents } from "@/lib/money";
 import { BILL_CHANGE_KEY, BUDGET_KEY } from "@/lib/query-keys";
 import type { Bill } from "@/types/bindings/Bill";
 import type { CommandError } from "@/types/command";
@@ -93,17 +93,13 @@ export function BudgetPage() {
     if (!budget) return <Skeleton aria-hidden="true" className="h-80 w-full rounded-xl" />;
     return (
       <>
-        <Card>
-          <CardContent>
-            <div role="group" aria-label="Spent" className="flex flex-col gap-1">
-              <span className="text-sm text-muted-foreground">Spent</span>
-              <span className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
-                <span className="text-2xl font-semibold">{formatCents(budget.spentCents)}</span>
-                <span className="text-sm text-muted-foreground">of {formatCents(budget.plannedCents)} planned</span>
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+        <BudgetSummary budget={budget} />
+        <div className="@container">
+          <div className="grid gap-4 @min-[60rem]:grid-cols-2">
+            <PlanCard key={`savings ${budget.month}`} month={budget.month} kind="savings" plan={budget.savings} />
+            <PlanCard key={`income ${budget.month}`} month={budget.month} kind="income" plan={budget.income} />
+          </div>
+        </div>
         {budget.categories.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
@@ -126,7 +122,7 @@ export function BudgetPage() {
 
   const closed = !error && budget && budget.accountsWithoutOwner.length > 0;
   return (
-    <Page title="Budget" description="What you plan to pay each month, next to what you really spent.">
+    <Page title="Budget" description="What you plan to pay, save and earn each month, next to what really happened.">
       <p role="status" className="sr-only">
         {closed ? "" : status()}
       </p>

@@ -75,6 +75,82 @@ pub struct BudgetMonth {
     /// All spending in the month, with or without a bill, uncategorized included.
     #[ts(type = "number")]
     pub spent_cents: Cents,
+    /// Real is money in minus money out of savings accounts.
+    pub savings: BudgetPlan,
+    /// Real is the money in income categories.
+    pub income: BudgetPlan,
+    pub split: PlannedSplit,
+    /// Planned income minus planned bills and planned savings.
+    #[ts(type = "number")]
+    pub unplanned_cents: Cents,
+}
+
+/// What an amount planned per owner is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "lowercase")]
+#[ts(export)]
+pub enum PlanKind {
+    Savings,
+    Income,
+}
+
+#[derive(Debug)]
+pub struct StoredPlan {
+    pub month: String,
+    pub owner: String,
+    pub kind: PlanKind,
+    pub amount_cents: Cents,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OwnerPlan {
+    pub owner: String,
+    #[ts(type = "number")]
+    pub planned_cents: Cents,
+    #[ts(type = "number")]
+    pub real_cents: Cents,
+}
+
+/// Savings or income in one month.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BudgetPlan {
+    #[ts(type = "number")]
+    pub planned_cents: Cents,
+    #[ts(type = "number")]
+    pub real_cents: Cents,
+    /// By name: the owners on the accounts, and others with an amount planned in the month.
+    pub owners: Vec<OwnerPlan>,
+}
+
+/// Planned amounts as whole percentages of planned income; all 0 without planned income.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlannedSplit {
+    #[ts(type = "number")]
+    pub needs_percent: i64,
+    #[ts(type = "number")]
+    pub wants_percent: i64,
+    #[ts(type = "number")]
+    pub savings_percent: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetPlannedAmountRequest {
+    /// "YYYY-MM".
+    pub month: String,
+    /// An owner on an account, or one with an amount planned in the month.
+    pub owner: String,
+    pub kind: PlanKind,
+    /// Dollars as typed, such as "49.99" or "$1,200".
+    pub amount: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

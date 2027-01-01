@@ -6,10 +6,14 @@ use sqlx::SqliteConnection;
 use crate::money::parse_typed;
 use crate::types::{
     AmountError, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
-    BudgetMonthRequest, CategoryKind, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup, NewBill,
-    TransactionFlow, UpdateBillRequest,
+    BudgetMonthRequest, BudgetPlan, CategoryKind, Cents, DeleteBillRequest, LedgerFilter,
+    LedgerGroup, NewBill, PlannedSplit, TransactionFlow, UpdateBillRequest,
 };
 use crate::{accounts, ledger, security};
+
+mod plans;
+
+pub use plans::set_planned_amount;
 
 const MAX_NAME_CHARS: usize = 100;
 const MAX_BILL_CENTS: i64 = 100_000_000_000;
@@ -124,7 +128,10 @@ async fn latest_before(
     month: &str,
 ) -> Result<Option<String>, AppError> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT MAX(month) AS "month: String" FROM budget_bills WHERE month < ?"#,
+        r#"SELECT MAX(month) AS "month: String" FROM (
+             SELECT month FROM budget_bills
+             UNION ALL SELECT month FROM budget_plans WHERE amount_cents > 0
+           ) WHERE month < ?"#,
         month,
     )
     .fetch_one(conn)
@@ -146,9 +153,9 @@ async fn create_month(conn: &mut SqliteConnection, month: &str) -> Result<(), Ap
         month,
         source,
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(())
+    plans::copy(conn, source.as_deref(), month).await
 }
 
 async fn bills(conn: &mut SqliteConnection, month: &str) -> Result<Vec<Bill>, AppError> {
@@ -177,15 +184,19 @@ async fn bill(conn: &mut SqliteConnection, id: i64) -> Result<Bill, AppError> {
     .ok_or_else(no_bill)
 }
 
+fn month_filter(month: &str) -> LedgerFilter {
+    LedgerFilter {
+        from: Some(format!("{month}-01")),
+        to: Some(format!("{month}-31")),
+        ..LedgerFilter::default()
+    }
+}
+
 async fn spending(
     conn: &mut SqliteConnection,
     month: &str,
 ) -> Result<(HashMap<i64, Cents>, Cents), AppError> {
-    let filter = LedgerFilter {
-        from: Some(format!("{month}-01")),
-        to: Some(format!("{month}-31")),
-        ..LedgerFilter::default()
-    };
+    let filter = month_filter(month);
     let card_payments = sqlx::query_scalar!("SELECT id FROM categories WHERE card_payment = 1")
         .fetch_all(&mut *conn)
         .await?;
@@ -232,6 +243,10 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         categories: Vec::new(),
         planned_cents: Cents::default(),
         spent_cents: Cents::default(),
+        savings: BudgetPlan::default(),
+        income: BudgetPlan::default(),
+        split: PlannedSplit::default(),
+        unplanned_cents: Cents::default(),
     };
     if !budget.accounts_without_owner.is_empty() {
         return Ok(budget);
@@ -285,6 +300,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         }
     }
     budget.spent_cents = spent;
+    plans::fill(&mut conn, &mut budget).await?;
     Ok(budget)
 }
 
@@ -379,8 +395,12 @@ pub async fn rename_owner(
         .execute(&mut *conn)
         .await?;
     }
-    Ok(())
+    plans::rename_owner(conn, from, to).await
 }
+
+#[cfg(test)]
+#[path = "budget_plan_tests.rs"]
+mod plan_tests;
 
 #[cfg(test)]
 mod tests {

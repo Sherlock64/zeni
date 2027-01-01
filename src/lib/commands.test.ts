@@ -1,4 +1,4 @@
-import { accountDeleteCounts, appInfo, attachFiles, deleteAccount, linkTransferRows, listAttachments, listTransactionLines, openAttachment, readAttachment, removeAttachment, saveTransactionLines } from "@/lib/commands";
+import { accountDeleteCounts, appInfo, attachFiles, deleteAccount, linkTransferRows, listAttachments, listTransactionLines, openAttachment, readAttachment, removeAttachment, saveTransactionLines, setPlannedAmount } from "@/lib/commands";
 import { backend } from "@/test-setup";
 
 test("resolves with the command's response", async () => {
@@ -87,4 +87,12 @@ test("the transaction line commands send their request", async () => {
     ["list", { transactionId: 4 }],
     ["save", { transactionId: 4, lines: [{ name: "Milk", amount: "4.99", categoryId: null }] }],
   ]);
+});
+
+test("setting a planned amount sends the request and returns nothing", async () => {
+  const seen: unknown[] = [];
+  backend.on("set_planned_amount", (request: unknown) => (seen.push(request), null));
+  const request = { month: "2026-10", owner: "Sam", kind: "savings" as const, amount: "$1,200" };
+  await expect(setPlannedAmount(request)).resolves.toBeNull();
+  expect(seen).toEqual([request]);
 });
