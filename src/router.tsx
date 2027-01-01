@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { settingsSearch } from "@/lib/settings-tabs";
+import { transactionsSearch } from "@/lib/transactions-search";
 import { AccountsPage } from "@/pages/accounts";
 import { BudgetPage } from "@/pages/budget";
 import { CategoriesPage } from "@/pages/categories";
@@ -23,7 +24,8 @@ const indexRoute = createRoute({
 const transactionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/transactions",
-  component: TransactionsPage,
+  component: () => <TransactionsPage search={transactionsRoute.useSearch()} />,
+  validateSearch: transactionsSearch,
 });
 
 const budgetRoute = createRoute({

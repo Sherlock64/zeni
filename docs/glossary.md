@@ -64,6 +64,7 @@ Zeni's domain terms as the code uses them. One line each. The linked docs have t
 - **Bill type**: `need` or `want` (`BillType`).
 - **Planned**: the sum of the bills in a category or a month.
 - **Real**: what was spent in a category in a month, by the [spending rules](categories.md#spending-rules).
+- **Needs budget**: the spending in a month that no bill covers, per category, with uncategorized money out last (`NeedsBudget`).
 - **Card payment category**: a transfer category that counts as spending on the Budget page (`categories.card_payment`).
 
 ## Security

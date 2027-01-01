@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use chrono::{Datelike, Months, NaiveDate};
@@ -6,8 +7,9 @@ use sqlx::SqliteConnection;
 use crate::money::parse_typed;
 use crate::types::{
     AmountError, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
-    BudgetMonthRequest, CategoryKind, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup, NewBill,
-    TransactionFlow, UpdateBillRequest,
+    BudgetMonthRequest, CategoryKind, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup,
+    NeedsBudget, NewBill, TransactionFlow, UnbilledCategory, UncategorizedSpending,
+    UpdateBillRequest,
 };
 use crate::{accounts, ledger, security};
 
@@ -180,7 +182,7 @@ async fn bill(conn: &mut SqliteConnection, id: i64) -> Result<Bill, AppError> {
 async fn spending(
     conn: &mut SqliteConnection,
     month: &str,
-) -> Result<(HashMap<i64, Cents>, Cents), AppError> {
+) -> Result<(Vec<UnbilledCategory>, Option<UncategorizedSpending>), AppError> {
     let filter = LedgerFilter {
         from: Some(format!("{month}-01")),
         to: Some(format!("{month}-31")),
@@ -189,12 +191,16 @@ async fn spending(
     let card_payments = sqlx::query_scalar!("SELECT id FROM categories WHERE card_payment = 1")
         .fetch_all(&mut *conn)
         .await?;
-    let mut by_category = HashMap::new();
+    let mut categories = Vec::new();
     for row in ledger::totals(conn, &filter, LedgerGroup::Category).await? {
-        if let (Some(id), Some(kind)) = (row.category_id, row.kind)
-            && (kind == CategoryKind::Spending || card_payments.contains(&id))
+        if let (Some(category_id), Some(name), Some(kind)) = (row.category_id, row.name, row.kind)
+            && (kind == CategoryKind::Spending || card_payments.contains(&category_id))
         {
-            by_category.insert(id, row.total.checked_neg().ok_or_else(too_large)?);
+            categories.push(UnbilledCategory {
+                category_id,
+                name,
+                spent_cents: row.total.checked_neg().ok_or_else(too_large)?,
+            });
         }
     }
     let money_out = LedgerFilter {
@@ -205,11 +211,41 @@ async fn spending(
         .await?
         .into_iter()
         .find(|row| row.category_id.is_none())
-        .map_or(Some(Cents::default()), |row| row.total.checked_neg());
-    let spent = Cents::checked_sum(by_category.values().copied().chain(uncategorized))
-        .filter(|_| uncategorized.is_some())
-        .ok_or_else(too_large)?;
-    Ok((by_category, spent))
+        .map(|row| {
+            Ok::<_, AppError>(UncategorizedSpending {
+                count: row.count,
+                spent_cents: row.total.checked_neg().ok_or_else(too_large)?,
+            })
+        })
+        .transpose()?;
+    Ok((categories, uncategorized))
+}
+
+fn total(
+    categories: &[UnbilledCategory],
+    uncategorized: Option<&UncategorizedSpending>,
+) -> Result<Cents, AppError> {
+    let parts = categories.iter().map(|row| row.spent_cents);
+    Cents::checked_sum(parts.chain(uncategorized.map(|row| row.spent_cents))).ok_or_else(too_large)
+}
+
+fn needs_budget(
+    mut spent: Vec<UnbilledCategory>,
+    uncategorized: Option<UncategorizedSpending>,
+    billed: &[BudgetCategory],
+) -> Result<NeedsBudget, AppError> {
+    spent.retain(|row| {
+        row.spent_cents > Cents::default()
+            && !billed
+                .iter()
+                .any(|category| category.category_id == Some(row.category_id))
+    });
+    spent.sort_by_key(|row| Reverse(row.spent_cents));
+    Ok(NeedsBudget {
+        total_cents: total(&spent, uncategorized.as_ref())?,
+        categories: spent,
+        uncategorized,
+    })
 }
 
 pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<BudgetMonth, AppError> {
@@ -232,6 +268,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         categories: Vec::new(),
         planned_cents: Cents::default(),
         spent_cents: Cents::default(),
+        needs_budget: NeedsBudget::default(),
     };
     if !budget.accounts_without_owner.is_empty() {
         return Ok(budget);
@@ -245,7 +282,12 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         tx.commit().await?;
         conn = pool.acquire().await?;
     }
-    let (real, spent) = spending(&mut conn, &budget.month).await?;
+    let (spent, uncategorized) = spending(&mut conn, &budget.month).await?;
+    budget.spent_cents = total(&spent, uncategorized.as_ref())?;
+    let real: HashMap<i64, Cents> = spent
+        .iter()
+        .map(|row| (row.category_id, row.spent_cents))
+        .collect();
     let categories: HashMap<i64, (String, bool)> = sqlx::query!(
         r#"SELECT id, name, kind = 'spending' OR card_payment = 1 AS "counts!: bool" FROM categories"#
     )
@@ -284,7 +326,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
             }
         }
     }
-    budget.spent_cents = spent;
+    budget.needs_budget = needs_budget(spent, uncategorized, &budget.categories)?;
     Ok(budget)
 }
 
@@ -388,8 +430,8 @@ mod tests {
     use crate::testkit::{FixedClock, TestDb, missing_db, proptest_config, run};
     use crate::types::{
         AccountKind, BillType, BudgetCategory, CategoryKind, Cents, DeleteAccountRequest,
-        DeleteCategoryRequest, LineInput, NewCategory, SaveTransactionLinesRequest,
-        UpdateAccountRequest, UpdateCategoryRequest,
+        DeleteCategoryRequest, LineInput, NewCategory, SaveTransactionLinesRequest, SortDirection,
+        TransactionQuery, TransactionSort, UpdateAccountRequest, UpdateCategoryRequest,
     };
     use crate::{accounts, categories, lines, security};
     use proptest::prelude::*;
@@ -1173,6 +1215,320 @@ mod tests {
             Err(AppError::Database(_))
         ));
         assert!(security::pool(&state).is_err());
+    }
+
+    impl Fixture {
+        fn unbilled(&self, month: &str) -> Vec<(String, i64)> {
+            self.open(month)
+                .needs_budget
+                .categories
+                .into_iter()
+                .map(|row| (row.name, row.spent_cents.get()))
+                .collect()
+        }
+
+        fn loose(&self, month: &str) -> Option<(u32, i64)> {
+            self.open(month)
+                .needs_budget
+                .uncategorized
+                .map(|row| (row.count, row.spent_cents.get()))
+        }
+
+        fn needs_total(&self, month: &str) -> i64 {
+            self.open(month).needs_budget.total_cents.get()
+        }
+    }
+
+    fn rows(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
+        expected
+            .iter()
+            .map(|(name, cents)| ((*name).to_owned(), *cents))
+            .collect()
+    }
+
+    #[test]
+    fn categories_spent_in_without_a_bill_are_listed_largest_first() {
+        let f = fixture("needs-order");
+        f.bill("2026-10", "Rent", "1000", "Housing");
+        f.spend("2026-10-01", -100_000, Some("Housing"));
+        f.spend("2026-10-02", -2000, Some("Groceries"));
+        f.spend("2026-10-03", -9000, Some("Travel"));
+        f.spend("2026-10-04", -5000, Some("Credit card payment"));
+        assert_eq!(
+            f.unbilled("2026-10"),
+            rows(&[
+                ("Travel", 9000),
+                ("Credit card payment", 5000),
+                ("Groceries", 2000)
+            ])
+        );
+        assert_eq!(f.needs_total("2026-10"), 16_000);
+    }
+
+    #[test]
+    fn equal_amounts_are_listed_in_category_order() {
+        let f = fixture("needs-ties");
+        f.exec("UPDATE categories SET sort_order = 0 WHERE name = 'Travel'");
+        f.spend("2026-10-01", -500, Some("Groceries"));
+        f.spend("2026-10-02", -500, Some("Travel"));
+        assert_eq!(
+            f.unbilled("2026-10"),
+            rows(&[("Travel", 500), ("Groceries", 500)])
+        );
+    }
+
+    #[test]
+    fn income_and_ordinary_transfers_are_never_listed() {
+        let f = fixture("needs-kinds");
+        f.spend("2026-10-01", -700, Some("Paycheck"));
+        f.spend("2026-10-02", -900, Some("Savings transfer"));
+        assert_eq!(f.unbilled("2026-10"), rows(&[]));
+        assert_eq!(f.loose("2026-10"), None);
+        assert_eq!(f.needs_total("2026-10"), 0);
+    }
+
+    #[test]
+    fn a_category_is_listed_only_while_its_net_of_refunds_is_above_zero() {
+        let f = fixture("needs-refunds");
+        f.spend("2026-10-01", -5000, Some("Groceries"));
+        f.spend("2026-10-02", 1000, Some("Groceries"));
+        f.spend("2026-10-03", -3000, Some("Travel"));
+        f.spend("2026-10-04", 3000, Some("Travel"));
+        f.spend("2026-10-05", 800, Some("Shopping"));
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 4000)]));
+        assert_eq!(f.needs_total("2026-10"), 4000);
+    }
+
+    #[test]
+    fn only_the_shown_months_spending_is_listed() {
+        let f = fixture("needs-month");
+        f.spend("2026-09-30", -1, Some("Groceries"));
+        f.spend("2026-10-01", -20, Some("Groceries"));
+        f.spend("2026-10-31", -300, Some("Groceries"));
+        f.spend("2026-11-01", -4000, Some("Groceries"));
+        f.spend("2026-09-30", -50_000, None);
+        f.spend("2026-11-01", -600_000, None);
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 320)]));
+        assert_eq!(f.loose("2026-10"), None);
+    }
+
+    #[test]
+    fn a_split_row_lists_each_part_under_its_own_category() {
+        let f = fixture("needs-split");
+        let id = f.spend("2026-10-10", -3000, Some("Shopping"));
+        f.split(id, &[("10", Some("Groceries")), ("15", Some("Shopping"))]);
+        assert_eq!(
+            f.unbilled("2026-10"),
+            rows(&[("Shopping", 2000), ("Groceries", 1000)])
+        );
+    }
+
+    #[test]
+    fn a_linked_transfer_is_not_listed() {
+        let f = fixture("needs-linked");
+        f.account("Card");
+        let out = f.spend("2026-10-05", -9000, Some("Credit card payment"));
+        let inflow = f
+            .row()
+            .account(2)
+            .date("2026-10-05")
+            .amount(Cents::new(9000))
+            .insert();
+        f.link(out, inflow);
+        assert_eq!(f.unbilled("2026-10"), rows(&[]));
+        assert_eq!(f.loose("2026-10"), None);
+    }
+
+    #[test]
+    fn a_category_leaves_the_list_with_a_bill_and_returns_without_it() {
+        let f = fixture("needs-bill");
+        f.spend("2026-10-01", -5000, Some("Groceries"));
+        f.spend("2026-10-02", -700, Some("Travel"));
+        let id = f.bill("2026-10", "Food", "0", "Groceries");
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Travel", 700)]));
+        assert_eq!(f.needs_total("2026-10"), 700);
+        run(delete(&f.state, DeleteBillRequest { id })).unwrap();
+        assert_eq!(
+            f.unbilled("2026-10"),
+            rows(&[("Groceries", 5000), ("Travel", 700)])
+        );
+    }
+
+    #[test]
+    fn only_the_shown_months_bills_take_a_category_off_the_list() {
+        let f = fixture("needs-other-month");
+        f.spend("2026-10-01", -5000, Some("Groceries"));
+        f.bill("2026-11", "Food", "100", "Groceries");
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 5000)]));
+    }
+
+    #[test]
+    fn bills_copied_when_a_month_opens_count_at_once() {
+        let f = fixture("needs-copy");
+        f.bill("2026-09", "Food", "100", "Groceries");
+        f.spend("2026-10-01", -5000, Some("Groceries"));
+        assert_eq!(f.unbilled("2026-10"), rows(&[]));
+    }
+
+    #[test]
+    fn uncategorized_money_out_is_counted_and_money_in_is_not() {
+        let f = fixture("needs-loose");
+        f.spend("2026-10-01", -300, None);
+        f.spend("2026-10-02", -400, None);
+        f.spend("2026-10-03", 250_000, None);
+        f.spend("2026-10-04", -1000, Some("Groceries"));
+        assert_eq!(f.loose("2026-10"), Some((2, 700)));
+        assert_eq!(f.needs_total("2026-10"), 1700);
+    }
+
+    #[test]
+    fn a_row_with_several_uncategorized_lines_counts_once() {
+        let f = fixture("needs-loose-lines");
+        let id = f.spend("2026-10-01", -3000, Some("Groceries"));
+        f.split(id, &[("5", None), ("7", None), ("18", Some("Groceries"))]);
+        assert_eq!(f.loose("2026-10"), Some((1, 1200)));
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 1800)]));
+    }
+
+    #[test]
+    fn an_uncategorized_discrepancy_counts_as_uncategorized() {
+        let f = fixture("needs-discrepancy");
+        let id = f.spend("2026-10-01", -3000, None);
+        f.split(id, &[("10", Some("Groceries"))]);
+        assert_eq!(f.loose("2026-10"), Some((1, 2000)));
+        assert_eq!(f.unbilled("2026-10"), rows(&[("Groceries", 1000)]));
+    }
+
+    #[test]
+    fn an_uncategorized_discount_line_leaves_a_row_below_zero() {
+        let f = fixture("needs-loose-discount");
+        f.bill("2026-10", "Food", "100", "Groceries");
+        let id = f.spend("2026-10-01", -2000, None);
+        f.split(id, &[("25", Some("Groceries")), ("-5", None)]);
+        assert_eq!(f.loose("2026-10"), Some((1, -500)));
+        assert_eq!(f.needs_total("2026-10"), -500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 2000);
+    }
+
+    #[test]
+    fn lines_over_the_bank_amount_leave_a_row_below_zero() {
+        let f = fixture("needs-loose-over");
+        f.bill("2026-10", "Food", "100", "Groceries");
+        let id = f.spend("2026-10-01", -20_000, None);
+        f.split(id, &[("215", Some("Groceries"))]);
+        assert_eq!(f.loose("2026-10"), Some((1, -1500)));
+        assert_eq!(f.needs_total("2026-10"), -1500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 20_000);
+    }
+
+    #[test]
+    fn uncategorized_rows_that_cancel_out_are_still_listed() {
+        let f = fixture("needs-loose-zero");
+        let id = f.spend("2026-10-01", -20_000, None);
+        f.split(id, &[("215", Some("Groceries"))]);
+        f.spend("2026-10-02", -1500, None);
+        assert_eq!(f.loose("2026-10"), Some((2, 0)));
+        assert_eq!(f.needs_total("2026-10"), 21_500);
+        assert_eq!(f.open("2026-10").spent_cents.get(), 21_500);
+    }
+
+    #[test]
+    fn a_covered_row_with_no_category_of_its_own_is_filtered_but_not_counted() {
+        let f = fixture("needs-covered-filter");
+        let id = f.spend("2026-10-01", -3000, None);
+        f.split(id, &[("30", Some("Groceries"))]);
+        let plain = f.spend("2026-10-02", -100, None);
+        assert_eq!(f.loose("2026-10"), Some((1, 100)));
+        let page = run(crate::transactions::list(
+            &f.state,
+            TransactionQuery {
+                from: Some("2026-10-01".into()),
+                to: Some("2026-10-31".into()),
+                search: None,
+                category_id: None,
+                uncategorized: Some(true),
+                account_id: None,
+                account_kind: None,
+                owner: None,
+                flow: None,
+                amount: None,
+                description: None,
+                sort: TransactionSort::Date,
+                direction: SortDirection::Asc,
+                page: 0,
+                page_size: 50,
+            },
+        ))
+        .unwrap();
+        let listed: Vec<i64> = page.rows.iter().map(|row| row.id).collect();
+        assert_eq!(listed, [id, plain]);
+    }
+
+    #[test]
+    fn a_fully_split_row_is_not_uncategorized() {
+        let f = fixture("needs-split-whole");
+        let id = f.spend("2026-10-01", -3000, None);
+        f.split(id, &[("10", Some("Groceries")), ("20", Some("Shopping"))]);
+        assert_eq!(f.loose("2026-10"), None);
+        assert_eq!(f.needs_total("2026-10"), 3000);
+    }
+
+    #[test]
+    fn a_bill_under_uncategorized_leaves_the_uncategorized_row() {
+        let f = fixture("needs-loose-bill");
+        f.bill("2026-10", "Music", "12", "Subscriptions");
+        f.delete_category("Subscriptions", None);
+        f.spend("2026-10-01", -700, None);
+        assert_eq!(f.open("2026-10").category(None).planned_cents.get(), 1200);
+        assert_eq!(f.loose("2026-10"), Some((1, 700)));
+    }
+
+    #[test]
+    fn nothing_needs_a_budget_while_an_account_has_no_owner() {
+        let f = fixture("needs-ownerless");
+        f.spend("2026-10-01", -500, Some("Groceries"));
+        f.spend("2026-10-02", -600, None);
+        f.owned("Spare", "");
+        assert_eq!(f.open("2026-10").needs_budget, Default::default());
+    }
+
+    #[test]
+    fn the_unbilled_spending_reaches_the_ui_in_camel_case() {
+        let f = fixture("needs-json");
+        f.spend("2026-10-01", -500, Some("Groceries"));
+        f.spend("2026-10-02", -60, None);
+        assert_eq!(
+            serde_json::to_value(f.open("2026-10")).unwrap()["needsBudget"],
+            serde_json::json!({
+                "totalCents": 560,
+                "categories": [{ "categoryId": f.category_id("Groceries"), "name": "Groceries", "spentCents": 500 }],
+                "uncategorized": { "count": 1, "spentCents": 60 },
+            })
+        );
+    }
+
+    proptest! {
+        #![proptest_config(proptest_config(24))]
+
+        #[test]
+        fn the_unbilled_total_is_the_sum_of_the_unbilled_spending(
+            rows in prop::collection::vec((-1_000_000i64..=1_000_000, 0usize..4), 0..8),
+        ) {
+            let f = fixture("needs-property");
+            let names = ["Housing", "Groceries", "Travel"];
+            f.bill("2026-10", "Rent", "1", "Housing");
+            for (cents, category) in &rows {
+                f.spend("2026-10-10", *cents, names.get(*category).copied());
+            }
+            let net = |category: usize| -rows.iter().filter(|(_, c)| *c == category).map(|(cents, _)| cents).sum::<i64>();
+            let mut unbilled: Vec<(String, i64)> = [1, 2].into_iter().map(|c| (names[c].to_owned(), net(c))).filter(|(_, cents)| *cents > 0).collect();
+            unbilled.sort_by_key(|(_, cents)| -cents);
+            let loose: Vec<i64> = rows.iter().filter(|(cents, c)| *c == 3 && *cents < 0).map(|(cents, _)| -cents).collect();
+            let total = unbilled.iter().map(|(_, cents)| cents).sum::<i64>() + loose.iter().sum::<i64>();
+            prop_assert_eq!(f.needs_total("2026-10"), total);
+            prop_assert_eq!(f.unbilled("2026-10"), unbilled);
+            prop_assert_eq!(f.loose("2026-10"), (!loose.is_empty()).then(|| (loose.len() as u32, loose.iter().sum())));
+        }
     }
 
     proptest! {
