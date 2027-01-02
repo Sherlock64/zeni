@@ -58,7 +58,7 @@ fn validate(query: &TransactionQuery) -> Result<LedgerFilter, AppError> {
         )));
     }
     let category = if uncategorized {
-        Some(CategoryFilter::UncategorizedPart)
+        Some(CategoryFilter::Uncategorized)
     } else {
         query.category_id.map(CategoryFilter::Id)
     };

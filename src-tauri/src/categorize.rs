@@ -175,9 +175,9 @@ async fn rows(pool: &SqlitePool, target: RunTarget) -> Result<Vec<PromptRow>, Ap
     let mut filter = LedgerFilter::default();
     match target {
         RunTarget::NotUserSet => filter.set_by = Some(SetByFilter::ModelOrUnset),
-        RunTarget::Uncategorized => filter.category = Some(CategoryFilter::Uncategorized),
+        RunTarget::Uncategorized => filter.category = Some(CategoryFilter::MissingCategory),
         RunTarget::Import(id) => {
-            filter.category = Some(CategoryFilter::Uncategorized);
+            filter.category = Some(CategoryFilter::MissingCategory);
             filter.import_id = Some(id);
         }
     }

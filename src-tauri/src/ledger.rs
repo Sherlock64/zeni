@@ -37,8 +37,8 @@ fn like(text: &str) -> String {
 fn binds(filter: &LedgerFilter) -> Binds {
     let (category_id, uncategorized) = match filter.category {
         Some(CategoryFilter::Id(id)) => (Some(id), None),
-        Some(CategoryFilter::Uncategorized) => (None, Some("rowOrLine")),
-        Some(CategoryFilter::UncategorizedPart) => (None, Some("part")),
+        Some(CategoryFilter::MissingCategory) => (None, Some("rowOrLine")),
+        Some(CategoryFilter::Uncategorized) => (None, Some("part")),
         None => (None, None),
     };
     Binds {
