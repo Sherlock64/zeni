@@ -13,6 +13,7 @@ pub enum AccountScope {
 pub enum CategoryFilter {
     Id(i64),
     Uncategorized,
+    MissingCategory,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -118,6 +118,11 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
   const lineStore = () => get<Record<string, TransactionLine[]>>("list_transaction_lines");
   const linesOf = (id: number) => lineStore()[id] ?? [];
+  const hasUncategorizedPart = (row: TransactionPage["rows"][number]) => {
+    const lines = linesOf(row.id);
+    if (lines.some((l) => l.categoryId === null)) return true;
+    return row.categoryId === null && (lines.length === 0 || lines.reduce((sum, l) => sum + l.amountCents, 0) !== Math.abs(row.amountCents));
+  };
   const attachmentStore = () => get<Record<string, Attachment[]>>("list_attachments");
   const attachmentsOf = (id: number) => attachmentStore()[id] ?? [];
   const setAttachments = (id: number, list: Attachment[]) => {
@@ -577,7 +582,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
           (!query.to || row.postedDate <= query.to) &&
           (!search || [row.description, row.memo, row.nickname, ...linesOf(row.id).map((l) => l.name)].some((text) => text?.toLowerCase().includes(search))) &&
           (query.categoryId === undefined || row.categoryId === query.categoryId || linesOf(row.id).some((l) => l.categoryId === query.categoryId)) &&
-          (!query.uncategorized || row.categoryId === null || linesOf(row.id).some((l) => l.categoryId === null)) &&
+          (!query.uncategorized || hasUncategorizedPart(row)) &&
           (query.flow === undefined || (query.flow === "out" ? row.amountCents < 0 : row.amountCents > 0)) &&
           (!amount || (Math.abs(row.amountCents) / 100).toFixed(2).includes(amount)) &&
           (!description || [row.description, row.nickname].some((text) => text?.toLowerCase().includes(description))),

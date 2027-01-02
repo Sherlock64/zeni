@@ -14,7 +14,7 @@ struct Binds {
     from: Option<String>,
     to: Option<String>,
     category_id: Option<i64>,
-    uncategorized: bool,
+    uncategorized: Option<&'static str>,
     set_by: Option<&'static str>,
     reviewed: Option<bool>,
     import_id: Option<i64>,
@@ -36,9 +36,10 @@ fn like(text: &str) -> String {
 
 fn binds(filter: &LedgerFilter) -> Binds {
     let (category_id, uncategorized) = match filter.category {
-        Some(CategoryFilter::Id(id)) => (Some(id), false),
-        Some(CategoryFilter::Uncategorized) => (None, true),
-        None => (None, false),
+        Some(CategoryFilter::Id(id)) => (Some(id), None),
+        Some(CategoryFilter::MissingCategory) => (None, Some("rowOrLine")),
+        Some(CategoryFilter::Uncategorized) => (None, Some("part")),
+        None => (None, None),
     };
     Binds {
         account: match filter.scope {
@@ -124,8 +125,10 @@ pub async fn rows(
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4
                   OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
-             AND (NOT ?5 OR e.category_id IS NULL
-                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
+             AND (?5 IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL)
+                  OR (e.category_id IS NULL AND (?5 = 'rowOrLine' OR abs(r.amount_cents) IS NOT
+                    (SELECT SUM(l.amount_cents) FROM transaction_lines l WHERE l.raw_transaction_id = r.id))))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
@@ -321,8 +324,10 @@ pub async fn count(conn: &mut SqliteConnection, filter: &LedgerFilter) -> Result
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4
                   OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
-             AND (NOT ?5 OR e.category_id IS NULL
-                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
+             AND (?5 IS NULL
+                  OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL)
+                  OR (e.category_id IS NULL AND (?5 = 'rowOrLine' OR abs(r.amount_cents) IS NOT
+                    (SELECT SUM(l.amount_cents) FROM transaction_lines l WHERE l.raw_transaction_id = r.id))))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
@@ -390,8 +395,10 @@ pub async fn totals(
              AND (?3 IS NULL OR r.posted_date <= ?3)
              AND (?4 IS NULL OR e.category_id = ?4
               OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id = ?4))
-             AND (NOT ?5 OR e.category_id IS NULL
-              OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL))
+             AND (?5 IS NULL
+              OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.raw_transaction_id = r.id AND l.category_id IS NULL)
+              OR (e.category_id IS NULL AND (?5 = 'rowOrLine' OR abs(r.amount_cents) IS NOT
+                (SELECT SUM(l.amount_cents) FROM transaction_lines l WHERE l.raw_transaction_id = r.id))))
              AND (?6 IS NULL OR e.set_by = 'model' OR (?6 = 'modelOrUnset' AND e.set_by IS NULL))
              AND (?7 IS NULL OR e.reviewed = ?7)
              AND (?8 IS NULL OR r.import_id = ?8)
@@ -920,6 +927,37 @@ mod tests {
         assert_eq!(page(0), [1, 2, 3, 4]);
         assert_eq!(page(1), [5, 6]);
         assert_eq!(page(u32::MAX), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn a_covered_split_is_missing_a_category_but_not_uncategorized_in_rows_count_and_totals() {
+        let f = fixture("covered-split-filters");
+        f.exec(
+            "INSERT INTO transaction_lines \
+             (raw_transaction_id, position, name, amount_cents, category_id) \
+             VALUES (5, 0, 'All', 8000, 4)",
+        );
+        let category = |category: CategoryFilter| LedgerFilter {
+            category: Some(category),
+            ..LedgerFilter::default()
+        };
+        let summed = |filter: LedgerFilter| -> Vec<_> {
+            all_totals(&f, filter)
+                .into_iter()
+                .map(|t| (t.category_id, t.count, t.total.get()))
+                .collect()
+        };
+
+        assert_eq!(ids(&f, category(CategoryFilter::Uncategorized)), [6]);
+        assert_eq!(
+            summed(category(CategoryFilter::Uncategorized)),
+            [(None, 1, -2000)]
+        );
+        assert_eq!(ids(&f, category(CategoryFilter::MissingCategory)), [5, 6]);
+        assert_eq!(
+            summed(category(CategoryFilter::MissingCategory)),
+            [(None, 1, -2000), (Some(4), 1, -8000)]
+        );
     }
 
     #[test]

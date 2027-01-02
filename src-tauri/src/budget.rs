@@ -1453,10 +1453,10 @@ mod tests {
     }
 
     #[test]
-    fn a_covered_row_with_no_category_of_its_own_is_filtered_but_not_counted() {
+    fn a_covered_row_with_no_category_of_its_own_is_neither_counted_nor_listed() {
         let f = fixture("needs-covered-filter");
-        let id = f.spend("2026-10-01", -3000, None);
-        f.split(id, &[("30", Some("Groceries"))]);
+        let covered = f.spend("2026-10-01", -3000, None);
+        f.split(covered, &[("30", Some("Groceries"))]);
         let plain = f.spend("2026-10-02", -100, None);
         assert_eq!(f.loose("2026-10"), Some((1, 100)));
         let page = run(crate::transactions::list(
@@ -1481,7 +1481,7 @@ mod tests {
         ))
         .unwrap();
         let listed: Vec<i64> = page.rows.iter().map(|row| row.id).collect();
-        assert_eq!(listed, [id, plain]);
+        assert_eq!((listed, page.total), (vec![plain], 1));
     }
 
     #[test]

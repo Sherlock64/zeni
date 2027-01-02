@@ -22,7 +22,7 @@ search: string | null,
  */
 categoryId?: number, 
 /**
- * `true`: only rows with no effective category. Not together with `category_id`.
+ * `true`: only rows with an uncategorized part. Not together with `category_id`.
  */
 uncategorized?: boolean, 
 /**

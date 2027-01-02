@@ -45,7 +45,7 @@ pub struct TransactionQuery {
     #[serde(default)]
     #[ts(optional, type = "number")]
     pub category_id: Option<i64>,
-    /// `true`: only rows with no effective category. Not together with `category_id`.
+    /// `true`: only rows with an uncategorized part. Not together with `category_id`.
     #[serde(default)]
     #[ts(optional)]
     pub uncategorized: Option<bool>,

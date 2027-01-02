@@ -156,3 +156,20 @@ test("saving lines refuses an unreadable amount by line, a linked row and a miss
   await expect(saveTransactionLines({ transactionId: 70, lines: [line("1")] })).rejects.toMatchObject({ kind: "Validation" });
   await expect(saveTransactionLines({ transactionId: 99999, lines: [line("1")] })).rejects.toMatchObject({ kind: "NotFound" });
 });
+
+test("the uncategorized list leaves out a covered split and keeps every transaction with an uncategorized part", async () => {
+  const base = (backend.get("list_transactions") as TransactionPage).rows[0];
+  const row = (id: number, amountCents: number) => ({ ...base, id, amountCents, categoryId: null, postedDate: "2026-10-01" });
+  const line = (amountCents: number, categoryId: number | null) => ({ name: "Part", amountCents, categoryId });
+  const rows = [row(1, -3000), row(2, -3000), row(3, -100), row(4, -3000), row(5, -3000), row(6, -3000)];
+  backend.set("list_transactions", { rows, total: rows.length });
+  backend.set("list_transaction_lines", {
+    1: [line(3000, 1)],
+    2: [line(3500, 1), line(-500, 2)],
+    4: [line(2999, 1)],
+    5: [line(3001, 1)],
+    6: [line(3000, 1), line(0, null)],
+  });
+  const page = await listTransactions({ uncategorized: true, from: "2026-10-01", to: "2026-10-31", search: "", sort: "date", direction: "asc", page: 0, pageSize: 50 });
+  expect([page.rows.map((r) => r.id), page.total]).toEqual([[3, 4, 5, 6], 4]);
+});
