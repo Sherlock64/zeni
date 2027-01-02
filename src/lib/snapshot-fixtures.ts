@@ -433,18 +433,21 @@ Object.assign(fixtures, {
   },
   budget_spending: {
     "2026-10": [
-      { categoryId: 1, cents: 185000 },
-      { categoryId: 2, cents: 13120 },
-      { categoryId: 3, cents: 8500 },
-      { categoryId: 4, cents: 14272 },
-      { categoryId: 5, cents: 18745 },
-      { categoryId: 6, cents: 9630 },
-      { categoryId: 8, cents: 6475 },
-      { categoryId: 9, cents: 2799 },
-      { categoryId: 14, cents: 21050 },
-      { categoryId: 17, cents: 6000 },
-      { categoryId: 22, cents: 27500 },
-      { categoryId: null, cents: 35000, count: 3 },
+      { categoryId: 1, cents: 185000, owner: "Sam Rivera" },
+      { categoryId: 2, cents: 9000, owner: "Sam Rivera" },
+      { categoryId: 2, cents: 4120, owner: "Sam and Alex Rivera" },
+      { categoryId: 3, cents: 8500, owner: "Sam Rivera" },
+      { categoryId: 4, cents: 14272, owner: "Sam and Alex Rivera" },
+      { categoryId: 5, cents: 18745, owner: "Sam and Alex Rivera" },
+      { categoryId: 6, cents: 9630, owner: "Sam Rivera" },
+      { categoryId: 8, cents: 6475, owner: "Sam Rivera" },
+      { categoryId: 9, cents: 1200, owner: "Sam Rivera" },
+      { categoryId: 9, cents: 1599, owner: "Sam and Alex Rivera" },
+      { categoryId: 14, cents: 21050, owner: "Sam and Alex Rivera" },
+      { categoryId: 17, cents: 6000, owner: "Sam Rivera" },
+      { categoryId: 22, cents: 27500, owner: "Sam Rivera" },
+      { categoryId: null, cents: 23000, count: 2, owner: "Sam Rivera" },
+      { categoryId: null, cents: 12000, count: 1, owner: "Sam and Alex Rivera" },
     ],
   },
   update_category: categories[3],
@@ -512,6 +515,14 @@ export const variants: Record<string, Record<string, Record<string, unknown>>> =
   categories: { empty: { list_categories: [] } },
   budget: {
     empty: { budget_bills: {} },
+    goneOwner: {
+      budget_bills: {
+        "2026-10": [
+          { id: 1, name: "Rent", billType: "need", owner: "Sam Rivera", amountCents: 185000, categoryId: 1 },
+          { id: 2, name: "Gym", billType: "want", owner: "Jordan Rivera", amountCents: 3000, categoryId: 10 },
+        ],
+      },
+    },
     needsLong: {
       list_categories: categories.map((category) =>
         category.id === 7 ? { ...category, name: "Transportation, parking, tolls, transit passes and every other way of getting around town" } : category,

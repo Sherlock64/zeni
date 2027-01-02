@@ -489,6 +489,8 @@ export type BillRowProps = { bill: Bill; owners: string[]; onEdit: BudgetTablePr
 
 export type AmountFieldProps = { label: string; cents: number; mutationKey?: QueryKey; onSave: (amount: string) => Promise<unknown> };
 
+export type OwnersMenuProps = { owners: string[]; ticked: string[]; onChange: (ticked: string[]) => void };
+
 export type PlanCardProps = { month: string; kind: PlanKind; plan: BudgetPlan };
 
 export type BudgetSummaryProps = { budget: BudgetMonth };

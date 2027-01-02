@@ -15,6 +15,15 @@ The page opens on the current month. The arrows beside the month's name move one
 - You can change past months.
 - A month before your first budget has no bills. The page says "No bills planned yet" and offers **Add bill**. With spending to show, it also offers **See what you spent**, which opens the [list of spending with no bill](#spending-with-no-bill).
 
+## Owners
+
+The **Owners** dropdown, before **Needs budget**, picks whose budget the page shows. It starts on **All owners**. Tick one or more names to see only theirs. Untick the last one, or tick **All owners**, to see everyone again.
+
+- Everything on the page follows the ticked owners: the totals, the planned split, both cards, the bills and the spending with no bill.
+- Spending belongs to the owner of the account it left. If one person pays another person's bill, the bill and the spending show under different owners. A shared account can have its own owner, such as "Family".
+- The list holds everyone with an account, and anyone with a bill or a planned amount in that month.
+- The choice stays while you move between months. It goes back to **All owners** when you leave the page.
+
 ## Bills
 
 A bill is something you expect to pay every month, such as rent.
@@ -56,6 +65,7 @@ When Real is higher than planned, it is red and says **Over**. Zeni compares cat
 - **Uncategorized** is always last. It counts the transactions with money out and no category. A bill under "Uncategorized" doesn't remove it.
 - **Categorize** opens **Transactions** with the filters set to that month and **Uncategorized**. That list can hold more transactions than the row counts:
   - It also shows money in.
+  - It shows every owner's transactions, whoever is ticked.
   - It also shows a split transaction with no category of its own, even when all its lines have one.
 
 ### Credit card payments
@@ -75,7 +85,7 @@ The **Savings** and **Income** cards have one row per owner. Type what that owne
 
 Interest with an Income category on a savings account counts in both.
 
-The top of the page adds up **Saved** and **Income** for all owners, each next to its planned total.
+The top of the page adds up **Saved** and **Income** for the ticked owners, each next to its planned total.
 
 ## The 50/30/20 split
 

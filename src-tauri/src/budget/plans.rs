@@ -1,7 +1,8 @@
 use sqlx::SqliteConnection;
 
 use super::{
-    amount, check_month, create_month, known_owner, month_filter, owners, too_large, unknown_owner,
+    amount, asked_for, check_month, create_month, known_owner, month_filter, offer, owners,
+    too_large, unknown_owner,
 };
 use crate::types::{
     AccountKind, AppError, AppState, BillType, BudgetMonth, BudgetPlan, CategoryKind, Cents,
@@ -20,14 +21,17 @@ async fn stored(conn: &mut SqliteConnection, month: &str) -> Result<Vec<StoredPl
     .await?)
 }
 
-fn rows(accounts: &[String], plans: &[StoredPlan], kind: PlanKind) -> Result<BudgetPlan, AppError> {
+fn rows(
+    accounts: &[String],
+    plans: &[StoredPlan],
+    kind: PlanKind,
+    asked: &[String],
+) -> Result<BudgetPlan, AppError> {
     let mut owners = accounts.to_vec();
     for plan in plans {
-        if known_owner(&owners, &plan.owner).is_none() {
-            owners.push(plan.owner.clone());
-        }
+        offer(&mut owners, &plan.owner);
     }
-    owners.sort_by_key(|owner| owner.to_lowercase());
+    owners.retain(|owner| asked_for(asked, owner));
     let owners = owners
         .into_iter()
         .map(|owner| {
@@ -63,13 +67,17 @@ fn add_real(plan: &mut BudgetPlan, owner: &str, cents: Cents) -> Result<(), AppE
 async fn add_real_amounts(
     conn: &mut SqliteConnection,
     budget: &mut BudgetMonth,
+    asked: &[String],
 ) -> Result<(), AppError> {
     let accounts = sqlx::query!(r#"SELECT id, owner, kind AS "kind: AccountKind" FROM accounts"#)
         .fetch_all(&mut *conn)
         .await?;
     let filter = month_filter(&budget.month);
     for row in ledger::totals(conn, &filter, LedgerGroup::AccountAndCategory).await? {
-        let Some(account) = accounts.iter().find(|a| Some(a.id) == row.account_id) else {
+        let Some(account) = accounts
+            .iter()
+            .find(|a| Some(a.id) == row.account_id && asked_for(asked, &a.owner))
+        else {
             continue;
         };
         if account.kind == AccountKind::Savings {
@@ -111,11 +119,15 @@ fn split(budget: &BudgetMonth) -> Result<PlannedSplit, AppError> {
 pub(super) async fn fill(
     conn: &mut SqliteConnection,
     budget: &mut BudgetMonth,
+    asked: &[String],
 ) -> Result<(), AppError> {
     let plans = stored(conn, &budget.month).await?;
-    budget.savings = rows(&budget.owners, &plans, PlanKind::Savings)?;
-    budget.income = rows(&budget.owners, &plans, PlanKind::Income)?;
-    add_real_amounts(conn, budget).await?;
+    for plan in &plans {
+        offer(&mut budget.offered_owners, &plan.owner);
+    }
+    budget.savings = rows(&budget.owners, &plans, PlanKind::Savings, asked)?;
+    budget.income = rows(&budget.owners, &plans, PlanKind::Income, asked)?;
+    add_real_amounts(conn, budget, asked).await?;
     budget.split = split(budget)?;
     budget.unplanned_cents = budget
         .income

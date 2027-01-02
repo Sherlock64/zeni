@@ -10,6 +10,9 @@ use crate::{accounts, lines};
 
 use PlanKind::{Income, Savings};
 
+#[path = "budget_owner_tests.rs"]
+mod owner_tests;
+
 const PICK_AN_OWNER: &str = "Pick an owner from your accounts.";
 
 struct Fixture(TestDb);
@@ -65,6 +68,7 @@ impl Fixture {
             &self.state,
             BudgetMonthRequest {
                 month: Some(month.into()),
+                owners: None,
             },
         ))
         .unwrap()
@@ -416,6 +420,7 @@ fn real_totals_too_large_to_add_are_reported() {
         &f.state,
         BudgetMonthRequest {
             month: Some("2026-10".into()),
+            owners: None,
         },
     ));
     assert!(

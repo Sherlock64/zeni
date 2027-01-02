@@ -4,6 +4,9 @@ import type { BudgetPlan } from "./BudgetPlan";
 import type { NeedsBudget } from "./NeedsBudget";
 import type { PlannedSplit } from "./PlannedSplit";
 
+/**
+ * One month's budget, for the owners asked for.
+ */
 export type BudgetMonth = { 
 /**
  * "YYYY-MM".
@@ -18,9 +21,13 @@ lastMonth: string,
  */
 accountsWithoutOwner: Array<string>, 
 /**
- * The owners on the accounts, by name.
+ * The owners on the accounts, by name, whoever was asked for.
  */
 owners: Array<string>, 
+/**
+ * Everyone with an account, or with a bill or planned amount in the month, whoever was asked for.
+ */
+offeredOwners: Array<string>, 
 /**
  * In category order, the bills with no category last.
  */

@@ -35,7 +35,7 @@ export type FakeTransferIdRequest = TransferLinkRequest;
 
 export type FakeTransferRowsRequest = { outflowId: number; inflowId: number };
 
-export type FakeSpending = { categoryId: number | null; cents: number; count?: number };
+export type FakeSpending = { categoryId: number | null; cents: number; count?: number; owner?: string };
 
 export type FakePlan = { owner: string; kind: PlanKind; amountCents: number };
 

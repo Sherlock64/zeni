@@ -23,6 +23,13 @@ export function PlanCard({ month, kind, plan }: PlanCardProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
+          {plan.owners.length === 0 && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={3} className="py-2.5 pl-6 whitespace-normal text-muted-foreground">
+                No account and no planned {kind}.
+              </TableCell>
+            </TableRow>
+          )}
           {plan.owners.map(({ owner, plannedCents, realCents }) => (
             <TableRow key={owner} className="hover:bg-muted/30">
               <TableHead scope="row" className="h-auto py-2.5 pl-6 align-top leading-5 font-normal whitespace-normal wrap-anywhere">
