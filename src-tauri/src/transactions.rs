@@ -684,6 +684,103 @@ mod line_tests {
     }
 
     #[test]
+    fn uncategorized_leaves_out_splits_whose_lines_cover_the_amount_with_categories() {
+        let f = fixture("tx-lines-covered");
+        let one_line = f.row_of(-3000);
+        let several_lines = f.row_of(-3000);
+        let discounted = f.row_of(-3000);
+        let with_zero_line = f.row_of(-3000);
+        let money_in = f.row_of(3000);
+        let plain = f.row_of(-100);
+        f.split(one_line, &[("A", "30.00", Some("Groceries"))]);
+        f.split(
+            several_lines,
+            &[
+                ("A", "10.00", Some("Groceries")),
+                ("B", "20.00", Some("Shopping")),
+            ],
+        );
+        f.split(
+            discounted,
+            &[
+                ("A", "35.00", Some("Groceries")),
+                ("Off", "-5.00", Some("Groceries")),
+            ],
+        );
+        f.split(
+            with_zero_line,
+            &[
+                ("A", "30.00", Some("Groceries")),
+                ("Bag", "0.00", Some("Shopping")),
+            ],
+        );
+        f.split(money_in, &[("A", "30.00", Some("Groceries"))]);
+
+        assert_eq!(f.ids(|q| q.uncategorized = Some(true)), [plain]);
+    }
+
+    #[test]
+    fn uncategorized_keeps_every_transaction_with_an_uncategorized_part() {
+        let f = fixture("tx-lines-open");
+        let no_split = f.row_of(-100);
+        let zero_amount = f.row_of(0);
+        let money_in = f.row_of(5000);
+        let line_without_category = f.row_of(-3000);
+        let zero_line_without_category = f.row_of(-3000);
+        let short = f.row_of(-3000);
+        let over = f.row_of(-3000);
+        let money_in_short = f.row_of(3000);
+        let money_in_line_without_category = f.row_of(3000);
+        f.split(
+            line_without_category,
+            &[("A", "10.00", Some("Groceries")), ("B", "20.00", None)],
+        );
+        f.split(
+            zero_line_without_category,
+            &[("A", "30.00", Some("Groceries")), ("B", "0.00", None)],
+        );
+        f.split(short, &[("A", "29.99", Some("Groceries"))]);
+        f.split(over, &[("A", "30.01", Some("Groceries"))]);
+        f.split(money_in_short, &[("A", "10.00", Some("Groceries"))]);
+        f.split(money_in_line_without_category, &[("A", "30.00", None)]);
+
+        assert_eq!(
+            f.ids(|q| q.uncategorized = Some(true)),
+            [
+                no_split,
+                zero_amount,
+                money_in,
+                line_without_category,
+                zero_line_without_category,
+                short,
+                over,
+                money_in_short,
+                money_in_line_without_category,
+            ]
+        );
+    }
+
+    #[test]
+    fn uncategorized_total_and_pages_do_not_count_covered_splits() {
+        let f = fixture("tx-lines-covered-pages");
+        let covered = f.row_of(-3000);
+        let first = f.row_of(-100);
+        let second = f.row_of(-200);
+        f.split(covered, &[("A", "30.00", Some("Groceries"))]);
+
+        let (rows, total) = f.page(|q| {
+            q.uncategorized = Some(true);
+            q.page_size = 1;
+        });
+        assert_eq!((rows[0].id, total), (first, 2));
+        let (rows, total) = f.page(|q| {
+            q.uncategorized = Some(true);
+            (q.page, q.page_size) = (1, 1);
+        });
+        assert_eq!((rows[0].id, total), (second, 2));
+    }
+
+    #[test]
     fn search_matches_line_names_and_treats_like_wildcards_literally() {
         let f = fixture("tx-lines-search");
         let juice = f.row_of(-100);

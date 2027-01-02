@@ -384,11 +384,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::lines;
     use crate::testkit::{FakeOllama, TestDb, missing_db, run as block};
     use crate::types::Cents;
     use crate::types::{
-        FileBalanceCheck, ImportFormat, Jobs, ParsedStatement, ParsedTransaction, PendingImport,
-        PendingStep, SetOllamaPortRequest,
+        FileBalanceCheck, ImportFormat, Jobs, LineInput, ParsedStatement, ParsedTransaction,
+        PendingImport, PendingStep, SaveTransactionLinesRequest, SetOllamaPortRequest,
     };
 
     type Answer = Box<dyn Fn(&PromptRow) -> Result<String, AppError> + Send + Sync>;
@@ -628,6 +629,32 @@ mod tests {
         assert_eq!(outcome.kind, JobKind::AfterImport);
         assert_eq!(outcome.label, "Categorizing new rows");
         assert_eq!(summary(&outcome), (1, 0, 0));
+    }
+
+    #[test]
+    fn runs_still_send_rows_whose_split_covers_the_amount_but_have_no_category_of_their_own() {
+        let fixture = fixture("covered-split");
+        let category = fixture.category_id("Groceries");
+        for (transaction_id, amount) in [(6, "0.05"), (7, "7.00")] {
+            block(lines::save(
+                &fixture.state,
+                SaveTransactionLinesRequest {
+                    transaction_id,
+                    lines: vec![LineInput {
+                        name: "All of it".into(),
+                        amount: amount.into(),
+                        category_id: Some(category),
+                    }],
+                },
+            ))
+            .unwrap();
+        }
+        let after_import = FakeCategorizer::new(groceries);
+        fixture.run(&after_import, RunTarget::Import(2), &ctx());
+        assert_eq!(after_import.sent(), vec![7]);
+        let categorize_now = FakeCategorizer::new(groceries);
+        fixture.run(&categorize_now, RunTarget::Uncategorized, &ctx());
+        assert_eq!(categorize_now.sent(), vec![4, 5, 6]);
     }
 
     #[test]
