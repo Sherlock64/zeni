@@ -930,6 +930,37 @@ mod tests {
     }
 
     #[test]
+    fn a_covered_split_is_missing_a_category_but_not_uncategorized_in_rows_count_and_totals() {
+        let f = fixture("covered-split-filters");
+        f.exec(
+            "INSERT INTO transaction_lines \
+             (raw_transaction_id, position, name, amount_cents, category_id) \
+             VALUES (5, 0, 'All', 8000, 4)",
+        );
+        let category = |category: CategoryFilter| LedgerFilter {
+            category: Some(category),
+            ..LedgerFilter::default()
+        };
+        let summed = |filter: LedgerFilter| -> Vec<_> {
+            all_totals(&f, filter)
+                .into_iter()
+                .map(|t| (t.category_id, t.count, t.total.get()))
+                .collect()
+        };
+
+        assert_eq!(ids(&f, category(CategoryFilter::Uncategorized)), [6]);
+        assert_eq!(
+            summed(category(CategoryFilter::Uncategorized)),
+            [(None, 1, -2000)]
+        );
+        assert_eq!(ids(&f, category(CategoryFilter::MissingCategory)), [5, 6]);
+        assert_eq!(
+            summed(category(CategoryFilter::MissingCategory)),
+            [(None, 1, -2000), (Some(4), 1, -8000)]
+        );
+    }
+
+    #[test]
     fn totals_group_by_effective_category_in_category_order() {
         let f = fixture("totals");
         let total = |id: Option<i64>, name: Option<&str>, kind, count, cents| LedgerTotal {
