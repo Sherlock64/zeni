@@ -548,6 +548,45 @@ test("each filter set by hand counts once, and Clear filters removes the count",
   await waitFor(() => expect(button("Filters")).toBeTruthy());
 });
 
+const setDate = (label: "From" | "To", value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("a From date refused for being later than To is not counted", async () => {
+  setRows(rowsOf(3));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  setDate("To", "2026-10-31");
+  setDate("From", "2026-11-05");
+  expect(screen.getByText("To date must be on or after the From date")).toBeTruthy();
+  expect(button("Filters (1)")?.textContent).toBe("Filters (1)");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(button("Show filters (1)")?.textContent).toBe("Show filters (1)");
+});
+
+test("a To date refused for being earlier than From is not counted", async () => {
+  setRows(rowsOf(3));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  setDate("From", "2026-10-01");
+  setDate("To", "2026-09-30");
+  expect(screen.getByText("To date must be on or after the From date")).toBeTruthy();
+  expect(button("Filters (1)")?.textContent).toBe("Filters (1)");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(button("Show filters (1)")?.textContent).toBe("Show filters (1)");
+});
+
+test("both dates stay counted when a change to one of them is refused", async () => {
+  setRows(rowsOf(3));
+  renderPage();
+  await waitFor(() => expect(shown()).toHaveLength(3));
+  setDate("From", "2026-10-01");
+  setDate("To", "2026-10-31");
+  setDate("From", "2026-11-05");
+  expect(screen.getByText("To date must be on or after the From date")).toBeTruthy();
+  expect(button("Filters (2)")?.textContent).toBe("Filters (2)");
+  fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+  expect(button("Show filters (2)")?.textContent).toBe("Show filters (2)");
+});
+
 test("no_owner_is_offered_only_while_an_account_has_no_owner", async () => {
   setAccountRows();
   backend.set("list_accounts", (backend.get("list_accounts") as Account[]).filter((account) => account.owner));

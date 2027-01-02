@@ -68,8 +68,8 @@ export function useTransactions(start: TransactionsSearch = {}) {
   }
 
   const filterCount = [
-    range.from,
-    range.to,
+    query.from,
+    query.to,
     query.search || searchText.trim(),
     query.categoryId !== undefined || query.uncategorized,
     query.accountId !== undefined,
