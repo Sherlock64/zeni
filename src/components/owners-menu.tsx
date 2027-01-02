@@ -11,9 +11,9 @@ export function OwnersMenu({ owners, ticked, onChange }: OwnersMenuProps) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="max-w-72" aria-label={`Owners: ${label}`} title={label}>
+        <Button variant="outline" className="h-auto min-h-8 max-w-md py-1 shrink text-left whitespace-normal" aria-label={`Owners: ${label}`}>
           <UsersIcon aria-hidden="true" />
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 wrap-anywhere">{label}</span>
           <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>

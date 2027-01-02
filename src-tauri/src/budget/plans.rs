@@ -2,13 +2,13 @@ use sqlx::SqliteConnection;
 
 use super::{
     amount, asked_for, check_month, create_month, known_owner, month_filter, offer, owners,
-    too_large, unknown_owner,
+    too_large, totals_of, unknown_owner,
 };
 use crate::types::{
     AccountKind, AppError, AppState, BillType, BudgetMonth, BudgetPlan, CategoryKind, Cents,
-    LedgerGroup, OwnerPlan, PlanKind, PlannedSplit, SetPlannedAmountRequest, StoredPlan,
+    OwnerPlan, PlanKind, PlannedSplit, SetPlannedAmountRequest, StoredPlan,
 };
-use crate::{accounts, ledger, security};
+use crate::{accounts, security};
 
 async fn stored(conn: &mut SqliteConnection, month: &str) -> Result<Vec<StoredPlan>, AppError> {
     Ok(sqlx::query_as!(
@@ -72,12 +72,8 @@ async fn add_real_amounts(
     let accounts = sqlx::query!(r#"SELECT id, owner, kind AS "kind: AccountKind" FROM accounts"#)
         .fetch_all(&mut *conn)
         .await?;
-    let filter = month_filter(&budget.month);
-    for row in ledger::totals(conn, &filter, LedgerGroup::AccountAndCategory).await? {
-        let Some(account) = accounts
-            .iter()
-            .find(|a| Some(a.id) == row.account_id && asked_for(asked, &a.owner))
-        else {
+    for row in totals_of(conn, &month_filter(&budget.month), asked).await? {
+        let Some(account) = accounts.iter().find(|a| Some(a.id) == row.account_id) else {
             continue;
         };
         if account.kind == AccountKind::Savings {

@@ -483,9 +483,9 @@ export type NeedsBudgetRowProps = { label: ReactNode; cents: number; children: R
 
 export type BillFormProps = BillDialogTarget & { onClose: () => void };
 
-export type BudgetTableProps = { budget: BudgetMonth; onEdit: (bill: Bill, opener: HTMLElement) => void };
+export type BudgetTableProps = { budget: BudgetMonth; onEdit: (bill: Bill, opener: HTMLElement) => void; onFocusLost: () => void };
 
-export type BillRowProps = { bill: Bill; owners: string[]; onEdit: BudgetTableProps["onEdit"] };
+export type BillRowProps = Pick<BudgetTableProps, "onEdit" | "onFocusLost"> & { bill: Bill; owners: string[] };
 
 export type AmountFieldProps = { label: string; cents: number; mutationKey?: QueryKey; onSave: (amount: string) => Promise<unknown> };
 

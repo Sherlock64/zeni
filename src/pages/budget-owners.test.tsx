@@ -363,3 +363,30 @@ test("the dropdown is worked with the keyboard, and Escape returns to its button
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Owners: Alex" })));
 });
+
+test("an owner spelled differently in two months is listed once, and unticking them goes back to All owners", async () => {
+  backend.set("budget_bills", { "2026-09": [bill(10, "Old gym", "Gone", 2, 3000)], "2026-10": [bill(3, "Gym", "gone", 2, 3000)] });
+  renderPage();
+  await choose("gone");
+  await waitFor(() => expect(billNames()).toEqual(["Edit Gym"]));
+  press("Previous month");
+  await waitFor(() => expect(billNames()).toEqual(["Edit Old gym"]));
+  await openMenu("gone");
+  expect(itemNames().map((name) => name!.toLowerCase())).toEqual(["all owners", "alex", "gone", "sam"]);
+  expect(ticked().map((name) => name!.toLowerCase())).toEqual(["gone"]);
+  toggle(ticked()[0]!);
+  await trigger("All owners");
+});
+
+test("giving the shown bill to an unticked owner in its row moves focus to the month, not off the page", async () => {
+  renderPage();
+  await choose("Sam");
+  await waitFor(() => expect(billNames()).toEqual(["Edit Rent"]));
+  const box = screen.getByRole("combobox", { name: "Owner of Rent" });
+  box.focus();
+  fireEvent.keyDown(box, { key: "ArrowDown" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Alex" }), { key: "Enter" });
+  await screen.findByText("No bills planned yet");
+  await settle();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "October 2026" }));
+});

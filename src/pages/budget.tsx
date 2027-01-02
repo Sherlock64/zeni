@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { budgetMonth } from "@/lib/commands";
 import { formatMonth, shiftMonth } from "@/lib/dates";
 import { BILL_CHANGE_KEY, BUDGET_KEY } from "@/lib/query-keys";
+import { sameText } from "@/lib/validation";
 import type { Bill } from "@/types/bindings/Bill";
 import type { CommandError } from "@/types/command";
 import type { BillDialogTarget } from "@/types/ui";
@@ -32,7 +33,8 @@ export function BudgetPage() {
   const budget = query.isPlaceholderData && query.data?.month !== picked ? undefined : query.data;
   const month = picked ?? budget?.month;
   const offered = query.data?.offeredOwners ?? [];
-  const owners = [...offered, ...ticked.filter((owner) => !offered.includes(owner))].sort((a, b) => a.localeCompare(b));
+  const unticked = offered.filter((owner) => !ticked.some((name) => sameText(name, owner)));
+  const owners = [...ticked, ...unticked].sort((a, b) => a.localeCompare(b));
   const atLastMonth = !month || !query.data || month >= query.data.lastMonth;
   const [dialog, setDialog] = useState<{ open: boolean; target: BillDialogTarget | null }>({ open: false, target: null });
   const [editing, setEditing] = useState<number | null>(null);
@@ -146,7 +148,7 @@ export function BudgetPage() {
             </EmptyContent>
           </Empty>
         ) : (
-          <BudgetTable key={budget.month} budget={budget} onEdit={openDialog} />
+          <BudgetTable key={budget.month} budget={budget} onEdit={openDialog} onFocusLost={() => heading.current?.focus()} />
         )}
       </>
     );
