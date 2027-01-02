@@ -64,7 +64,7 @@ for (const [key, value] of params) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   } else if (key === "click") {
     const target = await waitFor(() =>
-      [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find(
+      [...document.querySelectorAll<HTMLElement>("button, [role=menuitem], [role=menuitemcheckbox]")].find(
         (element) => element.textContent?.trim() === value || element.getAttribute("aria-label") === value,
       ),
     );

@@ -4,4 +4,8 @@ export type BudgetMonthRequest = {
 /**
  * "YYYY-MM"; absent means the current month.
  */
-month?: string, };
+month?: string, 
+/**
+ * Whose month to show; absent or empty means everyone's.
+ */
+owners?: Array<string>, };

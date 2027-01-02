@@ -1395,8 +1395,16 @@ mod tests {
     fn budgets_come_back_after_a_restore() {
         let f = fixture("restore-budget");
         f.setup(PASSWORD, "Checking");
-        let budget =
-            |f: &Fixture| run(budget::month(&f.state, BudgetMonthRequest { month: None })).unwrap();
+        let budget = |f: &Fixture| {
+            run(budget::month(
+                &f.state,
+                BudgetMonthRequest {
+                    month: None,
+                    owners: None,
+                },
+            ))
+            .unwrap()
+        };
         let month = budget(&f).month;
         let bill = run(budget::add(
             &f.state,

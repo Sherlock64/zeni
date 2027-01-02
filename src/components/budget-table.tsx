@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { AmountField, CellError } from "@/components/amount-field";
 import { CategoryPill } from "@/components/category-pill";
 import { Button } from "@/components/ui/button";
@@ -75,9 +75,16 @@ function AmountCell({ bill }: BillCellProps) {
   return <AmountField label={`Amount for ${bill.name}`} cents={bill.amountCents} mutationKey={BILL_CHANGE_KEY} onSave={(amount) => updateBill({ id: bill.id, amount })} />;
 }
 
-function BillRow({ bill, owners, onEdit }: BillRowProps) {
+function BillRow({ bill, owners, onEdit, onFocusLost }: BillRowProps) {
+  const row = useRef<HTMLTableRowElement>(null);
+  useLayoutEffect(() => {
+    const element = row.current;
+    return () => {
+      if (element?.contains(document.activeElement)) onFocusLost();
+    };
+  }, []);
   return (
-    <TableRow role="row" className="hover:bg-muted/30 stacked:grid stacked:grid-cols-[7rem_1fr_9rem] stacked:py-1">
+    <TableRow ref={row} role="row" className="hover:bg-muted/30 stacked:grid stacked:grid-cols-[7rem_1fr_9rem] stacked:py-1">
       <TableCell role="cell" className="py-2.5 pl-6 align-top leading-5 whitespace-normal wrap-anywhere stacked:col-span-full stacked:row-start-1 stacked:pr-14 stacked:pl-2">
         {bill.name}
       </TableCell>
@@ -100,7 +107,7 @@ function BillRow({ bill, owners, onEdit }: BillRowProps) {
   );
 }
 
-export function BudgetTable({ budget, onEdit }: BudgetTableProps) {
+export function BudgetTable({ budget, onEdit, onFocusLost }: BudgetTableProps) {
   return (
     <div className="@container overflow-hidden rounded-xl border">
       <Table role="table" aria-label="Spending" className="table-fixed stacked:block">
@@ -142,7 +149,7 @@ export function BudgetTable({ budget, onEdit }: BudgetTableProps) {
                 <TableCell role="cell" className="stacked:hidden" />
               </TableRow>
               {bills.map((bill) => (
-                <BillRow key={bill.id} bill={bill} owners={budget.owners} onEdit={onEdit} />
+                <BillRow key={bill.id} bill={bill} owners={budget.owners} onEdit={onEdit} onFocusLost={onFocusLost} />
               ))}
             </TableBody>
           );

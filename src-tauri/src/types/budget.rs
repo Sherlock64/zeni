@@ -20,6 +20,9 @@ pub struct BudgetMonthRequest {
     /// "YYYY-MM"; absent means the current month.
     #[ts(optional)]
     pub month: Option<String>,
+    /// Whose month to show; absent or empty means everyone's.
+    #[ts(optional)]
+    pub owners: Option<Vec<String>>,
 }
 
 /// One thing the user expects to pay in a month.
@@ -93,6 +96,7 @@ pub struct NeedsBudget {
     pub uncategorized: Option<UncategorizedSpending>,
 }
 
+/// One month's budget, for the owners asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -103,8 +107,10 @@ pub struct BudgetMonth {
     pub last_month: String,
     /// While any account has no owner, the month stays closed and the rest is empty.
     pub accounts_without_owner: Vec<String>,
-    /// The owners on the accounts, by name.
+    /// The owners on the accounts, by name, whoever was asked for.
     pub owners: Vec<String>,
+    /// Everyone with an account, or with a bill or planned amount in the month, whoever was asked for.
+    pub offered_owners: Vec<String>,
     /// In category order, the bills with no category last.
     pub categories: Vec<BudgetCategory>,
     #[ts(type = "number")]

@@ -8,6 +8,7 @@ import { BudgetSummary } from "@/components/budget-summary";
 import { BudgetTable } from "@/components/budget-table";
 import { CommandErrorAlert } from "@/components/command-error-alert";
 import { NeedsBudgetDialog } from "@/components/needs-budget-dialog";
+import { OwnersMenu } from "@/components/owners-menu";
 import { Page } from "@/components/page";
 import { PlanCard } from "@/components/plan-card";
 import { Button } from "@/components/ui/button";
@@ -16,19 +17,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { budgetMonth } from "@/lib/commands";
 import { formatMonth, shiftMonth } from "@/lib/dates";
 import { BILL_CHANGE_KEY, BUDGET_KEY } from "@/lib/query-keys";
+import { sameText } from "@/lib/validation";
 import type { Bill } from "@/types/bindings/Bill";
 import type { CommandError } from "@/types/command";
 import type { BillDialogTarget } from "@/types/ui";
 
 export function BudgetPage() {
   const [picked, setPicked] = useState<string | undefined>();
+  const [ticked, setTicked] = useState<string[]>([]);
   const query = useQuery({
-    queryKey: [...BUDGET_KEY, picked ?? null],
-    queryFn: () => budgetMonth({ month: picked }),
+    queryKey: [...BUDGET_KEY, picked ?? null, ticked],
+    queryFn: () => budgetMonth({ month: picked, owners: ticked }),
     placeholderData: keepPreviousData,
   });
-  const budget = query.isPlaceholderData ? undefined : query.data;
+  const budget = query.isPlaceholderData && query.data?.month !== picked ? undefined : query.data;
   const month = picked ?? budget?.month;
+  const offered = query.data?.offeredOwners ?? [];
+  const unticked = offered.filter((owner) => !ticked.some((name) => sameText(name, owner)));
+  const owners = [...ticked, ...unticked].sort((a, b) => a.localeCompare(b));
   const atLastMonth = !month || !query.data || month >= query.data.lastMonth;
   const [dialog, setDialog] = useState<{ open: boolean; target: BillDialogTarget | null }>({ open: false, target: null });
   const [editing, setEditing] = useState<number | null>(null);
@@ -48,6 +54,11 @@ export function BudgetPage() {
   }
 
   if (listOpen && error) setListOpen(false);
+
+  function pickOwners(names: string[]) {
+    setPicked(month);
+    setTicked(names);
+  }
 
   function openForm(bill: Bill | null, categoryId?: number) {
     if (budget) setDialog({ open: true, target: { month: budget.month, owners: budget.owners, bill, categoryId } });
@@ -79,8 +90,8 @@ export function BudgetPage() {
 
   function status() {
     if (error) return query.isFetching ? "Retrying…" : "";
-    if (!budget) return "Loading the budget…";
-    return `Showing ${formatMonth(budget.month)}.`;
+    if (!budget || query.isPlaceholderData) return "Loading the budget…";
+    return `Showing ${formatMonth(budget.month)}${ticked.length > 0 ? ` for ${ticked.join(", ")}` : ""}.`;
   }
 
   const addBill = (
@@ -137,7 +148,7 @@ export function BudgetPage() {
             </EmptyContent>
           </Empty>
         ) : (
-          <BudgetTable key={budget.month} budget={budget} onEdit={openDialog} />
+          <BudgetTable key={budget.month} budget={budget} onEdit={openDialog} onFocusLost={() => heading.current?.focus()} />
         )}
       </>
     );
@@ -191,12 +202,15 @@ export function BudgetPage() {
               >
                 <ChevronRightIcon aria-hidden="true" />
               </Button>
-              {!error && budget && budget.categories.length > 0 && (
-                <div className="ml-auto flex flex-wrap gap-2">
-                  {listButton("Needs budget")}
-                  {addBill}
-                </div>
-              )}
+              <div className="ml-auto flex flex-wrap gap-2">
+                {owners.length > 0 && <OwnersMenu owners={owners} ticked={ticked} onChange={pickOwners} />}
+                {!error && budget && budget.categories.length > 0 && (
+                  <>
+                    {listButton("Needs budget")}
+                    {addBill}
+                  </>
+                )}
+              </div>
             </div>
           )}
           {content()}

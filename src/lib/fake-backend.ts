@@ -188,12 +188,12 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     return billAmountCents(amount);
   };
   const countsInBudget = (category: Category) => category.kind === "spending" || category.cardPayment;
-  const planOf = (month: string, kind: PlanKind, owners: string[]): BudgetMonth["savings"] => {
+  const planOf = (month: string, kind: PlanKind, owners: string[], ticked: (owner: string) => boolean): BudgetMonth["savings"] => {
     const plans = (planStore()[month] ?? []).filter((plan) => plan.kind === kind);
     const real = get<Record<string, FakeReal[]>>("budget_real")[month] ?? [];
     const gone = (planStore()[month] ?? []).map((plan) => plan.owner).filter((name) => !owners.some((owner) => sameText(owner, name)));
     const everyone = [...owners, ...gone.filter((name, index) => gone.findIndex((other) => sameText(other, name)) === index)];
-    const rows = everyone.sort((a, b) => a.localeCompare(b)).map((owner) => {
+    const rows = everyone.filter(ticked).sort((a, b) => a.localeCompare(b)).map((owner) => {
       const own = owners.includes(owner) ? real.find((row) => sameText(row.owner, owner)) : undefined;
       return {
         owner,
@@ -207,13 +207,14 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
       owners: rows,
     };
   };
-  const budgetOf = (month: string): BudgetMonth => {
+  const budgetOf = (month: string, wanted: string[] = []): BudgetMonth => {
     const accounts = get<Account[]>("list_accounts");
     const budget: BudgetMonth = {
       month,
       lastMonth: shiftMonth(get<string>("budget_today"), 1),
       accountsWithoutOwner: accounts.filter((a) => !a.owner).map((a) => a.name),
       owners: [...new Set(accounts.map((a) => a.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+      offeredOwners: [],
       categories: [],
       plannedCents: 0,
       spentCents: 0,
@@ -225,16 +226,30 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     };
     if (budget.accountsWithoutOwner.length > 0) return budget;
     openMonth(month);
-    const bills = billStore()[month] ?? [];
-    const spending = get<Record<string, FakeSpending[]>>("budget_spending")[month] ?? [];
+    const ticked = (owner: string) => wanted.length === 0 || wanted.some((name) => sameText(name, owner));
+    const named = [...budget.owners, ...(billStore()[month] ?? []).map((bill) => bill.owner), ...(planStore()[month] ?? []).map((plan) => plan.owner)];
+    const offeredOwners = named
+      .filter((name, index) => named.findIndex((other) => sameText(other, name)) === index)
+      .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
+    const bills = (billStore()[month] ?? []).filter((bill) => ticked(bill.owner));
+    const everySpending = get<Record<string, FakeSpending[]>>("budget_spending")[month] ?? [];
+    const spending = everySpending
+      .filter((s) => wanted.length === 0 || (s.owner !== undefined && ticked(s.owner) && budget.owners.some((owner) => sameText(owner, s.owner!))))
+      .reduce<FakeSpending[]>((merged, s) => {
+        const same = merged.find((other) => other.categoryId === s.categoryId);
+        if (!same) return [...merged, { ...s }];
+        same.cents += s.cents;
+        if (s.categoryId === null) same.count = (same.count ?? 1) + (s.count ?? 1);
+        return merged;
+      }, []);
     const sum = (list: Bill[]) => list.reduce((total, bill) => total + bill.amountCents, 0);
     const group = (category: Category | null): BudgetMonth["categories"][number] => {
       const own = bills.filter((bill) => bill.categoryId === (category?.id ?? null));
       const real = spending.find((s) => s.categoryId === category?.id)?.cents ?? 0;
       return { categoryId: category?.id ?? null, name: category?.name ?? null, plannedCents: sum(own), realCents: category && countsInBudget(category) ? real : null, bills: own };
     };
-    const savings = planOf(month, "savings", budget.owners);
-    const income = planOf(month, "income", budget.owners);
+    const savings = planOf(month, "savings", budget.owners, ticked);
+    const income = planOf(month, "income", budget.owners, ticked);
     const share = (cents: number) => (income.plannedCents ? Math.floor((cents * 200 + income.plannedCents) / (income.plannedCents * 2)) : 0);
     const unbilled = categories()
       .filter((category) => countsInBudget(category) && !bills.some((bill) => bill.categoryId === category.id))
@@ -247,6 +262,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
     const totalCents = unbilled.reduce((total, row) => total + row.spentCents, uncategorized?.spentCents ?? 0);
     return {
       ...budget,
+      offeredOwners,
       savings,
       income,
       split: {
@@ -263,7 +279,7 @@ export function createFakeBackend(initial: Record<string, unknown> = {}): FakeBa
   };
 
   const handlers: Record<string, FakeHandler> = {
-    budget_month: (request: BudgetMonthRequest) => budgetOf(request.month ?? get<string>("budget_today")),
+    budget_month: (request: BudgetMonthRequest) => budgetOf(request.month ?? get<string>("budget_today"), request.owners),
     add_bill: ({ month, amount, ...fields }: NewBill) => {
       const amountCents = billAmount(amount);
       openMonth(month);

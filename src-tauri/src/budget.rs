@@ -7,8 +7,8 @@ use sqlx::SqliteConnection;
 use crate::money::parse_typed;
 use crate::types::{
     AmountError, AppError, AppState, Bill, BillType, BudgetCategory, BudgetMonth,
-    BudgetMonthRequest, BudgetPlan, CategoryKind, Cents, DeleteBillRequest, LedgerFilter,
-    LedgerGroup, NeedsBudget, NewBill, PlannedSplit, TransactionFlow, UnbilledCategory,
+    BudgetMonthRequest, BudgetPlan, Cents, DeleteBillRequest, LedgerFilter, LedgerGroup,
+    LedgerTotal, NeedsBudget, NewBill, PlannedSplit, TransactionFlow, UnbilledCategory,
     UncategorizedSpending, UpdateBillRequest,
 };
 use crate::{accounts, ledger, security};
@@ -112,6 +112,17 @@ fn known_owner(owners: &[String], given: &str) -> Option<String> {
         .cloned()
 }
 
+fn asked_for(asked: &[String], owner: &str) -> bool {
+    asked.is_empty() || known_owner(asked, owner).is_some()
+}
+
+fn offer(offered: &mut Vec<String>, owner: &str) {
+    if known_owner(offered, owner).is_none() {
+        offered.push(owner.to_owned());
+        offered.sort_by_key(|name| name.to_lowercase());
+    }
+}
+
 fn unknown_owner() -> AppError {
     AppError::Validation("Pick an owner from your accounts.".into())
 }
@@ -194,41 +205,70 @@ fn month_filter(month: &str) -> LedgerFilter {
     }
 }
 
+async fn totals_of(
+    conn: &mut SqliteConnection,
+    filter: &LedgerFilter,
+    asked: &[String],
+) -> Result<Vec<LedgerTotal>, AppError> {
+    let accounts: HashMap<i64, String> = sqlx::query!("SELECT id, owner FROM accounts")
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .map(|account| (account.id, account.owner))
+        .collect();
+    let mut totals = ledger::totals(conn, filter, LedgerGroup::AccountAndCategory).await?;
+    totals.retain(|row| {
+        row.account_id
+            .and_then(|id| accounts.get(&id))
+            .is_some_and(|owner| asked_for(asked, owner))
+    });
+    Ok(totals)
+}
+
+fn spent_in(totals: &[LedgerTotal], category_id: Option<i64>) -> Result<Cents, AppError> {
+    let rows = totals.iter().filter(|row| row.category_id == category_id);
+    Cents::checked_sum(rows.map(|row| row.total))
+        .and_then(Cents::checked_neg)
+        .ok_or_else(too_large)
+}
+
 async fn spending(
     conn: &mut SqliteConnection,
     month: &str,
+    asked: &[String],
 ) -> Result<(Vec<UnbilledCategory>, Option<UncategorizedSpending>), AppError> {
     let filter = month_filter(month);
-    let card_payments = sqlx::query_scalar!("SELECT id FROM categories WHERE card_payment = 1")
-        .fetch_all(&mut *conn)
-        .await?;
-    let mut categories = Vec::new();
-    for row in ledger::totals(conn, &filter, LedgerGroup::Category).await? {
-        if let (Some(category_id), Some(name), Some(kind)) = (row.category_id, row.name, row.kind)
-            && (kind == CategoryKind::Spending || card_payments.contains(&category_id))
-        {
-            categories.push(UnbilledCategory {
-                category_id,
-                name,
-                spent_cents: row.total.checked_neg().ok_or_else(too_large)?,
-            });
-        }
-    }
+    let totals = totals_of(conn, &filter, asked).await?;
+    let categories = sqlx::query!(
+        "SELECT id, name FROM categories WHERE kind = 'spending' OR card_payment = 1 \
+         ORDER BY sort_order, id"
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|category| {
+        Ok(UnbilledCategory {
+            category_id: category.id,
+            name: category.name,
+            spent_cents: spent_in(&totals, Some(category.id))?,
+        })
+    })
+    .collect::<Result<Vec<_>, AppError>>()?;
     let money_out = LedgerFilter {
         flow: Some(TransactionFlow::Out),
         ..filter
     };
-    let uncategorized = ledger::totals(conn, &money_out, LedgerGroup::Category)
-        .await?
-        .into_iter()
-        .find(|row| row.category_id.is_none())
-        .map(|row| {
-            Ok::<_, AppError>(UncategorizedSpending {
-                count: row.count,
-                spent_cents: row.total.checked_neg().ok_or_else(too_large)?,
-            })
+    let totals = totals_of(conn, &money_out, asked).await?;
+    let loose = totals.iter().filter(|row| row.category_id.is_none());
+    let count = loose.map(|row| row.count).sum();
+    let uncategorized = if count > 0 {
+        Some(UncategorizedSpending {
+            count,
+            spent_cents: spent_in(&totals, None)?,
         })
-        .transpose()?;
+    } else {
+        None
+    };
     Ok((categories, uncategorized))
 }
 
@@ -264,6 +304,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
     let month = request
         .month
         .unwrap_or_else(|| month_text(state.clock.now().date()));
+    let asked = request.owners.unwrap_or_default();
     check_month(state, &month)?;
     let mut conn = pool.acquire().await?;
     let owners = owners(&mut conn).await?;
@@ -276,6 +317,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         last_month: last_month(state),
         accounts_without_owner,
         owners,
+        offered_owners: Vec::new(),
         categories: Vec::new(),
         planned_cents: Cents::default(),
         spent_cents: Cents::default(),
@@ -297,7 +339,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         tx.commit().await?;
         conn = pool.acquire().await?;
     }
-    let (spent, uncategorized) = spending(&mut conn, &budget.month).await?;
+    let (spent, uncategorized) = spending(&mut conn, &budget.month, &asked).await?;
     budget.spent_cents = total(&spent, uncategorized.as_ref())?;
     let real: HashMap<i64, Cents> = spent
         .iter()
@@ -311,7 +353,12 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
     .into_iter()
     .map(|row| (row.id, (row.name, row.counts)))
     .collect();
+    budget.offered_owners = budget.owners.clone();
     for mut bill in bills(&mut conn, &budget.month).await? {
+        offer(&mut budget.offered_owners, &bill.owner);
+        if !asked_for(&asked, &bill.owner) {
+            continue;
+        }
         if let Some(owner) = known_owner(&budget.owners, &bill.owner) {
             bill.owner = owner;
         }
@@ -342,7 +389,7 @@ pub async fn month(state: &AppState, request: BudgetMonthRequest) -> Result<Budg
         }
     }
     budget.needs_budget = needs_budget(spent, uncategorized, &budget.categories)?;
-    plans::fill(&mut conn, &mut budget).await?;
+    plans::fill(&mut conn, &mut budget, &asked).await?;
     Ok(budget)
 }
 
@@ -484,6 +531,7 @@ mod tests {
                 &self.state,
                 BudgetMonthRequest {
                     month: Some(month.into()),
+                    owners: None,
                 },
             ))
         }
@@ -636,7 +684,14 @@ mod tests {
     #[test]
     fn with_no_month_asked_the_current_one_opens() {
         let f = fixture("current");
-        let opened = run(super::month(&f.state, BudgetMonthRequest { month: None })).unwrap();
+        let opened = run(super::month(
+            &f.state,
+            BudgetMonthRequest {
+                month: None,
+                owners: None,
+            },
+        ))
+        .unwrap();
         assert_eq!(opened.month, "2026-10");
         assert_eq!(opened.last_month, "2026-11");
         assert_eq!(opened.owners, ["Me"]);
@@ -760,6 +815,7 @@ mod tests {
         f.bill("2026-09", "Rent", "1000", "Housing");
         let request = || BudgetMonthRequest {
             month: Some("2026-10".into()),
+            owners: None,
         };
         let (a, b) = run(async {
             tokio::join!(
@@ -1231,7 +1287,13 @@ mod tests {
     fn a_missing_database_is_reported() {
         let state = missing_db();
         assert!(matches!(
-            run(super::month(&state, BudgetMonthRequest { month: None })),
+            run(super::month(
+                &state,
+                BudgetMonthRequest {
+                    month: None,
+                    owners: None,
+                }
+            )),
             Err(AppError::Database(_))
         ));
         assert!(security::pool(&state).is_err());
