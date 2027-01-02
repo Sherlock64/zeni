@@ -21,7 +21,7 @@
     "@tauri-apps/plugin-opener": "^2.7.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.97.0",
+    "lucide-react": "^1.98.0",
     "pdfjs-dist": "^6.5.438",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
